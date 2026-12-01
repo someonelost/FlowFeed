@@ -1,0 +1,288 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"flowfeed/internal/core"
+	"flowfeed/internal/domain"
+	"flowfeed/internal/feed"
+	"flowfeed/internal/media"
+	"flowfeed/internal/platform"
+	"flowfeed/web"
+)
+
+type Server struct {
+	Repo         domain.Repository
+	Core         *core.Service
+	Feed         *feed.Engine
+	Media        media.Store
+	Metrics      *platform.Metrics
+	SecureCookie bool
+	mu           sync.Mutex
+	limits       map[string]bucket
+}
+type bucket struct {
+	tokens float64
+	at     time.Time
+}
+type principal struct {
+	user  domain.User
+	token string
+}
+type authKey struct{}
+
+func (s *Server) Handler() http.Handler {
+	if s.Metrics == nil {
+		s.Metrics = &platform.Metrics{}
+	}
+	s.limits = make(map[string]bucket)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, map[string]string{"status": "ok"}) })
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if err := s.Repo.Ping(ctx); err != nil {
+			respond(w, 503, map[string]string{"status": "unavailable"})
+			return
+		}
+		respond(w, 200, map[string]string{"status": "ready"})
+	})
+	mux.Handle("GET /metrics", s.Metrics)
+	mux.HandleFunc("POST /api/v1/auth/register", s.register)
+	mux.HandleFunc("POST /api/v1/auth/login", s.login)
+	mux.Handle("POST /api/v1/auth/logout", s.require(http.HandlerFunc(s.logout)))
+	mux.Handle("GET /api/v1/me", s.require(http.HandlerFunc(s.me)))
+	mux.Handle("PATCH /api/v1/me", s.require(http.HandlerFunc(s.profile)))
+	mux.HandleFunc("GET /api/v1/users/{id}", s.user)
+	mux.Handle("PUT /api/v1/users/{id}/follow", s.require(http.HandlerFunc(s.follow)))
+	mux.Handle("GET /api/v1/me/following", s.require(http.HandlerFunc(s.followingIDs)))
+	mux.HandleFunc("GET /api/v1/feed", s.timeline)
+	mux.HandleFunc("GET /api/v1/hot", s.hot)
+	mux.HandleFunc("GET /api/v1/users/{id}/videos", s.author)
+	mux.Handle("GET /api/v1/me/favorites", s.require(http.HandlerFunc(s.favorites)))
+	mux.Handle("POST /api/v1/media", s.require(http.HandlerFunc(s.upload)))
+	mux.Handle("POST /api/v1/videos", s.require(http.HandlerFunc(s.publish)))
+	mux.HandleFunc("GET /api/v1/videos/{id}", s.video)
+	mux.Handle("DELETE /api/v1/videos/{id}", s.require(http.HandlerFunc(s.deleteVideo)))
+	mux.Handle("PUT /api/v1/videos/{id}/reactions/{kind}", s.require(http.HandlerFunc(s.react)))
+	mux.HandleFunc("GET /api/v1/videos/{id}/comments", s.comments)
+	mux.Handle("POST /api/v1/videos/{id}/comments", s.require(http.HandlerFunc(s.comment)))
+	mux.Handle("DELETE /api/v1/comments/{id}", s.require(http.HandlerFunc(s.deleteComment)))
+	mux.Handle("GET /api/v1/notifications", s.require(http.HandlerFunc(s.notifications)))
+	mux.Handle("POST /api/v1/notifications/read", s.require(http.HandlerFunc(s.readNotifications)))
+	mux.Handle("POST /api/v1/behaviors", s.require(http.HandlerFunc(s.behavior)))
+	mux.Handle("GET /media/", s.Media)
+	mux.Handle("GET /", http.FileServerFS(web.Files))
+	return s.middleware(mux)
+}
+
+func (s *Server) middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		var key [8]byte
+		_, _ = rand.Read(key[:])
+		requestID := hex.EncodeToString(key[:])
+		w.Header().Set("X-Request-ID", requestID)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		rw := &statusWriter{ResponseWriter: w, status: 200}
+		s.Metrics.Requests.Add(1)
+		defer func() {
+			if rec := recover(); rec != nil {
+				slog.Error("request panic", "id", requestID, "panic", fmt.Sprint(rec))
+				if !rw.wrote {
+					respond(rw, 500, map[string]any{"error": map[string]string{"code": "internal", "message": "internal error"}})
+				}
+			}
+			if rw.status >= 400 {
+				s.Metrics.Errors.Add(1)
+			}
+			slog.Info("http", "id", requestID, "method", r.Method, "path", r.URL.Path, "status", rw.status, "ms", time.Since(start).Milliseconds())
+		}()
+		if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {
+			origin := r.Header.Get("Origin")
+			expected := "http://" + r.Host
+			if r.TLS != nil {
+				expected = "https://" + r.Host
+			}
+			if (origin != "" && origin != expected) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+				fail(rw, domain.ErrForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(rw, r)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (w *statusWriter) WriteHeader(n int) {
+	if w.wrote {
+		return
+	}
+	w.status = n
+	w.wrote = true
+	w.ResponseWriter.WriteHeader(n)
+}
+func (w *statusWriter) Write(p []byte) (int, error) {
+	if !w.wrote {
+		w.WriteHeader(200)
+	}
+	return w.ResponseWriter.Write(p)
+}
+func (s *Server) allow(r *http.Request, key string, rate, burst float64) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	key = key + ":" + host
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.limits) > 10000 {
+		for k, v := range s.limits {
+			if now.Sub(v.at) > 10*time.Minute {
+				delete(s.limits, k)
+			}
+		}
+		if len(s.limits) > 10000 {
+			return false
+		}
+	}
+	b, ok := s.limits[key]
+	if !ok {
+		b = bucket{tokens: burst, at: now}
+	}
+	b.tokens = min(burst, b.tokens+now.Sub(b.at).Seconds()*rate)
+	b.at = now
+	if b.tokens < 1 {
+		s.limits[key] = b
+		return false
+	}
+	b.tokens--
+	s.limits[key] = b
+	return true
+}
+func token(r *http.Request) string {
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimPrefix(h, "Bearer ")
+	}
+	if c, err := r.Cookie("flowfeed_session"); err == nil {
+		return c.Value
+	}
+	return ""
+}
+func (s *Server) require(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t := token(r)
+		u, err := s.Core.Authenticate(r.Context(), t)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if r.Method != "GET" && r.Method != "HEAD" && !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") && r.Header.Get("Origin") == "" {
+			fail(w, domain.ErrForbidden)
+			return
+		}
+		if r.Method != "GET" && !s.allow(r, "write", 10, 30) {
+			respond(w, 429, map[string]any{"error": map[string]string{"code": "rate_limited", "message": "too many requests"}})
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, principal{u, t})))
+	})
+}
+func actor(r *http.Request) int64 { v, _ := r.Context().Value(authKey{}).(principal); return v.user.ID }
+func (s *Server) viewer(r *http.Request) int64 {
+	if t := token(r); t != "" {
+		if u, err := s.Core.Authenticate(r.Context(), t); err == nil {
+			return u.ID
+		}
+	}
+	return 0
+}
+func decode(w http.ResponseWriter, r *http.Request, v any) error {
+	if ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || ct != "application/json" {
+		return fmt.Errorf("%w: application/json required", domain.ErrInvalid)
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return fmt.Errorf("%w: malformed JSON", domain.ErrInvalid)
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("%w: one JSON value required", domain.ErrInvalid)
+	}
+	return nil
+}
+func respond(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func rateLimited(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "5")
+	respond(w, 429, map[string]any{"error": map[string]string{"code": "rate_limited", "message": "too many requests"}})
+}
+func fail(w http.ResponseWriter, err error) {
+	status, code, msg := 500, "internal", "internal error"
+	switch {
+	case errors.Is(err, domain.ErrInvalid):
+		status, code, msg = 400, "invalid_input", err.Error()
+	case errors.Is(err, domain.ErrUnauthorized):
+		status, code, msg = 401, "unauthorized", "login required or credentials invalid"
+	case errors.Is(err, domain.ErrForbidden):
+		status, code, msg = 403, "forbidden", "operation forbidden"
+	case errors.Is(err, domain.ErrNotFound):
+		status, code, msg = 404, "not_found", "resource not found"
+	case errors.Is(err, domain.ErrConflict):
+		status, code, msg = 409, "conflict", "resource already exists or state conflicts"
+	case errors.Is(err, domain.ErrExpired):
+		status, code, msg = 410, "expired_cursor", "ranking snapshot expired; restart pagination"
+	}
+	if status == 500 {
+		slog.Error("api failure", "error", err)
+	}
+	respond(w, status, map[string]any{"error": map[string]string{"code": code, "message": msg}})
+}
+func id(r *http.Request) (int64, error) {
+	n, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if e != nil || n < 1 {
+		return 0, domain.ErrInvalid
+	}
+	return n, nil
+}
+func limit(r *http.Request) (int, error) {
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 50 {
+			return 0, domain.ErrInvalid
+		}
+		return n, nil
+	}
+	return 12, nil
+}

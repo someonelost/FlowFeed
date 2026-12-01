@@ -1,0 +1,208 @@
+package feed
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"flowfeed/internal/domain"
+)
+
+// Cache stores shared metadata separately from viewer reactions. Implementations
+// must copy byte slices, bound memory/key lifetimes and honor request cancellation.
+// Aggregate receives durable SQL minute buckets and may materialize them in ZSETs.
+type Cache interface {
+	GetMany(context.Context, []string) (map[string][]byte, error)
+	Set(context.Context, string, []byte, time.Duration) error
+	Delete(context.Context, ...string) error
+	ApplyHeat(context.Context, domain.Event, time.Time) error
+	Aggregate(context.Context, string, map[int64][]domain.Score, time.Duration) ([]domain.Score, error)
+}
+
+var errCacheMiss = errors.New("cache miss")
+
+type cacheEntry struct {
+	value   []byte
+	expires time.Time
+}
+type MemoryCache struct {
+	mu      sync.Mutex
+	entries map[string]cacheEntry
+	now     func() time.Time
+	max     int
+	heat    map[int64]map[int64]float64
+	seen    map[string]time.Time
+}
+
+// NewMemoryCache is useful for deterministic unit tests and a single-process
+// development cache. Production processes should share Redis instead.
+func NewMemoryCache() *MemoryCache {
+	return &MemoryCache{entries: map[string]cacheEntry{}, heat: map[int64]map[int64]float64{}, seen: map[string]time.Time{}, now: time.Now, max: 4096}
+}
+func (m *MemoryCache) GetMany(ctx context.Context, keys []string) (map[string][]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string][]byte{}
+	now := m.now()
+	for _, key := range keys {
+		if v, ok := m.entries[key]; ok {
+			if now.Before(v.expires) {
+				out[key] = append([]byte(nil), v.value...)
+			} else {
+				delete(m.entries, key)
+			}
+		}
+	}
+	return out, nil
+}
+func (m *MemoryCache) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if ttl <= 0 {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	if len(m.entries) >= m.max {
+		for k, v := range m.entries {
+			if !now.Before(v.expires) {
+				delete(m.entries, k)
+			}
+		}
+		if len(m.entries) >= m.max {
+			for k := range m.entries {
+				delete(m.entries, k)
+				break
+			}
+		}
+	}
+	m.entries[key] = cacheEntry{append([]byte(nil), value...), now.Add(ttl)}
+	return nil
+}
+func (m *MemoryCache) Delete(ctx context.Context, keys ...string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, key := range keys {
+		delete(m.entries, key)
+	}
+	return nil
+}
+func (m *MemoryCache) ApplyHeat(ctx context.Context, e domain.Event, now time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	minute := e.OccurredAt / 60000
+	oldest := now.UnixMilli()/60000 - 59
+	for k := range m.heat {
+		if k < oldest {
+			delete(m.heat, k)
+		}
+	}
+	for k, t := range m.seen {
+		if !t.After(now) {
+			delete(m.seen, k)
+		}
+	}
+	if minute < oldest || minute > now.UnixMilli()/60000 || e.Data.VideoID <= 0 {
+		return nil
+	}
+	if len(m.seen) >= 100000 {
+		// Memory cache is a bounded development projection; durable SQL remains
+		// authoritative if a flood exceeds this projection's safety budget.
+		return nil
+	}
+	if _, ok := m.seen[e.ID]; ok {
+		return nil
+	}
+	m.seen[e.ID] = now.Add(2 * time.Hour)
+	if m.heat[minute] == nil {
+		m.heat[minute] = map[int64]float64{}
+	}
+	m.heat[minute][e.Data.VideoID] += domain.HeatDelta(e)
+	return nil
+}
+func (m *MemoryCache) Aggregate(ctx context.Context, key string, buckets map[int64][]domain.Score, ttl time.Duration) ([]domain.Score, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	parts := strings.Split(key, ":")
+	minute, err := strconv.ParseInt(parts[len(parts)-1], 10, 64)
+	if err != nil || minute <= 0 {
+		return nil, domain.ErrInvalid
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// Match the Redis projection: callers without reconciliation data aggregate
+	// the minute buckets previously populated by ApplyHeat, not an empty map.
+	// A supplied bucket replaces that complete minute's projection.
+	for at, rows := range buckets {
+		if at < minute-59 || at > minute {
+			continue
+		}
+		m.heat[at] = map[int64]float64{}
+		for _, row := range rows {
+			m.heat[at][row.VideoID] = row.Score
+		}
+	}
+	totals := map[int64]float64{}
+	for at, rows := range m.heat {
+		if at < minute-59 || at > minute {
+			continue
+		}
+		for id, score := range rows {
+			totals[id] += score
+		}
+	}
+	return sortScores(totals), nil
+}
+
+type flight struct {
+	done chan struct{}
+	data []byte
+	err  error
+}
+type flights struct {
+	mu      sync.Mutex
+	running map[string]*flight
+}
+
+func (g *flights) Do(ctx context.Context, key string, fn func() ([]byte, error)) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	g.mu.Lock()
+	if g.running == nil {
+		g.running = map[string]*flight{}
+	}
+	if call, ok := g.running[key]; ok {
+		g.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-call.done:
+			return call.data, call.err
+		}
+	}
+	call := &flight{done: make(chan struct{})}
+	g.running[key] = call
+	g.mu.Unlock()
+	call.data, call.err = fn()
+	g.mu.Lock()
+	delete(g.running, key)
+	close(call.done)
+	g.mu.Unlock()
+	return call.data, call.err
+}

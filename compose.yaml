@@ -1,0 +1,127 @@
+name: flowfeed
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: flowfeed
+      MYSQL_USER: flowfeed
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-flowfeed_dev}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_dev_change_me}
+    ports: ["127.0.0.1:3306:3306"]
+    volumes: ["mysql_data:/var/lib/mysql"]
+    healthcheck:
+      test: [CMD-SHELL, "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 1g
+  redis:
+    image: redis:7.4-alpine
+    command: [redis-server, --appendonly, "yes", --maxmemory, 256mb, --maxmemory-policy, allkeys-lru]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: ["redis_data:/data"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 384m
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: flowfeed
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-flowfeed_dev}
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    volumes: ["rabbit_data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    mem_limit: 768m
+  kafka-init:
+    image: apache/kafka:4.1.1
+    user: "0:0"
+    entrypoint: [sh, -c]
+    command: ["chown -R 1000:1000 /tmp/kraft-combined-logs"]
+    volumes: ["kafka_data:/tmp/kraft-combined-logs"]
+  kafka:
+    image: apache/kafka:4.1.1
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,INTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: ["kafka_data:/tmp/kraft-combined-logs"]
+    healthcheck:
+      test: [CMD-SHELL, "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    mem_limit: 1g
+  api:
+    build: .
+    command: [api]
+    profiles: [app]
+    env_file: .env
+    environment: &app_env
+      MYSQL_DSN: flowfeed:${MYSQL_PASSWORD:-flowfeed_dev}@tcp(mysql:3306)/flowfeed?charset=utf8mb4&parseTime=true
+      REDIS_ADDR: redis:6379
+      RABBIT_URL: amqp://flowfeed:${RABBIT_PASSWORD:-flowfeed_dev}@rabbitmq:5672/
+      KAFKA_BROKERS: kafka:29092
+      MEDIA_DIR: /data/media
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["media_data:/data/media"]
+    depends_on: &app_deps
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  dispatcher:
+    build: .
+    command: [dispatcher]
+    profiles: [app]
+    env_file: .env
+    environment: *app_env
+    depends_on: *app_deps
+  worker:
+    build: .
+    command: [worker]
+    profiles: [app]
+    env_file: .env
+    environment:
+      <<: *app_env
+      METRICS_ADDR: :9091
+    ports: ["127.0.0.1:9091:9091"]
+    depends_on: *app_deps
+  consumer:
+    build: .
+    command: [consumer]
+    profiles: [app]
+    env_file: .env
+    environment:
+      <<: *app_env
+      METRICS_ADDR: :9094
+    ports: ["127.0.0.1:9094:9094"]
+    depends_on: *app_deps
+volumes:
+  mysql_data:
+  redis_data:
+  rabbit_data:
+  kafka_data:
+  media_data:

@@ -1,0 +1,175 @@
+package mysql
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flowfeed/internal/domain"
+	driver "github.com/go-sql-driver/mysql"
+	"strconv"
+)
+
+func isDuplicate(err error) bool {
+	var e *driver.MySQLError
+	return errors.As(err, &e) && e.Number == 1062
+}
+func (s *Store) ApplyCounter(ctx context.Context, e domain.Event) error {
+	if e.Type != "reaction.changed" && e.Type != "comment.created" && e.Type != "comment.deleted" {
+		return nil
+	}
+	column := ""
+	switch e.Data.Kind {
+	case "like":
+		column = "likes"
+	case "favorite":
+		column = "favorites"
+	case "comment":
+		column = "comments"
+	default:
+		return domain.ErrInvalid
+	}
+	if e.Data.VideoID <= 0 || (e.Data.Delta != 1 && e.Data.Delta != -1) {
+		return domain.ErrInvalid
+	}
+	return s.transact(ctx, func(tx *sql.Tx) error {
+		fresh, err := consume(ctx, tx, "counter", e.ID)
+		if err != nil || !fresh {
+			return err
+		}
+		// Counts are signed internally. A -1 may arrive before its +1; clamping here
+		// would make final values wrong. Counts() clamps only the read representation.
+		_, err = tx.ExecContext(ctx, `UPDATE video_counts SET `+column+`=`+column+`+? WHERE video_id=?`, e.Data.Delta, e.Data.VideoID)
+		return err
+	})
+}
+func (s *Store) ApplyNotification(ctx context.Context, e domain.Event) error {
+	var user int64
+	kind := ""
+	switch e.Type {
+	case "follow.changed":
+		if e.Data.Active {
+			user = e.Data.TargetID
+			kind = "follow"
+		}
+	case "reaction.changed":
+		if e.Data.Active && e.Data.Delta > 0 {
+			user = e.Data.AuthorID
+			kind = e.Data.Kind
+		}
+	case "comment.created":
+		user = e.Data.AuthorID
+		kind = "comment"
+	}
+	return s.transact(ctx, func(tx *sql.Tx) error {
+		fresh, err := consume(ctx, tx, "notification", e.ID)
+		if err != nil || !fresh {
+			return err
+		}
+		if user <= 0 || user == e.Data.ActorID || kind == "" {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO notifications (user_id,actor_id,video_id,kind,created_at) VALUES (?,?,?,?,?)`, user, e.Data.ActorID, e.Data.VideoID, kind, e.OccurredAt)
+		return err
+	})
+}
+func (s *Store) RecordBehavior(ctx context.Context, b domain.Behavior) error {
+	if b.ActorID <= 0 || b.VideoID <= 0 || b.ID == "" || len(b.ID) > 128 || b.OccurredAt <= 0 {
+		return domain.ErrInvalid
+	}
+	if b.Kind != "impression" && b.Kind != "view" && b.Kind != "watch" {
+		return domain.ErrInvalid
+	}
+	if b.Duration < 0 || b.Duration > 300000 {
+		return domain.ErrInvalid
+	}
+	raw, err := json.Marshal(b)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(raw)
+	payloadHash := hex.EncodeToString(sum[:])
+	id := "behavior:" + strconv.FormatInt(b.ActorID, 10) + ":" + b.ID
+	return s.transact(ctx, func(tx *sql.Tx) error {
+		// Materialize idempotency row; duplicate requests must carry identical data.
+		_, err := tx.ExecContext(ctx, `INSERT INTO behavior_requests (id,payload_hash,created_at) VALUES (?,?,?)`, id, payloadHash, domain.NowMS())
+		if isDuplicate(err) {
+			var old string
+			if err = tx.QueryRowContext(ctx, `SELECT payload_hash FROM behavior_requests WHERE id=?`, id).Scan(&old); err != nil {
+				return err
+			}
+			if old != payloadHash {
+				return domain.ErrConflict
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		v, err := readLockVideo(ctx, tx, b.VideoID)
+		if err != nil {
+			return err
+		}
+		if v.Status != "published" {
+			return domain.ErrNotFound
+		}
+		event := domain.Event{ID: id, Type: "behavior.recorded", Target: "kafka", OccurredAt: b.OccurredAt, Data: domain.EventData{VideoID: b.VideoID, AuthorID: v.AuthorID, ActorID: b.ActorID, Kind: b.Kind, Duration: b.Duration, Delta: 1, PublishedAt: v.PublishedAt}}
+		return enqueue(ctx, tx, []domain.Event{event})
+	})
+}
+func (s *Store) ApplyBehavior(ctx context.Context, e domain.Event) error {
+	if e.Type != "behavior.recorded" || e.Data.VideoID <= 0 || e.OccurredAt <= 0 {
+		return domain.ErrInvalid
+	}
+	switch e.Data.Kind {
+	case "impression", "view", "watch", "like", "favorite", "comment":
+	default:
+		return domain.ErrInvalid
+	}
+	if e.Data.Delta != 1 && e.Data.Delta != -1 {
+		return domain.ErrInvalid
+	}
+	return s.transact(ctx, func(tx *sql.Tx) error {
+		fresh, err := consume(ctx, tx, "behavior", e.ID)
+		if err != nil || !fresh {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO behavior_events (event_id,video_id,actor_id,kind,duration_ms,delta,occurred_at,received_at) VALUES (?,?,?,?,?,?,?,?)`, e.ID, e.Data.VideoID, e.Data.ActorID, e.Data.Kind, e.Data.Duration, e.Data.Delta, e.OccurredAt, domain.NowMS())
+		if err != nil {
+			return err
+		}
+		if heat := domain.HeatDelta(e); heat != 0 {
+			minute := e.OccurredAt / 60000 * 60000
+			_, err = tx.ExecContext(ctx, `INSERT INTO heat_buckets (minute_ms,video_id,score) VALUES (?,?,?) ON DUPLICATE KEY UPDATE score=score+?`, minute, e.Data.VideoID, heat, heat)
+			if err != nil {
+				return err
+			}
+		}
+		if e.Data.Kind == "view" {
+			_, err = tx.ExecContext(ctx, `UPDATE video_counts SET views=views+? WHERE video_id=?`, e.Data.Delta, e.Data.VideoID)
+		}
+		return err
+	})
+}
+func (s *Store) HotScores(ctx context.Context, from, through int64, limit int) ([]domain.Score, error) {
+	if from < 0 || through <= from || limit <= 0 || limit > 10000 {
+		return nil, domain.ErrInvalid
+	}
+	// [from,through) are UTC minute starts, so 60 minute buckets stay 60 buckets.
+	rows, err := s.db.QueryContext(ctx, `SELECT h.video_id,SUM(h.score) AS total FROM heat_buckets h JOIN videos v ON v.id=h.video_id AND v.status='published' WHERE h.minute_ms>=? AND h.minute_ms<? GROUP BY h.video_id HAVING total>0 ORDER BY total DESC,h.video_id DESC LIMIT ?`, from, through, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]domain.Score, 0, limit)
+	for rows.Next() {
+		var score domain.Score
+		if err = rows.Scan(&score.VideoID, &score.Score); err != nil {
+			return nil, err
+		}
+		result = append(result, score)
+	}
+	return result, rows.Err()
+}

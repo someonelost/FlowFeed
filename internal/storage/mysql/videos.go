@@ -1,0 +1,202 @@
+package mysql
+
+import (
+	"context"
+	"database/sql"
+	"flowfeed/internal/domain"
+)
+
+const videoFields = "v.id,v.author_id,v.title,v.description,v.media_path,v.cover_path,v.status,v.published_at,v.created_at"
+
+func scanVideo(row scanner) (domain.Video, error) {
+	var v domain.Video
+	err := row.Scan(&v.ID, &v.AuthorID, &v.Title, &v.Description, &v.MediaPath, &v.CoverPath, &v.Status, &v.PublishedAt, &v.CreatedAt)
+	return v, mapError(err)
+}
+func (s *Store) CreateVideo(ctx context.Context, v domain.Video) (domain.Video, error) {
+	if v.AuthorID <= 0 {
+		return domain.Video{}, domain.ErrInvalid
+	}
+	v.Status = "published"
+	if v.CreatedAt == 0 {
+		v.CreatedAt = domain.NowMS()
+	}
+	if v.PublishedAt == 0 {
+		v.PublishedAt = v.CreatedAt
+	}
+	err := s.transact(ctx, func(tx *sql.Tx) error {
+		r, err := tx.ExecContext(ctx, `INSERT INTO videos (author_id,title,description,media_path,cover_path,status,published_at,created_at) VALUES (?,?,?,?,?,?,?,?)`, v.AuthorID, v.Title, v.Description, v.MediaPath, v.CoverPath, v.Status, v.PublishedAt, v.CreatedAt)
+		if err != nil {
+			return err
+		}
+		v.ID, err = r.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO video_counts (video_id) VALUES (?)`, v.ID); err != nil {
+			return err
+		}
+		events, err := mutationEvents("video.published", domain.EventData{VideoID: v.ID, AuthorID: v.AuthorID, ActorID: v.AuthorID, PublishedAt: v.PublishedAt}, v.CreatedAt, false)
+		if err != nil {
+			return err
+		}
+		return enqueue(ctx, tx, events)
+	})
+	if err != nil {
+		return domain.Video{}, err
+	}
+	return v, nil
+}
+func (s *Store) Video(ctx context.Context, id int64) (domain.Video, error) {
+	return scanVideo(s.db.QueryRowContext(ctx, "SELECT "+videoFields+" FROM videos v WHERE v.id=? AND v.status='published'", id))
+}
+func (s *Store) Videos(ctx context.Context, ids []int64) ([]domain.Video, error) {
+	result := make([]domain.Video, 0, len(ids))
+	if len(ids) == 0 {
+		return result, nil
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT "+videoFields+" FROM videos v WHERE v.status='published' AND v.id IN ("+placeholders(len(ids))+")", idArgs(ids)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		v, err := scanVideo(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, v)
+	}
+	return result, rows.Err()
+}
+func videoQuery(q domain.VideoQuery) (string, []any, error) {
+	if !validPage(q.Before, q.Limit) || q.AuthorID < 0 || q.ViewerID < 0 {
+		return "", nil, domain.ErrInvalid
+	}
+	query := "SELECT " + videoFields + " FROM videos v WHERE v.status='published'"
+	args := make([]any, 0, 8)
+	if q.Favorites {
+		if q.ViewerID <= 0 {
+			return "", nil, domain.ErrInvalid
+		}
+		query += " AND EXISTS (SELECT 1 FROM reactions r WHERE r.video_id=v.id AND r.user_id=? AND r.kind='favorite' AND r.active=TRUE)"
+		args = append(args, q.ViewerID)
+	}
+	if q.AuthorID > 0 {
+		query += " AND v.author_id=?"
+		args = append(args, q.AuthorID)
+	}
+	if q.AuthorIDs != nil {
+		if len(q.AuthorIDs) == 0 {
+			query += " AND 1=0"
+		} else {
+			query += " AND v.author_id IN (" + placeholders(len(q.AuthorIDs)) + ")"
+			args = append(args, idArgs(q.AuthorIDs)...)
+		}
+	}
+	if q.Before.Time > 0 {
+		query += " AND (v.published_at < ? OR (v.published_at = ? AND v.id < ?))"
+		args = append(args, q.Before.Time, q.Before.Time, q.Before.ID)
+	}
+	query += " ORDER BY v.published_at DESC, v.id DESC LIMIT ?"
+	args = append(args, q.Limit)
+	return query, args, nil
+}
+func (s *Store) ListVideos(ctx context.Context, q domain.VideoQuery) ([]domain.Video, error) {
+	query, args, err := videoQuery(q)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.Video, 0, q.Limit)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		v, err := scanVideo(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, v)
+	}
+	return result, rows.Err()
+}
+func lockVideo(ctx context.Context, tx *sql.Tx, id int64) (domain.Video, error) {
+	return scanVideo(tx.QueryRowContext(ctx, "SELECT "+videoFields+" FROM videos v WHERE v.id=? FOR UPDATE", id))
+}
+func readLockVideo(ctx context.Context, tx *sql.Tx, id int64) (domain.Video, error) {
+	return scanVideo(tx.QueryRowContext(ctx, "SELECT "+videoFields+" FROM videos v WHERE v.id=? FOR SHARE", id))
+}
+func (s *Store) DeleteVideo(ctx context.Context, id, actor int64) error {
+	return s.transact(ctx, func(tx *sql.Tx) error {
+		v, err := lockVideo(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if v.AuthorID != actor {
+			return domain.ErrForbidden
+		}
+		if v.Status == "deleted" {
+			return nil
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE videos SET status='deleted' WHERE id=?`, id); err != nil {
+			return err
+		}
+		events, err := mutationEvents("video.deleted", domain.EventData{VideoID: id, AuthorID: v.AuthorID, ActorID: actor, PublishedAt: v.PublishedAt}, domain.NowMS(), false)
+		if err != nil {
+			return err
+		}
+		return enqueue(ctx, tx, events)
+	})
+}
+
+func (s *Store) AppendInbox(ctx context.Context, items []domain.InboxItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	if len(items) > 1000 {
+		return domain.ErrInvalid
+	}
+	return s.transact(ctx, func(tx *sql.Tx) error {
+		// A replay or concurrent backfill must not duplicate an inbox entry. Derive
+		// metadata from the authoritative content row to avoid forged fanout metadata.
+		for _, item := range items {
+			if item.UserID <= 0 || item.VideoID <= 0 {
+				return domain.ErrInvalid
+			}
+			_, err := tx.ExecContext(ctx, `INSERT INTO feed_inbox (user_id,video_id,author_id,published_at) SELECT ?,v.id,v.author_id,v.published_at FROM videos v WHERE v.id=? AND v.status='published' ON DUPLICATE KEY UPDATE video_id=video_id`, item.UserID, item.VideoID)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+func (s *Store) Inbox(ctx context.Context, user int64, before domain.Cursor, limit int) ([]domain.Video, error) {
+	if user <= 0 || !validPage(before, limit) {
+		return nil, domain.ErrInvalid
+	}
+	query := "SELECT " + videoFields + " FROM feed_inbox i JOIN videos v ON v.id=i.video_id JOIN follows f ON f.follower_id=i.user_id AND f.author_id=v.author_id AND f.active=TRUE WHERE i.user_id=? AND v.status='published'"
+	args := []any{user}
+	if before.Time > 0 {
+		query += " AND (i.published_at < ? OR (i.published_at = ? AND i.video_id < ?))"
+		args = append(args, before.Time, before.Time, before.ID)
+	}
+	query += " ORDER BY i.published_at DESC,i.video_id DESC LIMIT ?"
+	args = append(args, limit)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]domain.Video, 0, limit)
+	for rows.Next() {
+		v, err := scanVideo(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, v)
+	}
+	return result, rows.Err()
+}

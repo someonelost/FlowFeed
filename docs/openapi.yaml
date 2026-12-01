@@ -1,0 +1,778 @@
+openapi: 3.0.3
+info:
+  title: FlowFeed API
+  version: 0.1.0
+  description: |
+    模块化 Go Feed 后端的 HTTP 契约。所有时间为 UTC Unix 毫秒，ID 为正 int64。
+    登录返回随机会话令牌，并设置 flowfeed_session HttpOnly Cookie；也可使用 Bearer。
+    Cookie 写操作必须带与当前请求同源的 Origin；Bearer 客户端可不带 Origin。
+    JSON 请求最多 64 KiB，拒绝未知字段和多个 JSON 值。
+    写操作返回成功表示业务数据与事务 Outbox 已提交，异步分发、计数、通知和热度可能滞后。
+    Feed/评论游标和热榜快照游标不可混用，客户端应原样传递服务端游标。
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Auth
+  - name: Users
+  - name: Feed
+  - name: Content
+  - name: Interaction
+  - name: Notifications
+  - name: Behavior
+  - name: Operations
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+paths:
+  /healthz:
+    get:
+      tags: [Operations]
+      summary: 进程存活检查
+      security: []
+      responses:
+        '200':
+          description: 进程可响应，不检查异步依赖
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Health'}
+  /readyz:
+    get:
+      tags: [Operations]
+      summary: 数据库就绪检查
+      security: []
+      responses:
+        '200':
+          description: MySQL 可用
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Health'}
+        '503':
+          description: MySQL 不可用；此接口不检查 Redis 或消息组件
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Health'}
+  /metrics:
+    get:
+      tags: [Operations]
+      summary: API 进程 Prometheus 文本指标
+      security: []
+      responses:
+        '200':
+          description: 当前进程计数，不是所有进程聚合
+          content:
+            text/plain:
+              schema: {type: string}
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: 注册账号
+      description: 创建后仍需登录；角色由服务器设置为 user。按来源 IP 限流。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username: {type: string, pattern: '^[a-z0-9_]{3,32}$'}
+                password: {type: string, format: password, description: '长度 10..128 UTF-8 字节，不是字符数'}
+                display_name: {type: string, maxLength: 64, description: '省略或去空白后为空时使用 username'}
+      responses:
+        '201':
+          description: 账号创建成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录并创建会话
+      description: 默认会话七天；未知账号与错误密码使用相同未授权响应。按来源 IP 限流。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string, format: password}
+      responses:
+        '200':
+          description: 登录成功；浏览器 Cookie 具有 HttpOnly、SameSite=Lax，可配置 Secure
+          headers:
+            Set-Cookie: {schema: {type: string}, description: 'flowfeed_session=<token>; Path=/; HttpOnly; SameSite=Lax'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, user]
+                properties:
+                  token: {type: string, description: '仅交给调用方；数据库只保存摘要'}
+                  user: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: 撤销当前会话
+      responses:
+        '200': {$ref: '#/components/responses/OK'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me:
+    get:
+      tags: [Users]
+      summary: 当前用户
+      responses:
+        '200':
+          description: 当前用户，不包含密码哈希
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+    patch:
+      tags: [Users]
+      summary: 更新显示名和介绍
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [display_name]
+              properties:
+                display_name: {type: string, minLength: 1, maxLength: 64}
+                bio: {type: string, maxLength: 500}
+      responses:
+        '200':
+          description: 更新后的用户
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/users/{id}:
+    get:
+      tags: [Users]
+      summary: 用户资料和粉丝数
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 公开资料
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, followers]
+                properties:
+                  user: {$ref: '#/components/schemas/User'}
+                  followers: {type: integer, format: int64, minimum: 0}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/users/{id}/follow:
+    put:
+      tags: [Interaction]
+      summary: 设置关注状态
+      description: 不允许关注自己；重复期望状态不重复产生事件。历史作品异步回填。
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody: {$ref: '#/components/requestBodies/DesiredState'}
+      responses:
+        '200': {$ref: '#/components/responses/StateChanged'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/following:
+    get:
+      tags: [Users]
+      summary: 当前用户关注的作者 ID
+      responses:
+        '200':
+          description: ID 列表；没有关注时为空数组
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ids]
+                properties:
+                  ids: {type: array, items: {type: integer, format: int64}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/feed:
+    get:
+      tags: [Feed]
+      summary: 发现流或关注流
+      description: |
+        默认发现流可以匿名读取。mode=following 必须登录。
+        以发布时间降序、ID 降序排序；关注流合并耐久 Inbox 与大作者拉取候选。
+        普通作者内容在异步分发完成后可见；取消关注读路径过滤旧 Inbox。
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: mode
+          in: query
+          schema: {type: string, enum: [discover, following], default: discover}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/FeedPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/hot:
+    get:
+      tags: [Feed]
+      summary: 最近 60 个自然分钟热榜
+      description: |
+        热度降序、视频 ID 降序。最多 1000 项，首次查询形成不可变快照，快照有效 60 秒。
+        下一页必须使用该快照游标；过期返回 410，客户端重新请求第一页。
+        可匿名访问；登录可获得当前用户互动状态。每次快照刷新有 SQL 持久检查点验证。
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/FeedPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '410': {$ref: '#/components/responses/ExpiredCursor'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/users/{id}/videos:
+    get:
+      tags: [Feed]
+      summary: 作者作品流
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/FeedPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/favorites:
+    get:
+      tags: [Feed]
+      summary: 当前用户收藏的作品
+      description: 按作品原发布时间排序，而非收藏时间。读取时检查当前收藏状态。
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/FeedPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/media:
+    post:
+      tags: [Content]
+      summary: 上传视频与可选封面
+      description: |
+        最多两个不同表单部分。video 必填，仅 MP4/WebM，最大 128 MiB；cover 可选，仅 JPEG/PNG/WebP，最大 5 MiB。
+        服务器检查内容类型并生成属于当前用户的媒体路径。上传成功不等于视频已发布。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [video]
+              properties:
+                video: {type: string, format: binary}
+                cover: {type: string, format: binary}
+      responses:
+        '201':
+          description: 供发布接口使用的媒体路径
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media_path, cover_path]
+                properties:
+                  media_path: {type: string, example: /media/1/0123456789abcdef.mp4}
+                  cover_path: {type: string, description: 没有封面时为空字符串}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/videos:
+    post:
+      tags: [Content]
+      summary: 发布已上传的本人视频
+      description: 作者、发布时间与状态由服务器设置，媒体路径必须属于当前用户且文件存在。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, media_path]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 120}
+                description: {type: string, maxLength: 2000, default: ''}
+                media_path: {type: string}
+                cover_path: {type: string, default: ''}
+      responses:
+        '201':
+          description: 已提交的作品及分发 Outbox
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Video'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/videos/{id}:
+    get:
+      tags: [Content]
+      summary: 作品详情
+      description: 只返回当前已发布作品，不含聚合卡片计数和用户互动状态。
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 作品
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Video'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      tags: [Content]
+      summary: 软删除本人作品
+      description: 在业务层和 SQL 事务内检查所有者。Feed 读取检查当前发布状态；媒体文件生命周期单独管理。
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200': {$ref: '#/components/responses/OK'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/videos/{id}/reactions/{kind}:
+    put:
+      tags: [Interaction]
+      summary: 设置点赞或收藏状态
+      description: 重复最终状态返回 changed=false，不重复累加事件；聚合计数异步更新。
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - name: kind
+          in: path
+          required: true
+          schema: {type: string, enum: [like, favorite]}
+      requestBody: {$ref: '#/components/requestBodies/DesiredState'}
+      responses:
+        '200': {$ref: '#/components/responses/StateChanged'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/videos/{id}/comments:
+    get:
+      tags: [Interaction]
+      summary: 作品评论分页
+      description: 使用评论创建时间和 ID 的复合游标，按降序排列。
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 评论列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CommentPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      tags: [Interaction]
+      summary: 评论已发布作品
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body]
+              properties:
+                body: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        '201':
+          description: 创建的评论；计数与通知异步处理
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Comment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/comments/{id}:
+    delete:
+      tags: [Interaction]
+      summary: 删除本人评论
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200': {$ref: '#/components/responses/OK'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/notifications:
+    get:
+      tags: [Notifications]
+      summary: 当前用户通知列表
+      description: 按通知 ID 降序分页，通知异步生成。
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - name: before_id
+          in: query
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: 通知分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more, next_before_id]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Notification'}}
+                  has_more: {type: boolean}
+                  next_before_id: {type: integer, format: int64, description: 无下一页时为零}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/notifications/read:
+    post:
+      tags: [Notifications]
+      summary: 将本人通知标记已读
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {$ref: '#/components/responses/OK'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/behaviors:
+    post:
+      tags: [Behavior]
+      summary: 上报曝光、播放或停留行为
+      description: |
+        actor 来自会话，客户端不能指定。行为 ID 在用户命名空间中幂等；同 ID 不同载荷返回 409。
+        重试必须保留相同 occurred_at。零时间由服务补为当前时间；建议客户端始终显式传入稳定时间。
+        时间允许近一小时到未来一分钟，watch 时长 0..300000 ms，其他行为时长只能为零。
+        热度只采用 watch 的前 30 秒，点赞/收藏/评论热度由业务状态生成，不接受客户端伪造。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, video_id, kind]
+              properties:
+                id: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-zA-Z0-9_.-]+$'}
+                video_id: {type: integer, format: int64, minimum: 1}
+                kind: {type: string, enum: [impression, view, watch]}
+                duration_ms: {type: integer, format: int64, minimum: 0, maximum: 300000, default: 0}
+                occurred_at: {type: integer, format: int64, minimum: 0, default: 0}
+      responses:
+        '202':
+          description: 已保存行为请求和 Kafka Outbox，尚不表示消费者完成
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, server_time]
+                properties:
+                  accepted: {type: boolean, enum: [true]}
+                  server_time: {type: integer, format: int64}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        default: {$ref: '#/components/responses/Failure'}
+  /media/{owner}/{file}:
+    get:
+      tags: [Content]
+      summary: 读取公开本地媒体
+      description: 当前为公开媒体访问，支持标准文件 Range 行为；它不等同于内容审核授权接口。
+      security: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: file
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: 媒体内容
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '206':
+          description: Range 部分内容
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '404': {description: 文件不存在或路径非法；标准 HTTP 文件响应}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 登录响应中的随机会话令牌，不是 JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: flowfeed_session
+      description: Cookie 写操作还必须满足同源 Origin 检查
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    Cursor:
+      name: cursor
+      in: query
+      description: 上一页 next_cursor；首屏省略，不自行解码修改
+      schema: {type: string}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 50, default: 12}
+  requestBodies:
+    DesiredState:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [active]
+            properties:
+              active: {type: boolean, description: 必须显式提供 true 或 false，null 不接受}
+  responses:
+    OK:
+      description: 操作成功
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok]
+            properties:
+              ok: {type: boolean, enum: [true]}
+    StateChanged:
+      description: 最终状态已设置；changed=false 表示本次没有状态迁移
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [changed, active]
+            properties:
+              changed: {type: boolean}
+              active: {type: boolean}
+    FeedPage:
+      description: Feed 卡片分页
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Page'}
+    BadRequest:
+      description: 输入、ID、媒体、游标或分页参数非法
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unauthorized:
+      description: 未登录、会话失效或凭据错误
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Forbidden:
+      description: 越权或同源检查失败
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: 资源不存在或作品已不可见
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Conflict:
+      description: 唯一资源或幂等请求载荷冲突
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    ExpiredCursor:
+      description: 热榜快照已过期；重新请求第一页
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    RateLimited:
+      description: 超出当前进程 IP 限流，稍后重试
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Failure:
+      description: 请求失败；服务端错误不暴露内部实现或 SQL
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [invalid_input, unauthorized, forbidden, not_found, conflict, expired_cursor, rate_limited, internal]
+            message: {type: string}
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [ok, ready, unavailable]}
+    User:
+      type: object
+      required: [id, username, display_name, bio, role, created_at]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        username: {type: string}
+        display_name: {type: string}
+        bio: {type: string}
+        role: {type: string, example: user}
+        created_at: {type: integer, format: int64}
+    Video:
+      type: object
+      required: [id, author_id, title, description, media_path, cover_path, status, published_at, created_at]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        author_id: {type: integer, format: int64, minimum: 1}
+        title: {type: string}
+        description: {type: string}
+        media_path: {type: string}
+        cover_path: {type: string}
+        status: {type: string, example: published}
+        published_at: {type: integer, format: int64}
+        created_at: {type: integer, format: int64}
+    Counts:
+      type: object
+      required: [likes, favorites, comments, views]
+      properties:
+        likes: {type: integer, format: int64, minimum: 0}
+        favorites: {type: integer, format: int64, minimum: 0}
+        comments: {type: integer, format: int64, minimum: 0}
+        views: {type: integer, format: int64, minimum: 0}
+    Reaction:
+      type: object
+      required: [liked, favorited]
+      properties:
+        liked: {type: boolean}
+        favorited: {type: boolean}
+    Card:
+      type: object
+      required: [video, author, counts, reaction]
+      properties:
+        video: {$ref: '#/components/schemas/Video'}
+        author: {$ref: '#/components/schemas/User'}
+        counts: {$ref: '#/components/schemas/Counts'}
+        reaction: {$ref: '#/components/schemas/Reaction'}
+    Page:
+      type: object
+      required: [items, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Card'}}
+        has_more: {type: boolean}
+        next_cursor: {type: string, description: has_more=true 时原样传回；否则可能省略}
+    Comment:
+      type: object
+      required: [id, video_id, author_id, body, created_at]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        video_id: {type: integer, format: int64, minimum: 1}
+        author_id: {type: integer, format: int64, minimum: 1}
+        body: {type: string}
+        created_at: {type: integer, format: int64}
+    CommentPage:
+      type: object
+      required: [items, has_more, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Comment'}}
+        has_more: {type: boolean}
+        next_cursor: {type: string}
+    Notification:
+      type: object
+      required: [id, user_id, actor_id, video_id, kind, read, created_at]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        user_id: {type: integer, format: int64, minimum: 1}
+        actor_id: {type: integer, format: int64, minimum: 1}
+        video_id: {type: integer, format: int64, minimum: 0, description: 关注通知可为零}
+        kind: {type: string, enum: [follow, like, favorite, comment]}
+        read: {type: boolean}
+        created_at: {type: integer, format: int64}
