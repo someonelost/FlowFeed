@@ -515,7 +515,7 @@ paths:
       summary: 上报曝光、播放或停留行为
       description: |
         actor 来自会话，客户端不能指定。行为 ID 在用户命名空间中幂等；同 ID 不同载荷返回 409。
-        重试必须保留相同 occurred_at。零时间由服务补为当前时间；建议客户端始终显式传入稳定时间。
+        必须显式传入正的 occurred_at，重试保留相同时间；省略或零时间返回 400。
         时间允许近一小时到未来一分钟，watch 时长 0..300000 ms，其他行为时长只能为零。
         热度只采用 watch 的前 30 秒，点赞/收藏/评论热度由业务状态生成，不接受客户端伪造。
       requestBody:
@@ -525,13 +525,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [id, video_id, kind]
+              required: [id, video_id, kind, occurred_at]
               properties:
                 id: {type: string, minLength: 1, maxLength: 128, pattern: '^[a-zA-Z0-9_.-]+$'}
                 video_id: {type: integer, format: int64, minimum: 1}
                 kind: {type: string, enum: [impression, view, watch]}
                 duration_ms: {type: integer, format: int64, minimum: 0, maximum: 300000, default: 0}
-                occurred_at: {type: integer, format: int64, minimum: 0, default: 0}
+                occurred_at: {type: integer, format: int64, minimum: 1}
       responses:
         '202':
           description: 已保存行为请求和 Kafka Outbox，尚不表示消费者完成

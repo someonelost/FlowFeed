@@ -40,6 +40,10 @@ cmd/
   worker/             RabbitMQ 业务任务消费者
   consumer/           Kafka 行为消费者
   migrate/            显式执行数据库建表脚本
+  smoke/              真实端到端链路验收
+  load/               有界 HTTP 负载实验
+  dbbench/            深翻页与执行计划对比
+  replay/             有界 Rabbit 死信恢复
 internal/
   core/               身份、业务校验、资源归属、写操作入口
   domain/             模型、错误、Repository 契约、热度权重
@@ -71,6 +75,8 @@ go run ./cmd/migrate
 ```
 
 随后在四个独立终端中，均以项目根目录为工作目录运行：
+
+全容器模式与本机进程模式选择其一，避免占用相同端口。原 PowerShell 自动启动脚本触发本机安全软件告警，已从交付中移除；无需关闭安全软件或设置排除项，使用下列逐条命令或完整 Compose 模式启动。
 
 ```powershell
 go run ./cmd/api
@@ -139,6 +145,7 @@ go test ./internal/storage/mysql -run Integration -v
 - [存活检查](http://localhost:8080/healthz)：进程可响应。
 - [就绪检查](http://localhost:8080/readyz)：当前检查 MySQL 连通性，不代表全部异步组件健康。
 - [Prometheus 文本指标](http://localhost:8080/metrics)：API 进程当前指标。
+- [Worker 指标](http://localhost:9091/metrics) 与 [Kafka Consumer 指标](http://localhost:9094/metrics)：后台进程各自的任务与错误计数。
 - [RabbitMQ 管理页](http://localhost:15672)：开发账号见 `.env`。
 
 ## 接口与深入学习
@@ -148,5 +155,7 @@ go test ./internal/storage/mysql -run Integration -v
 - [源码与学习路线](docs/learning-guide.md)：从接口追踪到 SQL、缓存和消息。
 - [故障实验](docs/failure-lab.md)：不删除数据卷的故障注入和恢复验证。
 - [扩展到 A](docs/extend-to-A.md)：正式用户端、管理后台、审核运营的可复用边界及新增工作。
+- [可复现实验](docs/experiments.md)：真实冒烟、HTTP 负载、十万行深翻页、pprof 与死信恢复。
+- [验收记录](docs/verification.md)：本次实际执行的命令、结果和适用范围。
 
 当前热榜只包含快照前 1000 个正热度作品，单份快照有效 60 秒，过期返回 410。没有机器学习推荐、视频转码、分片续传、正式审核后台、K8s 或生产高可用集群。它们需要独立需求与验收，不作为现有完成项。

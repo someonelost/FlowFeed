@@ -1,0 +1,16 @@
+{
+  "concurrency": 8,
+  "elapsed_seconds": 0.0927049,
+  "failed": 0,
+  "go": "go1.27.4",
+  "logical_cpus": 24,
+  "note": "local development sample; record DB size, cache state and co-located services before interpreting",
+  "os": "windows",
+  "p50_ms": 2.687,
+  "p95_ms": 4.989,
+  "p99_ms": 29.715,
+  "requests": 200,
+  "requests_per_second": 2157.3832666881685,
+  "time": "2026-12-01T15:21:55Z",
+  "url": "http://localhost:8080/api/v1/feed?limit=12"
+}

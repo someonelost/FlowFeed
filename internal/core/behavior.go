@@ -21,10 +21,9 @@ func (s *Service) RecordBehavior(ctx context.Context, actor int64, b domain.Beha
 		return invalid("duration_ms")
 	}
 	now := s.now().UTC().UnixMilli()
-	if b.OccurredAt == 0 {
-		b.OccurredAt = now
-	}
-	if b.OccurredAt < now-time.Hour.Milliseconds() || b.OccurredAt > now+time.Minute.Milliseconds() {
+	// A retry must carry the original time. Filling it here would change the
+	// persistence payload hash for identical requests as the server clock moves.
+	if b.OccurredAt <= 0 || b.OccurredAt < now-time.Hour.Milliseconds() || b.OccurredAt > now+time.Minute.Milliseconds() {
 		return invalid("behavior timestamp")
 	}
 	if _, err := s.publishedVideo(ctx, b.VideoID); err != nil {

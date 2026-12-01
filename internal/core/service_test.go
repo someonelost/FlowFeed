@@ -289,7 +289,7 @@ func TestBehaviorValidatesClientEventsAndOverridesActor(t *testing.T) {
 		return nil
 	}}
 	s := testService(r)
-	b := domain.Behavior{ID: "evt-001", VideoID: 11, ActorID: 999, Kind: "view"}
+	b := domain.Behavior{ID: "evt-001", VideoID: 11, ActorID: 999, Kind: "view", OccurredAt: testNow.UnixMilli()}
 	if err := s.RecordBehavior(context.Background(), 7, b); err != nil {
 		t.Fatal(err)
 	}
@@ -304,6 +304,38 @@ func TestBehaviorValidatesClientEventsAndOverridesActor(t *testing.T) {
 		if err := s.RecordBehavior(context.Background(), 7, bad); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("%#v: %v", bad, err)
 		}
+	}
+}
+
+func TestBehaviorRequiresStableExplicitTimestamp(t *testing.T) {
+	now := testNow
+	var accepted []domain.Behavior
+	r := &stubRepo{
+		video: func(context.Context, int64) (domain.Video, error) {
+			return domain.Video{ID: 11, Status: "published"}, nil
+		},
+		recordBehavior: func(_ context.Context, b domain.Behavior) error { accepted = append(accepted, b); return nil },
+	}
+	s := New(r, Config{Now: func() time.Time { return now }})
+	b := domain.Behavior{ID: "stable-view", VideoID: 11, Kind: "view"}
+	for i := 0; i < 2; i++ {
+		if err := s.RecordBehavior(context.Background(), 7, b); !errors.Is(err, domain.ErrInvalid) {
+			t.Fatalf("zero timestamp attempt %d: %v", i, err)
+		}
+		now = now.Add(time.Second)
+	}
+	if len(accepted) != 0 {
+		t.Fatal("missing timestamp reached persistence")
+	}
+	b.OccurredAt = testNow.UnixMilli()
+	for i := 0; i < 2; i++ {
+		if err := s.RecordBehavior(context.Background(), 7, b); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(time.Second)
+	}
+	if len(accepted) != 2 || accepted[0] != accepted[1] || accepted[0].OccurredAt != b.OccurredAt {
+		t.Fatalf("retry payload changed: %#v", accepted)
 	}
 }
 

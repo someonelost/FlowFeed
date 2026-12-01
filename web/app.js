@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const state = { user:null, mode:'discover', cursor:'', busy:false, following:new Set(), registration:false, commentVideo:0, commentCursor:'' };
+const state = { user:null, mode:'discover', cursor:'', busy:false, loadGeneration:0, loadAbort:null, following:new Set(), registration:false, commentVideo:0, commentCursor:'' };
 async function api(path,options={}) { const headers={...options.headers}; if(options.body && !(options.body instanceof FormData)){headers['Content-Type']='application/json';options.body=JSON.stringify(options.body);}const res=await fetch('/api/v1'+path,{...options,headers,credentials:'same-origin'});const body=await res.json();if(!res.ok){const err=new Error(body.error?.message||body.error||'请求失败');err.status=res.status;throw err;}return body; }
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function dialog(id){$(id).showModal();}function requireUser(){if(state.user)return true;dialog('#auth-dialog');return false;}
@@ -19,7 +19,34 @@ $('#sample-button').onclick=async()=>{const b=$('#sample-button');b.disabled=tru
 const headings={discover:['发现新视角','为你发现','按发布时间排序，继续探索下一页。'],following:['关注的创作者','关注动态','新关注的历史作品会在后台回填。'],hot:['此刻正在发生','一小时热榜','最近一小时的热度，分页期间保持同一份快照。'],favorites:['留住喜欢的内容','我的收藏','把值得再看的瞬间，留在这里。']};
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if((b.dataset.mode==='following'||b.dataset.mode==='favorites')&&!requireUser())return;state.mode=b.dataset.mode;document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n===b));const h=headings[state.mode];$('#page-title').textContent=h[0];$('#section-title').textContent=h[1];$('#section-description').textContent=h[2];load(true);});
 $('#refresh').onclick=()=>load(true);$('#more').onclick=()=>load(false);
-async function load(reset){if(state.busy)return;state.busy=true;$('#more').disabled=true;message('');if(reset){state.cursor='';$('#feed').replaceChildren();}try{let path=state.mode==='hot'?'/hot':state.mode==='favorites'?'/me/favorites':'/feed';const q=new URLSearchParams({limit:'12'});if(state.mode==='following')q.set('mode','following');if(state.cursor)q.set('cursor',state.cursor);const page=await api(path+'?'+q);for(const item of page.items)$('#feed').append(card(item));state.cursor=page.next_cursor||'';$('#more').hidden=!page.has_more;if(!$('#feed').children.length){const empty=node('div',undefined,'empty');empty.append(node('h3',state.mode==='following'?'关注你的第一位创作者':'新的故事，从你开始'),node('p',state.mode==='hot'?'热榜还没有内容，登录后播放、互动，让喜欢的作品被看见。':'这里暂时没有作品。点击「发布视频」，分享第一条内容。'));$('#feed').append(empty);}}catch(err){message(err.status===410?'热榜快照已过期，请点击刷新重新浏览。':err.message);}finally{state.busy=false;$('#more').disabled=false;}}
+async function load(reset){
+  if(state.busy&&!reset)return;
+  if(reset){state.loadAbort?.abort();state.cursor='';$('#feed').replaceChildren();}
+  const generation=++state.loadGeneration;
+  const mode=state.mode;
+  const controller=new AbortController();
+  state.loadAbort=controller;
+  state.busy=true;$('#more').disabled=true;message('');
+  try{
+    const path=mode==='hot'?'/hot':mode==='favorites'?'/me/favorites':'/feed';
+    const q=new URLSearchParams({limit:'12'});
+    if(mode==='following')q.set('mode','following');
+    if(state.cursor)q.set('cursor',state.cursor);
+    const page=await api(path+'?'+q,{signal:controller.signal});
+    if(generation!==state.loadGeneration)return;
+    for(const item of page.items)$('#feed').append(card(item));
+    state.cursor=page.next_cursor||'';$('#more').hidden=!page.has_more;
+    if(!$('#feed').children.length){
+      const empty=node('div',undefined,'empty');
+      empty.append(node('h3',mode==='following'?'关注你的第一位创作者':'新的故事，从你开始'),node('p',mode==='hot'?'热榜还没有内容，登录后播放、互动，让喜欢的作品被看见。':'这里暂时没有作品。点击「发布视频」，分享第一条内容。'));
+      $('#feed').append(empty);
+    }
+  }catch(err){
+    if(generation===state.loadGeneration&&err.name!=='AbortError')message(err.status===410?'热榜快照已过期，请点击刷新重新浏览。':err.message);
+  }finally{
+    if(generation===state.loadGeneration){state.busy=false;state.loadAbort=null;$('#more').disabled=false;}
+  }
+}
 function eventID(){return crypto.randomUUID();}async function behavior(videoID,kind,duration=0){if(!state.user)return;try{await api('/behaviors',{method:'POST',body:{id:eventID(),video_id:videoID,kind,duration_ms:duration,occurred_at:Date.now()}});}catch{/* Playback stays usable; backend rejects invalid telemetry. */}}
 function card(item){const {video:v,author:a,counts:c,reaction:r}=item;const root=node('article',undefined,'card');const player=node('video');player.src=v.media_path;player.controls=true;player.preload='metadata';player.playsInline=true;if(v.cover_path)player.poster=v.cover_path;let impression=false,viewed=false,start=0;player.addEventListener('play',()=>{if(!impression){impression=true;behavior(v.id,'impression');}if(!viewed){viewed=true;behavior(v.id,'view');}start=performance.now();});const watch=()=>{if(start){const duration=Math.min(30000,Math.round(performance.now()-start));start=0;if(duration>0)behavior(v.id,'watch',duration);}};player.addEventListener('pause',watch);player.addEventListener('ended',watch);root.append(player);const body=node('div',undefined,'card-body');body.append(node('h3',v.title));if(v.description)body.append(node('p',v.description,'description'));const author=node('div',undefined,'author');const authorName=node('span',a.display_name||a.username,'author-name');authorName.title='作者 ID '+a.id;author.append(authorName);if(!state.user||state.user.id!==a.id){const follow=node('button',state.following.has(a.id)?'已关注':'+ 关注','quiet');follow.onclick=async()=>{if(!requireUser())return;follow.disabled=true;try{const active=!state.following.has(a.id);await api('/users/'+a.id+'/follow',{method:'PUT',body:{active}});if(active)state.following.add(a.id);else state.following.delete(a.id);follow.textContent=active?'已关注':'+ 关注';}catch(err){message(err.message);}finally{follow.disabled=false;}};author.append(follow);}body.append(author);const actions=node('div',undefined,'actions');for(const [kind,label,count,selected]of[['like','♡',c.likes,r.liked],['favorite','◇',c.favorites,r.favorited]]){let active=selected;let total=count;const b=node('button',label+' '+Math.max(0,total),active?'selected':'');b.setAttribute('aria-label',kind==='like'?'点赞':'收藏');b.onclick=async()=>{if(!requireUser())return;b.disabled=true;try{await api('/videos/'+v.id+'/reactions/'+kind,{method:'PUT',body:{active:!active}});total+=active?-1:1;active=!active;b.textContent=label+' '+Math.max(0,total);b.classList.toggle('selected',active);}catch(err){message(err.message);}finally{b.disabled=false;}};actions.append(b);}const comments=node('button','☏ '+Math.max(0,c.comments));comments.setAttribute('aria-label','查看评论');comments.onclick=()=>openComments(v.id);actions.append(comments);if(state.user?.id===v.author_id){const remove=node('button','删除','delete');remove.onclick=async()=>{if(!confirm('确定删除这条作品？'))return;try{await api('/videos/'+v.id,{method:'DELETE'});root.remove();}catch(err){message(err.message);}};actions.append(remove);}body.append(actions);root.append(body);return root;}
 async function openComments(videoID){state.commentVideo=videoID;state.commentCursor='';$('#comments-list').replaceChildren();$('#comment-error').textContent='';dialog('#comments-dialog');await loadComments();}

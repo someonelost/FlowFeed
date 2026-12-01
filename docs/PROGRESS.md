@@ -14,4 +14,16 @@ Decisions: empty dedicated user project directory initialized on feat/gofeed. No
 | feed processors | Rabbit/Kafka runners | processors return error before message ACK/commit |
 | each task | own tests | each worker reports concrete tests and results |
 
-Status: spec/plan written; initial implementation contracts in progress.
+Driver consent: user approved four named modules and required transitive dependencies. Image consent: user approved Docker Desktop startup and MySQL/Redis/Rabbit/Kafka/Go/Alpine image families. No reference repository downloaded.
+
+Task 1: complete — core service, validation, password/session security; auth and mutation component tests; HTTP/security independent review.
+Task 2: complete — full MySQL repository, migrations and sticky routing; 9 real SQL integration tests plus unit tests on disposable test database.
+Task 3: complete — cursors, index/card/count caching and coalescing, selective push/pull, fanout/backfill, Redis minute buckets and snapshot pagination; second reviewer fixed hydration/coalescing edge cases.
+Task 4: complete — 4 app processes, explicit migration, HTTP/demo/media, real broker processing, loopback profiling and process metrics.
+Task 5: complete — Compose built and running, full live-service tests, Linux offline race, real E2E smoke, OpenAPI/source guide/failure experiments/extension design and recorded benchmark evidence.
+
+Review findings fixed: resource/actor order, malformed multipart acceptance, inconsistent 429, late Kafka topic empty assignment, unroutable Rabbit handling, card/count flight gaps, dead-letter replay source preservation, explicit stable behavior timestamps, browser navigation generation and dotenv-before-listener ordering. See final-fixes/final-rereview.
+
+Security incident: dev.ps1 heuristic alert, user AV deleted file. File removal accepted and committed; no AV changes, exclusions or script reconstruction. See security-event.md. Current startup is Compose or explicit Go commands.
+
+Final verification: all-real-infrastructure `go test ./... -count=1`, vet/build/module verify; offline Linux container race; Node navigation regression; Docker final image + real smoke all pass. Final scoped independent re-review confirmed all four findings addressed, no related blockers (docs/final-rereview.md). Final container smoke succeeded on video5, no pending outbox at final check. Keep local feat/gofeed branch: new repo has no existing base/upstream and no push/remote was requested.

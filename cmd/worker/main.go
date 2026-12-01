@@ -20,16 +20,16 @@ func main() {
 func run() error {
 	ctx, stop := platform.Context()
 	defer stop()
+	c, err := platform.Load()
+	if err != nil {
+		return err
+	}
 	metrics := &platform.Metrics{}
 	addr := os.Getenv("METRICS_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:9091"
 	}
 	if err := platform.StartTelemetry(ctx, addr, metrics); err != nil {
-		return err
-	}
-	c, err := platform.Load()
-	if err != nil {
 		return err
 	}
 	db, err := platform.OpenDB(ctx, c)

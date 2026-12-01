@@ -8,7 +8,7 @@ Scope: independently implemented only `internal/core`. No downloads, reference s
 - 32-byte cryptographically random session token, canonical URL-safe base64, only SHA-256 hex digest stored; configurable TTL defaults seven days. Authentication checks expiry, user existence, and strips credential fields. Logout deletes by digest. Unknown-user login performs equivalent-cost derivation; login throttling belongs to HTTP layer.
 - Username/password/profile bounds, UTF-8/control-character checks, server-assigned author/timestamps/status, canonical actor-owned media paths and video/cover extension checks.
 - Ownership checks for video deletion; social operations require published video. Comment ownership is checked atomically in repository because the repository read contract has no single-comment lookup.
-- Public behavior intake permits impression/view/watch only, authenticated actor overrides supplied actor, idempotency ID validation, watch duration bound (5 minutes), explicit timestamp within one hour past / one minute future. Zero timestamp becomes server time.
+- Public behavior intake permits impression/view/watch only, authenticated actor overrides supplied actor, idempotency ID validation, watch duration bound (5 minutes), explicit positive timestamp within one hour past / one minute future. Final review tightened the contract: zero/missing timestamps are rejected so retries retain stable identity.
 
 ## Repository argument convention
 - `DeleteVideo(ctx, videoID, actorID)`

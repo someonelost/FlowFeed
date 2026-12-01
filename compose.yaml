@@ -78,6 +78,7 @@ services:
     build: .
     command: [api]
     profiles: [app]
+    restart: unless-stopped
     env_file: .env
     environment: &app_env
       MYSQL_DSN: flowfeed:${MYSQL_PASSWORD:-flowfeed_dev}@tcp(mysql:3306)/flowfeed?charset=utf8mb4&parseTime=true
@@ -96,6 +97,7 @@ services:
     build: .
     command: [dispatcher]
     profiles: [app]
+    restart: unless-stopped
     env_file: .env
     environment: *app_env
     depends_on: *app_deps
@@ -103,6 +105,7 @@ services:
     build: .
     command: [worker]
     profiles: [app]
+    restart: unless-stopped
     env_file: .env
     environment:
       <<: *app_env
@@ -113,6 +116,7 @@ services:
     build: .
     command: [consumer]
     profiles: [app]
+    restart: unless-stopped
     env_file: .env
     environment:
       <<: *app_env

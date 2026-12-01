@@ -1,0 +1,17 @@
+{
+  "cursor_explain_analyze": [
+    "-\u003e Limit: 20 row(s)  (cost=4.52 rows=20) (actual time=0.14..0.149 rows=20 loops=1)\n    -\u003e Filter: ((videos.`status` = 'published') and (videos.author_id = 2) and ((videos.published_at \u003c 1796137756053) or ((videos.published_at = 1796137756053) and (videos.id \u003c 21))))  (cost=4.52 rows=21) (actual time=0.138..0.146 rows=20 loops=1)\n        -\u003e Covering index range scan on videos using ix_videos_author over (author_id = 2 AND status = 'published' AND published_at = 1796137756053 AND 21 \u003c id) OR (author_id = 2 AND status = 'published' AND 1796137756053 \u003c published_at)  (cost=4.52 rows=21) (actual time=0.0246..0.0307 rows=20 loops=1)\n"
+  ],
+  "cursor_p50_ms": 1.769,
+  "deep_offset": 99980,
+  "mysql_version": "8.4.13",
+  "note": "synthetic single author, warm local DB, alternating queries; not service throughput or production capacity",
+  "offset_explain_analyze": [
+    "-\u003e Limit/Offset: 20/99980 row(s)  (cost=0.8 rows=0) (actual time=83.5..83.5 rows=20 loops=1)\n    -\u003e Filter: (videos.author_id = 2)  (cost=0.8 rows=0.5) (actual time=0.295..80.5 rows=100000 loops=1)\n        -\u003e Index lookup on videos using ix_videos_discover (status='published')  (cost=0.8 rows=50000) (actual time=0.055..75.3 rows=100000 loops=1)\n"
+  ],
+  "offset_p50_ms": 74.013,
+  "page_size": 20,
+  "rows_this_author": 100000,
+  "samples": 21,
+  "time": "2026-12-01T15:09:20Z"
+}

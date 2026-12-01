@@ -25,11 +25,11 @@ func main() {
 func run() error {
 	ctx, stop := platform.Context()
 	defer stop()
-	if err := platform.StartDebug(ctx); err != nil {
-		return err
-	}
 	cfg, err := platform.Load()
 	if err != nil {
+		return err
+	}
+	if err := platform.StartDebug(ctx); err != nil {
 		return err
 	}
 	db, err := platform.OpenDB(ctx, cfg)
