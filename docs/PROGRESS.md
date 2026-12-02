@@ -1,5 +1,9 @@
 # FlowFeed execution ledger — 2026-12-01
 
+## 2026-12-02 GitHub与浏览器补充验收完成
+
+已上传someonelost/FlowFeed，main代码提交a80dca8的远程CI成功：Go224项（真实集成56项）、前端61项、真实服务race和10组HTTP冒烟。360/390像素窄屏、分片/发布/点赞回执丢失重试、SSE断线后新消息、旧chunk404草稿保护均实际演练通过。后文未执行说明为阶段历史；最新范围和CI非阻塞提示见 [发布验收](remote-ci-browser-acceptance-2026-12-02.md)。
+
 ## 2026-12-02 architecture optimization accepted and deployed
 
 八个全新优化agent和一次额外跨模块复核已结束；主agent完成集成、真实数据库迁移、新镜像部署与验收。统一构建/race均224项Go顶层通过（56项真实集成），61项前端通过，10组真实HTTP冒烟通过；监控4目标/31面板/9规则实际生效。持续GET 60秒240次无失败；未将其当作容量结论。维护只dry-run，保留业务数据和幂等证据。

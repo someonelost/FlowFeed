@@ -1,6 +1,6 @@
 # FlowFeed
 
-本轮架构优化已部署并验收：八个独立优化涵盖迁移、投递隔离、统一构建、真实积压监控、有界维护、能力诊断、持续负载与页面恢复。前端61项、Go224项（真实集成56项）、全量真实服务race及10组HTTP冒烟通过；4个监控目标/31面板/9规则已生效。完整结果与边界见 [主验收记录](docs/optimization-2026-12-02.md)。现已获授权发布到 GitHub FlowFeed 仓库；远程 CI 与补充浏览器验收见 [发布验收记录](docs/remote-ci-browser-acceptance-2026-12-02.md)。
+本轮架构优化已部署并验收：八个独立优化涵盖迁移、投递隔离、统一构建、真实积压监控、有界维护、能力诊断、持续负载与页面恢复。前端61项、Go224项（真实集成56项）、全量真实服务race及10组HTTP冒烟通过；4个监控目标/31面板/9规则已生效。完整结果与边界见 [主验收记录](docs/optimization-2026-12-02.md)。代码已发布至 GitHub FlowFeed 仓库，远程 CI 和本轮窄屏/弱网/旧资源演练均已完成；结果见 [发布验收记录](docs/remote-ci-browser-acceptance-2026-12-02.md)。
 
 一个从零独立实现的 Go 短视频 Feed 项目，用于后端学习、实习求职展示和可复现实验。业务代码按本项目需求设计；参考项目仅用于研究问题和方案，不复制其实现、工程结构或文档。
 
@@ -201,7 +201,7 @@ go test ./internal/storage/mysql -run Integration -v
 
 该数据库和账号权限应预先创建。`go test -race ./...` 还依赖可用的 CGO/C 编译环境；缺少支持时应记录未执行，不能以普通测试替代竞态检测。
 
-2026-12-02 本轮已归档的证据：前端 [52 项回归](docs/evidence/vue-upgrade-web-2026-12-02.log)、[真实服务集成](docs/evidence/vue-upgrade-integration-2026-12-02.log)、[race](docs/evidence/vue-upgrade-race-2026-12-02.log)、[真实 HTTP 冒烟](docs/evidence/vue-upgrade-smoke-2026-12-02.log)。这些记录分别说明各自检查的范围，不等于全部浏览器流程、故障矩阵或生产容量均通过。本轮 Vue 浏览器最终验收由主验收单独记录，不能用早期原生页面的浏览器结果替代。GitHub Actions 已提供前端构建、真实服务 race 和冒烟步骤，尚无本项目远程执行成功证据。
+2026-12-02 Vue迁移早期历史证据：前端 [52 项回归](docs/evidence/vue-upgrade-web-2026-12-02.log)、[真实服务集成](docs/evidence/vue-upgrade-integration-2026-12-02.log)、[race](docs/evidence/vue-upgrade-race-2026-12-02.log)、[真实 HTTP 冒烟](docs/evidence/vue-upgrade-smoke-2026-12-02.log)。这些记录分别说明各自检查的范围，不等于全部浏览器流程、故障矩阵或生产容量均通过。本轮 Vue 浏览器最终验收由主验收单独记录，不能用早期原生页面的浏览器结果替代。GitHub Actions现已真实运行成功：61项前端、224项Go（56项真实集成）、真实服务race与10组HTTP冒烟；补充浏览器演练也已完成，见 [发布验收记录](docs/remote-ci-browser-acceptance-2026-12-02.md)。
 
 运行观察：
 

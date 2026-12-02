@@ -1,0 +1,262 @@
+{
+  "checkedAt": "2026-12-02T13:52:02.437Z",
+  "repository": "someonelost/FlowFeed",
+  "branch": "main",
+  "testedCommit": "a80dca855ed720c3e10d57de4ef15242256a2544",
+  "remoteCI": {
+    "id": 46891266087,
+    "url": "https://github.com/someonelost/FlowFeed/actions/runs/46891266087",
+    "sha": "a80dca855ed720c3e10d57de4ef15242256a2544",
+    "status": "completed",
+    "conclusion": "success",
+    "jobs": [
+      {
+        "id": 143495701567,
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Install declared frontend dependencies",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Cache declared Go modules for the offline build",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Prepare isolated SQL test database",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Verified frontend and real-service Go race build",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run all application processes and real HTTP acceptance",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Preserve application diagnostics",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "goTopLevelPass": 224,
+    "integrationPass": 56,
+    "frontendPass": 61,
+    "httpSmokeGroups": 10,
+    "failures": 0,
+    "skips": 0,
+    "raceWarnings": 0,
+    "nonblockingWarnings": [
+      "The action versions target Node.js 20 and the GitHub runner executed them on Node.js 24. The full workflow succeeded."
+    ]
+  },
+  "browser": {
+    "viewports": [
+      {
+        "width": 390,
+        "height": 844
+      },
+      {
+        "width": 360,
+        "height": 800
+      }
+    ],
+    "routes": [
+      "/",
+      "/following",
+      "/hot",
+      "/favorites",
+      "/publish",
+      "/users/23",
+      "/settings",
+      "/notifications",
+      "/messages",
+      "/messages/26",
+      "/search"
+    ],
+    "horizontalOverflowObserved": false,
+    "oldChunk404": {
+      "asset": "/assets/SettingsView-BsFAN2-D.js",
+      "chineseNotice": true,
+      "priorRouteAndDraftRetained": true,
+      "fileRetainedAndActuallyUploaded": true,
+      "retryExercised": true,
+      "reloadConfirmationCancelled": true,
+      "settingsRecovered": true
+    },
+    "weakNetwork": {
+      "injectedRequestLatencyMs": [
+        400,
+        700
+      ],
+      "confirmedPartResponseLost": true,
+      "confirmedPartsReused": true,
+      "publicationResponseLost": true,
+      "manualPublicationRetrySucceeded": true,
+      "publicationGroups": [
+        {
+          "requestId": "d20b056a-6a28-4978-be90-b6194c554007",
+          "attempts": 2,
+          "videoIds": [
+            14
+          ]
+        },
+        {
+          "requestId": "63257bb0-71ea-49a2-a349-de0b3c63b960",
+          "attempts": 3,
+          "videoIds": [
+            15
+          ]
+        }
+      ],
+      "likeReceiptLost": true,
+      "likeRetrySynchronized": true,
+      "likeCommandRows": 1,
+      "likeFactRows": 1,
+      "likeCount": 1,
+      "favoriteVisible": true,
+      "messageRows": 1,
+      "sseDisconnects": 1,
+      "sseConnections": 5,
+      "newMessageObservedAfterReconnect": true
+    },
+    "testActors": [
+      23,
+      26
+    ],
+    "testVideos": [
+      14,
+      15
+    ],
+    "media": {
+      "readyState": 4,
+      "width": 640,
+      "height": 400
+    },
+    "viewportRestored": true,
+    "temporaryTabsClosed": true
+  },
+  "status": {
+    "scope": "api",
+    "status": "up",
+    "generated_at": 1796219522,
+    "components": {
+      "kafka": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796219492,
+        "last_success": 1796219492
+      },
+      "media": {
+        "status": "up",
+        "reason": "write_gate_open",
+        "checked_at": 1796219522
+      },
+      "mysql": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796219517,
+        "last_success": 1796219517
+      },
+      "outbox": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796219517,
+        "last_success": 1796219517,
+        "pending": 0,
+        "terminal": 0,
+        "oldest_seconds": 0
+      },
+      "rabbitmq": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796219492,
+        "last_success": 1796219492
+      },
+      "redis": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796219517,
+        "last_success": 1796219517
+      }
+    },
+    "capabilities": {
+      "async_delivery": "up",
+      "cached_reads": "up",
+      "media_uploads": "up",
+      "online_requests": "up",
+      "realtime_wakeup": "up",
+      "reliable_command_acceptance": "up"
+    }
+  }
+}

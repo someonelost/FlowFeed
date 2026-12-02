@@ -1,0 +1,16 @@
+id	author_id	status
+14	23	published
+15	23	published
+request_id	video_id
+d20b056a-6a28-4978-be90-b6194c554007	14
+63257bb0-71ea-49a2-a349-de0b3c63b960	15
+kind	commands	applied
+like	1	1
+favorite	1	1
+kind	active
+favorite	1
+like	1
+likes	favorites
+1	1
+sent_message_rows
+1
