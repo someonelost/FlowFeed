@@ -25,27 +25,33 @@ func (s *Store) CreateVideo(ctx context.Context, v domain.Video) (domain.Video, 
 		v.PublishedAt = v.CreatedAt
 	}
 	err := s.transact(ctx, func(tx *sql.Tx) error {
-		r, err := tx.ExecContext(ctx, `INSERT INTO videos (author_id,title,description,media_path,cover_path,status,published_at,created_at) VALUES (?,?,?,?,?,?,?,?)`, v.AuthorID, v.Title, v.Description, v.MediaPath, v.CoverPath, v.Status, v.PublishedAt, v.CreatedAt)
-		if err != nil {
-			return err
-		}
-		v.ID, err = r.LastInsertId()
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO video_counts (video_id) VALUES (?)`, v.ID); err != nil {
-			return err
-		}
-		events, err := mutationEvents("video.published", domain.EventData{VideoID: v.ID, AuthorID: v.AuthorID, ActorID: v.AuthorID, PublishedAt: v.PublishedAt}, v.CreatedAt, false)
-		if err != nil {
-			return err
-		}
-		return enqueue(ctx, tx, events)
+		return insertPublishedVideo(ctx, tx, &v)
 	})
 	if err != nil {
 		return domain.Video{}, err
 	}
 	return v, nil
+}
+
+// insertPublishedVideo is shared by ordinary and idempotent publication so the
+// video, counters and outbox always obey the same transaction boundary.
+func insertPublishedVideo(ctx context.Context, tx *sql.Tx, v *domain.Video) error {
+	r, err := tx.ExecContext(ctx, `INSERT INTO videos (author_id,title,description,media_path,cover_path,status,published_at,created_at) VALUES (?,?,?,?,?,?,?,?)`, v.AuthorID, v.Title, v.Description, v.MediaPath, v.CoverPath, v.Status, v.PublishedAt, v.CreatedAt)
+	if err != nil {
+		return err
+	}
+	v.ID, err = r.LastInsertId()
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO video_counts (video_id) VALUES (?)`, v.ID); err != nil {
+		return err
+	}
+	events, err := mutationEvents("video.published", domain.EventData{VideoID: v.ID, AuthorID: v.AuthorID, ActorID: v.AuthorID, PublishedAt: v.PublishedAt}, v.CreatedAt, false)
+	if err != nil {
+		return err
+	}
+	return enqueue(ctx, tx, events)
 }
 func (s *Store) Video(ctx context.Context, id int64) (domain.Video, error) {
 	return scanVideo(s.db.QueryRowContext(ctx, "SELECT "+videoFields+" FROM videos v WHERE v.id=? AND v.status='published'", id))
@@ -79,8 +85,8 @@ func videoQuery(q domain.VideoQuery) (string, []any, error) {
 		if q.ViewerID <= 0 {
 			return "", nil, domain.ErrInvalid
 		}
-		query += " AND EXISTS (SELECT 1 FROM reactions r WHERE r.video_id=v.id AND r.user_id=? AND r.kind='favorite' AND r.active=TRUE)"
-		args = append(args, q.ViewerID)
+		query += " AND COALESCE((SELECT CASE WHEN c.status='pending' THEN i.active ELSE NULL END FROM reaction_intents i JOIN reaction_commands c ON c.id=i.command_id WHERE i.video_id=v.id AND i.user_id=? AND i.kind='favorite'),(SELECT r.active FROM reactions r WHERE r.video_id=v.id AND r.user_id=? AND r.kind='favorite'),FALSE)=TRUE"
+		args = append(args, q.ViewerID, q.ViewerID)
 	}
 	if q.AuthorID > 0 {
 		query += " AND v.author_id=?"
@@ -141,6 +147,11 @@ func (s *Store) DeleteVideo(ctx context.Context, id, actor int64) error {
 			return nil
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE videos SET status='deleted' WHERE id=?`, id); err != nil {
+			return err
+		}
+		// Visibility is part of hot projection membership. A version gap forces
+		// a consistent rebuild which removes deleted rows before the rank cap.
+		if _, err = tx.ExecContext(ctx, `UPDATE heat_projection SET version=version+1 WHERE singleton=1`); err != nil {
 			return err
 		}
 		events, err := mutationEvents("video.deleted", domain.EventData{VideoID: id, AuthorID: v.AuthorID, ActorID: actor, PublishedAt: v.PublishedAt}, domain.NowMS(), false)

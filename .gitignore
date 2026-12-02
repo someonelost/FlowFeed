@@ -5,3 +5,6 @@ coverage.out
 *.test
 *.exe
 .superpowers/
+frontend/node_modules/
+frontend/.pnpm-store/
+frontend/coverage/

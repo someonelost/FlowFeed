@@ -75,7 +75,10 @@ services:
       retries: 30
     mem_limit: 1g
   api:
-    build: .
+    # Build verified Linux binaries before invoking Compose; no frontend build is hidden in Docker.
+    build: &verified_build
+      context: ./bin/runtime-v2
+      dockerfile: ../../Dockerfile.runtime
     command: [api]
     profiles: [app]
     restart: unless-stopped
@@ -84,25 +87,37 @@ services:
       MYSQL_DSN: flowfeed:${MYSQL_PASSWORD:-flowfeed_dev}@tcp(mysql:3306)/flowfeed?charset=utf8mb4&parseTime=true
       REDIS_ADDR: redis:6379
       RABBIT_URL: amqp://flowfeed:${RABBIT_PASSWORD:-flowfeed_dev}@rabbitmq:5672/
+      RABBIT_MANAGEMENT_URL: http://rabbitmq:15672
       KAFKA_BROKERS: kafka:29092
       MEDIA_DIR: /data/media
+      CACHE_HEAD_INDEX_TTL: ${CACHE_HEAD_INDEX_TTL:-5s}
+      CACHE_PAGE_INDEX_TTL: ${CACHE_PAGE_INDEX_TTL:-30s}
+      CACHE_CARD_TTL: ${CACHE_CARD_TTL:-2m}
+      CACHE_COUNT_TTL: ${CACHE_COUNT_TTL:-5s}
+      HOT_RESULT_TTL: ${HOT_RESULT_TTL:-15s}
+      HOT_SNAPSHOT_TTL: ${HOT_SNAPSHOT_TTL:-1m}
     ports: ["127.0.0.1:8080:8080"]
     volumes: ["media_data:/data/media"]
     depends_on: &app_deps
       mysql: {condition: service_healthy}
-      redis: {condition: service_healthy}
-      rabbitmq: {condition: service_healthy}
-      kafka: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+      kafka: {condition: service_started}
   dispatcher:
-    build: .
+    build: *verified_build
     command: [dispatcher]
     profiles: [app]
     restart: unless-stopped
     env_file: .env
-    environment: *app_env
+    environment:
+      <<: *app_env
+      METRICS_ADDR: :9093
+      DISPATCH_RABBIT_WORKERS: ${DISPATCH_RABBIT_WORKERS:-1}
+      DISPATCH_KAFKA_WORKERS: ${DISPATCH_KAFKA_WORKERS:-1}
+    ports: ["127.0.0.1:9093:9093"]
     depends_on: *app_deps
   worker:
-    build: .
+    build: *verified_build
     command: [worker]
     profiles: [app]
     restart: unless-stopped
@@ -113,7 +128,7 @@ services:
     ports: ["127.0.0.1:9091:9091"]
     depends_on: *app_deps
   consumer:
-    build: .
+    build: *verified_build
     command: [consumer]
     profiles: [app]
     restart: unless-stopped
@@ -123,9 +138,42 @@ services:
       METRICS_ADDR: :9094
     ports: ["127.0.0.1:9094:9094"]
     depends_on: *app_deps
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    profiles: [observability]
+    restart: unless-stopped
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d, --storage.tsdb.retention.size=1GB]
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    mem_limit: 512m
+  grafana:
+    image: grafana/grafana:13.3.2
+    profiles: [observability]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${FLOWFEED_GRAFANA_PASSWORD:-flowfeed_monitor_dev_change_me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/flowfeed.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on: [prometheus]
+    mem_limit: 512m
 volumes:
   mysql_data:
   redis_data:
   rabbit_data:
   kafka_data:
   media_data:
+  prometheus_data:
+  grafana_data:

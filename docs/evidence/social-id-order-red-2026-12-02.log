@@ -1,0 +1,12 @@
+=== RUN   TestIntegrationMessageEffectIDAllocationPrecedesCommitInOrder
+    social_order_test.go:127: later transaction allocated message ID while first owner lock was held: before=23 after=24
+--- FAIL: TestIntegrationMessageEffectIDAllocationPrecedesCommitInOrder (0.15s)
+FAIL
+FAIL	flowfeed/internal/storage/mysql	0.996s
+FAIL
+=== RUN   TestIntegrationNotificationEffectIDAllocationPrecedesCommitInOrder
+    social_order_test.go:194: later transaction allocated notification ID before its serialization lock: before=29 after=30
+--- FAIL: TestIntegrationNotificationEffectIDAllocationPrecedesCommitInOrder (0.12s)
+FAIL
+FAIL	flowfeed/internal/storage/mysql	0.174s
+FAIL

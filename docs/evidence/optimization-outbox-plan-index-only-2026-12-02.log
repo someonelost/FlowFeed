@@ -1,0 +1,11 @@
+Table	Non_unique	Key_name	Seq_in_index	Column_name	Collation	Cardinality	Sub_part	Packed	Null	Index_type	Comment	Index_comment	Visible	Expression
+outbox	1	ix_outbox_target_due	1	target	A	1	NULL	NULL		BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	2	terminal	A	1	NULL	NULL		BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	3	delivered_at	A	1	NULL	NULL	YES	BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	4	next_at	A	8	NULL	NULL		BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	5	id	A	8	NULL	NULL		BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	6	lease_until	A	8	NULL	NULL		BTREE			YES	NULL
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	outbox	NULL	range	ix_outbox_due,ix_outbox_target_due	ix_outbox_target_due	36	NULL	8	33.33	Using index condition
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	outbox	NULL	range	ix_outbox_target_due	ix_outbox_target_due	36	NULL	8	33.33	Using index condition

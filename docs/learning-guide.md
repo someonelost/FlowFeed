@@ -14,9 +14,9 @@
 
 ## 第二条链路：发布与可靠投递
 
-阅读顺序：上传处理 → `internal/media/local.go` → `core.PublishVideo` → `storage/mysql.CreateVideo` → Outbox → `internal/messaging/dispatcher.go` → `feed.Processor.fanout`。
+阅读顺序：`frontend/src/composables/useUpload.ts` → `internal/httpapi/resumable.go` → `internal/core/upload.go` / `internal/media/resumable.go` → `core.PublishVideoOnce` → MySQL 发布事务 → Outbox → `internal/messaging/dispatcher.go` → `feed.Processor.fanout`。
 
-画出每一步的持久状态：文件存在、视频已提交、Outbox 待投递、代理确认、Inbox 已写入。分别说明进程在每一步退出会发生什么。
+画出每一步的持久状态：预算已预留、分片已写、元数据已提交、固定路径合并完成、视频与 Outbox 已提交、代理确认、Inbox 已写入。分别说明进程在每一步退出会发生什么；区分“上传完成”和“作品发布”。
 
 实验：暂停 RabbitMQ 后发布，确认业务记录与 Outbox；恢复代理后观察投递。找出“代理确认后、Outbox ACK 前”的重复窗口，解释唯一键和幂等记录如何处理。
 
@@ -54,9 +54,9 @@
 
 ## 第六条链路：互动与幂等
 
-阅读 `core.React` → MySQL `SetReaction` → Rabbit Worker → `ApplyCounter` 与 `ApplyNotification`。
+当前 HTTP 链路为 `core.SubmitReaction` → MySQL `AcceptReaction` → reaction.requested Outbox → Rabbit Worker `ApplyReactionCommand` → 派生 `ApplyCounter` / `ApplyNotification`。`core.React` / `SetReaction` 是内部同步基线，不是现行 HTTP 写路径。
 
-构造同时点赞、重复点赞、点赞后取消、反向事件先处理等情况。检查真实状态、事件数量和最终计数。说明唯一约束、行锁、事务幂等标记分别负责哪一层。
+构造命令 pending 时马上取消、同 request_id 重试/改载荷、反向命令先执行、作品删除后执行等情况。检查最新意图、持久事实、回执终态、派生事件数量和最终计数。说明命令版本、唯一约束、行锁、事务幂等标记分别负责哪一层；不能把 202 回执误讲成公共计数已更新。
 
 能独立回答：为什么设置 `active=true` 比无条件 `+1` 更容易重试；为什么 signed counter 不能在每次写入时截断；消费者在数据库提交后 ACK 前退出会发生什么。
 
@@ -67,6 +67,28 @@
 保持同一行为 ID、时间与载荷重试，确认只产生一次数据库效果；修改载荷检查冲突。暂停消费者，观察待处理事件；恢复并检查消费进度、热度和播放数。热榜取第一页后产生新热度，确认下一页仍属于原快照；超过有效期返回 410。
 
 能独立回答：分区键与局部顺序；处理成功与 offset 提交的窗口；事件时间与接收时间的区别；分钟桶与严格最近 3600 秒的区别；为何当前仍需要 SQL 检查点；为何不能宣称跨 MySQL/Redis exactly-once。
+
+## 第八条链路：规则推荐与搜索
+
+阅读 `internal/feed/recommend.go` → `internal/storage/mysql/discovery.go` → 既有批量卡片组装。推荐从最新 1000 条召回，最多 200 条互动形成作者兴趣，结合关注/新鲜度/公开计数与作者打散；搜索仅视频标题/描述字面 `LIKE`，不是用户名搜索或全文引擎。
+
+实验：同一快照翻页中插入/删除作品、换账号重用推荐游标、曝光后刷新、搜索 `%_!`、换词复用旧游标。解释异步曝光为什么不能保证瞬时去重、有限召回为什么不能称全站最优、LIMIT 为什么不代表扫描成本固定。推荐效果需要数据与指标，不用“采用推荐算法”替代效果评估。
+
+## 第九条链路：私信、SSE 与提交顺序
+
+阅读 `internal/core/social.go` → `storage/mysql/social.go` / `consumers.go` → `realtime` → `httpapi/events.go` → `frontend/src/stores/activity.ts`。新发私信要求互关，稳定编号幂等；SSE 只传失效水位，列表与未读来自权威 API。
+
+重点画出两个事务“先分配较小自增 ID、却较晚提交”的反例，解释为何只锁实时事件序列不够。当前在分配消息/通知业务 ID 前锁用户 realtime head，并与已读共用锁顺序。读 `social_order_test.go` 的确定性回归，复述错误如何导致分页漏读或水位越过未见数据。
+
+实验：重复发送/冲突载荷、取消互关后重放原回执、第三账号读取、只标对方→本人、Redis 暂停后心跳补偿、连接重放与 snapshot、撤销会话。区分持久 SQL 事件和易失 Redis 唤醒，说明重连不能按事件数累加未读。客户端账号 epoch 解决的是迟到响应归属，不能代替服务器授权。
+
+## 第十条链路：Vue、媒体恢复与观测
+
+从 `frontend/src/main.ts` → router → Pinia → 页面/composable → `api.ts` 跟踪一次请求；再从 `web/embed.go` 和 `handler.go` 理解生产入口。先 `pnpm build` 再编译 Go，确认 history 深链接可刷新、缺失静态文件仍为 404；旧原生页面不再作为另一套正式实现学习。
+
+上传实验：收一片后刷新并重选原文件、相同片重试、改片摘要、SQL 回滚后恢复、完成文件丢失修复、取消清理失败、发布响应丢失后保持 request_id。说明接收 24h、每用户 3 任务与持久字节/对象预算各限制什么，以及为什么合并仍需额外临时磁盘、浏览器整文件哈希不是恒定 4 MiB 内存。
+
+观测从 `internal/platform/observability.go` → Prometheus → Grafana 查询。解释为何用路由模式标签，业务 p95 为何排除 SSE，采样失败为何要保留最后成功时间，播放 startup 为何仅是 play→playing 代理值。看板没有样本不能补成真实零；本地启动看板不等于容量认证或生产告警闭环。
 
 ## 性能与故障定位
 

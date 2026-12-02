@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import VideoPlayer from './VideoPlayer.vue'
+import { useAuthStore } from '../stores/auth'
+import type { Card } from '../types'
+
+const card: Card = {
+  video: { id: 1, author_id: 8, title: '验收视频', description: '', media_path: '/media/8/video.webm', cover_path: '', status: 'published', published_at: 1, created_at: 1 },
+  author: { id: 8, username: 'author', display_name: '作者', bio: '', role: 'user', created_at: 1 },
+  counts: { likes: 0, comments: 0, favorites: 0, views: 0 }, reaction: { liked: false, favorited: false },
+}
+let now = 100
+const requests: Array<{ path: string; body: Record<string, unknown> }> = []
+beforeEach(() => {
+  setActivePinia(createPinia()); useAuthStore().setUser({ ...card.author, id: 7 })
+  now = 100; requests.length = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  vi.stubGlobal('fetch', vi.fn(async (path: string, options: RequestInit) => {
+    requests.push({ path, body: JSON.parse(String(options.body)) })
+    return new Response('{"accepted":true}', { status: 202, headers: { 'Content-Type': 'application/json' } })
+  }))
+})
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+describe('real playback measurement', () => {
+  it('a seek alone never records a view; actual visible playing time does', async () => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
+    const media = wrapper.get('video').element
+    Object.defineProperty(media, 'duration', { value: 10 })
+    media.currentTime = 8
+    await wrapper.get('video').trigger('timeupdate')
+    expect(requests.some(item => item.body.kind === 'view')).toBe(false)
+    await wrapper.get('video').trigger('playing')
+    now = 1000; await wrapper.get('video').trigger('timeupdate')
+    expect(requests.some(item => item.body.kind === 'view')).toBe(false)
+    now = 2200; await wrapper.get('video').trigger('timeupdate')
+    expect(requests.filter(item => item.body.kind === 'view')).toHaveLength(1)
+    now = 3300; await wrapper.get('video').trigger('timeupdate')
+    expect(requests.filter(item => item.body.kind === 'view')).toHaveLength(1)
+    wrapper.unmount(); await flushPromises()
+  })
+
+  it('network stalled with buffered playback is not a rebuffer or lost watch time', async () => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
+    const video = wrapper.get('video')
+    Object.defineProperty(video.element, 'duration', { value: 10 })
+    Object.defineProperty(video.element, 'readyState', { value: 4 })
+    await video.trigger('playing'); now = 1100; await video.trigger('stalled')
+    now = 5100; await video.trigger('pause'); await flushPromises()
+    expect(requests.some(item => item.body.kind === 'stall')).toBe(false)
+    expect(requests.find(item => item.body.kind === 'watch')?.body.duration_ms).toBe(5000)
+    wrapper.unmount()
+  })
+
+  it('actual waiting does not count as watched time and reports its own duration', async () => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
+    const video = wrapper.get('video'); Object.defineProperty(video.element, 'duration', { value: 10 })
+    await video.trigger('playing'); now = 1100; await video.trigger('waiting')
+    now = 10100; await video.trigger('timeupdate')
+    expect(requests.some(item => item.body.kind === 'view')).toBe(false)
+    now = 11100; await video.trigger('playing'); await flushPromises()
+    expect(requests.find(item => item.body.kind === 'stall')?.body.duration_ms).toBe(10000)
+    now = 12200; await video.trigger('timeupdate')
+    expect(requests.filter(item => item.body.kind === 'view')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('native volume changes synchronize the preference and teardown releases media', async () => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
+    const media = wrapper.get('video').element
+    media.muted = false; await wrapper.get('video').trigger('volumechange')
+    expect(wrapper.emitted('muted')?.at(-1)).toEqual([false])
+    wrapper.unmount()
+    expect(media.hasAttribute('src')).toBe(false)
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled()
+    expect(HTMLMediaElement.prototype.load).toHaveBeenCalled()
+  })
+})

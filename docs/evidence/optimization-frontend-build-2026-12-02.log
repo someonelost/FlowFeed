@@ -1,0 +1,50 @@
+✔ fingerprint ignores installed dependencies but covers source, lockfile and build protocol (17.3507ms)
+✔ source fingerprints normalize Git CRLF checkouts while binary resources retain their bytes (10.3012ms)
+✔ manifest verifies underscore chunks and fails on source or artifact drift (15.9288ms)
+✔ manifest refuses incomplete output and sources edited during compilation (10.1856ms)
+✔ failed publication restores the previous web bundle and constrains cleanup paths (12.7862ms)
+✔ candidate web output can be rolled back when subsequent Go checks fail (10.6177ms)
+✔ binary publication removes old commands but refuses caches and platform mixtures (16.1141ms)
+✔ child commands preserve paths/arguments with spaces and propagate failures (200.7556ms)
+✔ target arguments reject typos, missing values and silently ignored combinations (0.4233ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 395.7896
+
+ RUN  v4.1.12 C:/Users/aurora/Desktop/go后端项目（feed流）/frontend
+
+
+ Test Files  16 passed (16)
+      Tests  61 passed (61)
+   Start at  18:08:49
+   Duration  3.81s (transform 4.72s, setup 0ms, import 12.28s, tests 1.51s, environment 26.31s)
+
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 81 modules transformed.
+rendering chunks...
+computing gzip size...
+../bin/.flowfeed-build-LLVapi/web/index.html                              0.44 kB │ gzip:  0.33 kB
+../bin/.flowfeed-build-LLVapi/web/assets/VideoCard-BzxdIYNY.css           1.39 kB │ gzip:  0.59 kB
+../bin/.flowfeed-build-LLVapi/web/assets/UploadView-yYnVLOD5.css          2.83 kB │ gzip:  0.85 kB
+../bin/.flowfeed-build-LLVapi/web/assets/FeedView-BEd0JrYv.css            8.76 kB │ gzip:  2.26 kB
+../bin/.flowfeed-build-LLVapi/web/assets/index-DuBo2Ews.css              17.03 kB │ gzip:  4.71 kB
+../bin/.flowfeed-build-LLVapi/web/assets/format-Ci69_-mH.js               0.13 kB │ gzip:  0.12 kB
+../bin/.flowfeed-build-LLVapi/web/assets/NotFoundView-C5Xk6SHC.js         0.53 kB │ gzip:  0.43 kB
+../bin/.flowfeed-build-LLVapi/web/assets/VideoCard-CMBnZdP8.js            1.79 kB │ gzip:  0.98 kB
+../bin/.flowfeed-build-LLVapi/web/assets/SearchView-B0F_9mxo.js           2.44 kB │ gzip:  1.46 kB
+../bin/.flowfeed-build-LLVapi/web/assets/NotificationsView-hTppodi2.js    4.99 kB │ gzip:  2.47 kB
+../bin/.flowfeed-build-LLVapi/web/assets/SettingsView-BsFAN2-D.js         6.04 kB │ gzip:  2.55 kB
+../bin/.flowfeed-build-LLVapi/web/assets/ProfileView-BPer3SOH.js          6.93 kB │ gzip:  2.77 kB
+../bin/.flowfeed-build-LLVapi/web/assets/MessagesView-XisWtRML.js         8.88 kB │ gzip:  3.99 kB
+../bin/.flowfeed-build-LLVapi/web/assets/UploadView-Dx1ZEidB.js          11.10 kB │ gzip:  5.11 kB
+../bin/.flowfeed-build-LLVapi/web/assets/FeedView-CH5iRAPz.js            21.21 kB │ gzip:  8.57 kB
+../bin/.flowfeed-build-LLVapi/web/assets/index-BMxE6B_7.js              125.52 kB │ gzip: 48.75 kB
+
+✓ built in 324ms
+PASS frontend build: source 21e6abe2eae985f6c9a93af5e45ec5744941b6f6e142e720994bef2d6ba3dcb9, 16 artifacts

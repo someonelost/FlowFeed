@@ -99,6 +99,20 @@ func (r *httpRepository) DeleteComment(_ context.Context, comment, actor int64) 
 	return nil
 }
 
+// These doubles exercise the legacy HTTP lifecycle; durable quota admission is
+// tested against the real SQL repository in its integration suite.
+func (*httpRepository) AdoptMedia(context.Context, domain.MediaAsset, bool) error { return nil }
+func (*httpRepository) CheckMediaAdmission(context.Context, int64, int64) error   { return nil }
+func (*httpRepository) ReleaseMedia(_ context.Context, _ int64, _ string, remove func() error) error {
+	return remove()
+}
+func (*httpRepository) CollectMedia(_ context.Context, _ int64, _ string, _ int64, remove func() error) error {
+	return remove()
+}
+func (*httpRepository) ExpiredMedia(context.Context, int64, int) ([]domain.MediaAsset, error) {
+	return nil, nil
+}
+
 type httpMedia struct{ saved int }
 
 func (m *httpMedia) Save(actor int64, kind string, src io.Reader) (string, error) {
@@ -109,6 +123,9 @@ func (m *httpMedia) Save(actor int64, kind string, src io.Reader) (string, error
 	return "/media/7/test.mp4", nil
 }
 func (*httpMedia) Exists(int64, string) bool                        { return false }
+func (*httpMedia) MediaSize(int64, string) (int64, error)           { return 24, nil }
+func (*httpMedia) RemoveMedia(int64, string) error                  { return nil }
+func (*httpMedia) ExistingMedia() ([]domain.MediaAsset, error)      { return nil, nil }
 func (*httpMedia) ServeHTTP(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
 
 func testServer(t *testing.T) (*Server, http.Handler, *httpRepository, string) {

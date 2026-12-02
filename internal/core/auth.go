@@ -15,7 +15,7 @@ import (
 
 func (s *Service) Register(ctx context.Context, username, password, displayName string) (domain.User, error) {
 	if !validUsername(username) {
-		return domain.User{}, invalid("username must be 3-32 lowercase ASCII letters, digits or underscores")
+		return domain.User{}, domain.ErrInvalidUsername
 	}
 	if len(password) < 10 || len(password) > 128 {
 		return domain.User{}, invalid("password must be 10-128 bytes")
@@ -69,9 +69,15 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 		return "", domain.User{}, fmt.Errorf("session token: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(bytes)
-	if err := s.repo.SaveSession(ctx, domain.Session{
+	session := domain.Session{
 		TokenHash: tokenHash(token), UserID: u.ID, ExpiresAt: s.now().Add(s.ttl).UTC().UnixMilli(),
-	}); err != nil {
+	}
+	if accounts, ok := s.repo.(domain.AccountRepository); ok {
+		err = accounts.SaveSessionIfPassword(ctx, session, u.PasswordHash)
+	} else {
+		err = s.repo.SaveSession(ctx, session)
+	}
+	if err != nil {
 		return "", domain.User{}, err
 	}
 	return token, publicUser(u), nil

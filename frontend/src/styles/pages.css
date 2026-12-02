@@ -1,0 +1,76 @@
+/* Page-specific layout is kept separate from the application shell. */
+.profile-banner { position: relative; height: 142px; overflow: hidden; display: flex; align-items: flex-start; padding: 24px; border: 1px solid #443a35; border-radius: 15px; background: linear-gradient(110deg,#302a28,#24262d 65%,#32312c); }
+.profile-banner .eyebrow { position: relative; z-index: 1; color: #ad9588; }
+.profile-banner-orb { position: absolute; width: 190px; height: 190px; right: 10%; top: 25px; border-radius: 50%; border: 1px solid #77705a55; box-shadow: 0 0 0 35px #bda98708,0 0 0 70px #bda98705; }
+.profile-overview { position: relative; display: flex; align-items: flex-start; gap: 24px; margin: -26px 24px 26px; }
+.profile-avatar { position: relative; width: 96px; height: 96px; border: 5px solid #101114; font-size: 35px; }
+.profile-details { flex: 1; min-width: 0; padding-top: 39px; }
+.profile-details h1 { margin: 0 0 4px; font-size: 25px; }
+.profile-handle { margin: 0; }
+.profile-bio { font-size: 13px; color: #b7bdc9; white-space: pre-wrap; line-height: 1.8; }
+.profile-stats { display: flex; flex-wrap: wrap; gap: 22px; }
+.profile-stats button { border: 0; background: none; padding: 0; color: #9399a6; font-size: 12px; }
+.profile-stats strong { color: #eff0f5; margin-right: 4px; font-size: 17px; }
+.profile-actions { padding-top: 47px; }
+.people-list { display: grid; gap: 10px; }
+.person-row { display: flex; align-items: center; gap: 18px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.person-row > .avatar { width: 52px; height: 52px; font-size: 19px; }
+.person-details { flex: 1; min-width: 0; }
+.person-name { font-size: 14px; color: #edf0f7; font-weight: 600; overflow-wrap: anywhere; }
+.person-name:hover { color: var(--accent); }
+.person-details small { display: block; font-size: 11px; margin-top: 4px; }
+.person-details p { margin: 7px 0 0; }
+.person-row > .button { flex-shrink: 0; }
+.settings-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px; }
+.settings-grid h2, .sessions-section h2 { margin: 0 0 18px; font-size: 18px; }
+.settings-grid .surface > .muted { margin-top: -8px; margin-bottom: 21px; }
+.sessions-section { margin-top: 24px; }
+.sessions-section .page-heading { margin-bottom: 10px; }
+.sessions-section .page-heading h2 { margin-bottom: 6px; }
+.session-row { padding: 18px 0; border-top: 1px solid var(--line); }
+.session-row strong { font-size: 13px; }
+.session-row p { margin: 8px 0 0; font-size: 11px; }
+.session-current { display: inline-block; margin-left: 10px; border: 1px solid #3f5e4c; border-radius: 5px; padding: 2px 7px; color: #9dceb0; font-size: 10px; }
+.heading-count { display: inline-block; vertical-align: middle; margin-left: 13px; padding: 4px 9px; background: var(--accent-soft); color: var(--accent); border-radius: 6px; font-size: 11px; font-weight: 500; letter-spacing: 0; }
+.notification-list { display: grid; gap: 11px; }
+.notification-row { display: flex; align-items: flex-start; gap: 15px; border: 1px solid var(--line); border-radius: 12px; padding: 23px; background: #181a1f; }
+.notification-row.is-unread { border-color: #5d4033; background: #221e1d; }
+.notification-body { flex: 1; min-width: 0; }
+.notification-body p { margin: 2px 0 7px; font-size: 13px; color: #9da4b1; line-height: 1.7; }
+.notification-body time { font-size: 11px; }
+.notification-body .inline-actions { margin-top: 14px; gap: 24px; font-size: 12px; }
+.unread-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--accent); margin-top: 8px; }
+.realtime-state { margin-top: 25px; font-size: 11px; }
+.live-dot.offline { background: #828b9d; }
+.messenger { display: grid; grid-template-columns: 260px minmax(0,1fr); padding: 0; overflow: hidden; height: min(700px,calc(100dvh - 225px)); min-height: 420px; }
+.conversation-list { border-right: 1px solid var(--line); overflow-y: auto; background: #17191e; }
+.conversation-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 19px 17px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.conversation-heading .text-button { font-size: 11px; }
+.conversation-item { width: 100%; display: flex; gap: 11px; align-items: center; padding: 17px; border: 0; border-bottom: 1px solid #252830; background: transparent; text-align: left; }
+.conversation-item:hover, .conversation-item.selected { background: #29241f; }
+.conversation-preview { flex: 1; min-width: 0; display: grid; gap: 7px; }
+.conversation-preview strong { font-size: 12px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversation-preview > span { color: #8c95a6; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversation-empty { padding: 16px; font-size: 12px; }
+.message-placeholder { display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 30px; text-align: center; }
+.message-placeholder h2 { font-size: 20px; }
+.message-placeholder-icon { color: #6d574b; font-size: 70px; line-height: 1; }
+.message-thread { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.thread-header { padding: 20px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; align-items: center; }
+.thread-header .person-name { font-size: 13px; }
+.thread-header .muted { font-size: 11px; font-weight: 400; }
+.thread-back { display: none; font-size: 12px; flex-shrink: 0; }
+.message-history { flex: 1; min-height: 0; overflow: auto; padding: 22px; overscroll-behavior: contain; }
+.older-messages { display: block; margin: 0 auto 20px; font-size: 11px; }
+.message-bubble-row { display: flex; align-items: flex-start; flex-direction: column; margin-bottom: 20px; }
+.message-bubble-row.outgoing { align-items: flex-end; }
+.message-bubble { max-width: 85%; border: 1px solid #3c414d; padding: 11px 14px; border-radius: 0 11px 11px; color: #e4e9f2; background: #272b34; font-size: 13px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.outgoing .message-bubble { background: #4a3025; color: #ffe7db; border-color: #64402d; border-radius: 11px 0 11px 11px; }
+.message-bubble-row time { color: #707a8e; margin: 6px 1px 0; font-size: 10px; }
+.message-compose { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; padding: 16px; border-top: 1px solid var(--line); }
+.message-compose textarea { grid-column: 1 / -1; resize: none; font-size: 13px; }
+.message-compose > p { margin: 0; font-size: 10px; }
+.message-compose .error-text { grid-column: 1 / -1; font-size: 12px; }
+.message-compose .button { grid-column: 2; grid-row: 2; align-self: start; padding: 8px 17px; }
+@media (max-width: 1000px) { .profile-overview { margin-inline: 10px; gap: 16px; flex-wrap: wrap; } .profile-details { flex-basis: calc(100% - 120px); } .profile-actions { padding-top: 0; margin-left: 112px; margin-top: -8px; } .messenger { grid-template-columns: 220px minmax(0,1fr); } }
+@media (max-width: 720px) { .profile-banner { height: 110px; padding: 15px; } .profile-banner .eyebrow { font-size: 8px; } .profile-overview { margin-inline: 0; gap: 12px; } .profile-avatar { width: 72px; height: 72px; font-size: 24px; } .profile-details { padding-top: 33px; flex-basis: calc(100% - 90px); } .profile-details h1 { font-size: 21px; } .profile-actions { margin-left: 84px; } .profile-bio { font-size: 12px; } .profile-stats { gap: 16px; } .profile-stats strong { font-size: 15px; } .person-row { padding: 14px; gap: 12px; flex-wrap: wrap; } .person-row > .avatar { width: 42px; height: 42px; } .person-details { flex-basis: calc(100% - 60px); } .person-row > .button { margin-left: 54px; } .settings-grid { grid-template-columns: 1fr; gap: 18px; } .notification-page .page-heading { flex-direction: column; } .notification-row { padding: 17px 14px; gap: 11px; } .notification-body .inline-actions { gap: 20px; } .messenger { display: block; height: calc(100dvh - 255px); min-height: 360px; } .conversation-list { height: 100%; border-right: 0; } .has-conversation .conversation-list { display: none; } .message-placeholder { display: none; } .message-thread { height: 100%; } .thread-back { display: block; } .message-history { padding: 17px 13px; } .message-bubble { font-size: 12px; } .messages-page .page-heading { margin-bottom: 18px; } .messages-page .page-heading > span { display: none; } .message-compose > .muted { font-size: 9px; max-width: 180px; } }

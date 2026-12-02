@@ -27,6 +27,12 @@ func (p *Processor) Handle(ctx context.Context, event domain.Event) error {
 		return fmt.Errorf("%w: empty event ID", domain.ErrInvalid)
 	}
 	switch event.Type {
+	case "reaction.requested":
+		commands, ok := p.repo.(domain.ReactionCommands)
+		if !ok {
+			return fmt.Errorf("%w: reaction commands unavailable", domain.ErrInvalid)
+		}
+		return commands.ApplyReactionCommand(ctx, event)
 	case "video.published":
 		return p.fanout(ctx, event)
 	case "video.deleted":
@@ -44,7 +50,7 @@ func (p *Processor) Handle(ctx context.Context, event domain.Event) error {
 			return err
 		}
 		if p.engine != nil {
-			_ = p.engine.Invalidate(ctx, event.Data.VideoID)
+			_ = p.engine.InvalidateCounts(ctx, event.Data.VideoID)
 		}
 		return p.repo.ApplyNotification(ctx, event)
 	default:
@@ -182,6 +188,16 @@ func (p *BehaviorProcessor) Handle(ctx context.Context, event domain.Event) erro
 	}
 	if event.Data.Delta != 1 && event.Data.Delta != -1 {
 		return fmt.Errorf("%w: invalid behavior delta", domain.ErrInvalid)
+	}
+	if writer, ok := p.repo.(projectionWriter); ok {
+		update, err := writer.ApplyBehaviorProjection(ctx, event)
+		if err != nil {
+			return err
+		}
+		if cache, ok := p.cache.(projectionCache); ok {
+			_ = cache.ApplyProjection(ctx, update)
+		}
+		return nil
 	}
 	if err := p.repo.ApplyBehavior(ctx, event); err != nil {
 		return err

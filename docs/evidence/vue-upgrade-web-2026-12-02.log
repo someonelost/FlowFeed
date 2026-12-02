@@ -1,0 +1,8 @@
+
+ RUN  v4.1.12 C:/Users/aurora/Desktop/go后端项目（feed流）/frontend
+
+
+ Test Files  15 passed (15)
+      Tests  52 passed (52)
+   Start at  12:28:20
+   Duration  2.74s (transform 3.22s, setup 0ms, import 8.07s, tests 1.03s, environment 17.85s)

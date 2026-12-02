@@ -1,0 +1,24 @@
+Vue deployed resource acceptance — 2026-12-02
+Scope: real HTTP bytes/MIME/routes/readiness and live monitoring; not browser interaction acceptance.
+PASS artifact assets/FeedView-BEd0JrYv.css bytes=8760 sha256=dcbfa3fa4728d27d01af652d68b48cc88a0a256f8fc1477e1e35d19265997933
+PASS artifact assets/FeedView-Dtaxgumh.js bytes=21265 sha256=0a34f27fcf948f2c9972975da9102ce7cc033de7cb976cdefee47448de5ccd82
+PASS artifact assets/format-Ci69_-mH.js bytes=136 sha256=5493082788964cac95a705e89812f7809eb74e6f82ce246418e9969a3c3de98b
+PASS artifact assets/index-9BpKib-o.js bytes=123319 sha256=af36c117c38c548210dd0fdda64560e3f19fce0ab8c216bf3efc8fa8cb05c9c4
+PASS artifact assets/index-BVxIEqZ8.css bytes=16498 sha256=4041a953292fdfea8fb9c9376735039751d624b68fee2529fa74b2ce96083b16
+PASS artifact assets/MessagesView-CNLWaGBX.js bytes=8885 sha256=6ecc2bb9bd5c8267ba7f57c9662d514f561bad712b2a9d3afdb581cd3770b4ed
+PASS artifact assets/NotFoundView-CdK0VzGW.js bytes=585 sha256=4f87b27847a96eb016fe65ee3933ab305f069975218b2222e67f4600b173f162
+PASS artifact assets/NotificationsView-8p5oyQP9.js bytes=5009 sha256=4e9aeb98669767a6daf09bf7c7340053b07820fb9b079236e41d2719e5fb21e0
+PASS artifact assets/ProfileView-CTTxwxyg.js bytes=6934 sha256=b08c0d24d6827e44a7ba53f9e4d0bb9b7d56cf2253bd502a91fe812aa7a234f1
+PASS artifact assets/SearchView-DyS44dXt.js bytes=2446 sha256=8b1f6667e8d9fe8ff872054d059307e3b85b0178e68942d72162cf5b0735ffe2
+PASS artifact assets/SettingsView-3wZBsrKj.js bytes=6038 sha256=72847f22c3eac96894a7dfa32d7d44af52c6f1e89ca7eed6e52452f6d31f747d
+PASS artifact assets/UploadView-CIFbHHUE.js bytes=11171 sha256=c32708711c8b0675905ae8916673de049708bc15f01f5bc00b490975d9e7f1c1
+PASS artifact assets/UploadView-yYnVLOD5.css bytes=2838 sha256=4693addb861c3087acd2072fed19cf5c85155e9997a74a56170dfecdb264af2e
+PASS artifact assets/VideoCard-BzxdIYNY.css bytes=1393 sha256=cfbdc4701eced4b0ff684e741ee9a372332ca7b05451cf5336fffebed9b334e8
+PASS artifact assets/VideoCard-CKoJU-Hi.js bytes=1845 sha256=1e3f0077c9e402b91ab159e7e2ce4e0cb497ba2189e7dbb8c710ca440e49d5f7
+PASS artifact assets/_plugin-vue_export-helper-BDNMzG2s.js bytes=84 sha256=27e87fe62aa760227b7529576953d8314891fd2aec28e0a3f03aece406f2d7d7
+PASS artifact index.html bytes=446 sha256=e6276ae9493b61bc1f132887331856c3769a21d82453a5df0bebef5b3e703dc9
+PASS live Prometheus targets [{"job":"api","health":"up","lastError":""},{"job":"behavior-consumer","health":"up","lastError":""},{"job":"worker","health":"up","lastError":""}]
+PASS six live Prometheus alert rules
+PASS live Grafana provisioned dashboard 18 panels
+PASS 17 deployed artifacts, 11 SPA deep routes, 3 missing-resource failures, readiness/recommendations
+Browser limitation: initial inspection found the underscore-chunk embed defect; fixed and red/green tested. Further UI automation ended because the tool could not verify the current URL. Full Vue interaction/mobile acceptance remains unverified.

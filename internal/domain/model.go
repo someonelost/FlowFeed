@@ -2,16 +2,18 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
 var (
-	ErrNotFound     = errors.New("not found")
-	ErrConflict     = errors.New("conflict")
-	ErrForbidden    = errors.New("forbidden")
-	ErrUnauthorized = errors.New("unauthorized")
-	ErrInvalid      = errors.New("invalid input")
-	ErrExpired      = errors.New("expired cursor")
+	ErrNotFound        = errors.New("not found")
+	ErrConflict        = errors.New("conflict")
+	ErrForbidden       = errors.New("forbidden")
+	ErrUnauthorized    = errors.New("unauthorized")
+	ErrInvalid         = errors.New("invalid input")
+	ErrInvalidUsername = fmt.Errorf("%w: username must be 3-32 lowercase ASCII letters, digits or underscores", ErrInvalid)
+	ErrExpired         = errors.New("expired cursor")
 )
 
 type User struct {

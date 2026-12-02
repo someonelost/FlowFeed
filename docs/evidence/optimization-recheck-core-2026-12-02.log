@@ -1,0 +1,6 @@
+ok  	flowfeed/internal/messaging	0.149s
+ok  	flowfeed/internal/platform	0.193s
+ok  	flowfeed/internal/localhttp	0.112s
+ok  	flowfeed/internal/httpapi	0.524s
+ok  	flowfeed/cmd/load	0.239s
+ok  	flowfeed/cmd/maintenance	0.121s

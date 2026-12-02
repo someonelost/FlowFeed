@@ -8,6 +8,14 @@ import (
 )
 
 func (s *Service) PublishVideo(ctx context.Context, actor int64, v domain.Video) (domain.Video, error) {
+	v, err := s.publication(actor, v)
+	if err != nil {
+		return domain.Video{}, err
+	}
+	return s.repo.CreateVideo(ctx, v)
+}
+
+func (s *Service) publication(actor int64, v domain.Video) (domain.Video, error) {
 	if err := checkActor(actor); err != nil {
 		return domain.Video{}, err
 	}
@@ -21,7 +29,7 @@ func (s *Service) PublishVideo(ctx context.Context, actor int64, v domain.Video)
 	v.ID, v.AuthorID, v.Status = 0, actor, "published"
 	v.CreatedAt = s.now().UTC().UnixMilli()
 	v.PublishedAt = v.CreatedAt
-	return s.repo.CreateVideo(ctx, v)
+	return v, nil
 }
 
 func (s *Service) DeleteVideo(ctx context.Context, actor, videoID int64) error {
@@ -54,6 +62,8 @@ func (s *Service) Follow(ctx context.Context, actor, target int64, active bool) 
 	return s.repo.SetFollow(ctx, actor, target, active)
 }
 
+// React preserves the original synchronous baseline for internal comparison
+// tests. HTTP handlers must use SubmitReaction and its durable 202 receipt.
 func (s *Service) React(ctx context.Context, actor, videoID int64, kind string, active bool) (bool, error) {
 	if err := checkActor(actor); err != nil {
 		return false, err
@@ -65,6 +75,32 @@ func (s *Service) React(ctx context.Context, actor, videoID int64, kind string, 
 		return false, err
 	}
 	return s.repo.SetReaction(ctx, kind, actor, videoID, active)
+}
+
+// SubmitReaction accepts a durable command. The worker owns fact materialization.
+func (s *Service) SubmitReaction(ctx context.Context, actor, videoID int64, kind string, active bool, requestID string) (domain.ReactionCommand, error) {
+	if err := checkActor(actor); err != nil {
+		return domain.ReactionCommand{}, err
+	}
+	if videoID <= 0 || (kind != "like" && kind != "favorite") || !validBehaviorID(requestID) {
+		return domain.ReactionCommand{}, invalid("reaction command")
+	}
+	commands, ok := s.repo.(domain.ReactionCommands)
+	if !ok {
+		return domain.ReactionCommand{}, domain.ErrInvalid
+	}
+	return commands.AcceptReaction(ctx, kind, actor, videoID, active, requestID)
+}
+
+func (s *Service) ReactionCommand(ctx context.Context, actor int64, id string) (domain.ReactionCommand, error) {
+	if err := checkActor(actor); err != nil {
+		return domain.ReactionCommand{}, err
+	}
+	commands, ok := s.repo.(domain.ReactionCommands)
+	if !ok {
+		return domain.ReactionCommand{}, domain.ErrInvalid
+	}
+	return commands.ReactionCommand(ctx, actor, id)
 }
 
 func (s *Service) CreateComment(ctx context.Context, actor, videoID int64, body string) (domain.Comment, error) {

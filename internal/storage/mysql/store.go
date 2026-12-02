@@ -14,7 +14,10 @@ import (
 	driver "github.com/go-sql-driver/mysql"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db               *sql.DB
+	realtimeNotifier func(context.Context, int64)
+}
 
 func New(db *sql.DB) *Store { return &Store{db: db} }
 
@@ -79,6 +82,9 @@ func newEvent(kind, target string, data domain.EventData, at int64) (domain.Even
 }
 func eventJSON(e domain.Event) ([]byte, error) { e.Attempts = 0; return json.Marshal(e) }
 func sameEventPayload(payload []byte, e domain.Event) bool {
+	if digest, ok := compactedEventDigest(payload); ok {
+		return digest == canonicalEventDigest(e)
+	}
 	var existing domain.Event
 	if json.Unmarshal(payload, &existing) != nil {
 		return false

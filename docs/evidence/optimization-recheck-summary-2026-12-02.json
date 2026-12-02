@@ -1,0 +1,85 @@
+{
+  "checkedAt": "2026-12-02T10:37:48.512Z",
+  "reviewedCheckpoint": "b9a4883b4e8cf92718a80d2cab0afc759b593267",
+  "go": {
+    "topLevelPass": 224,
+    "integrationPass": 56,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0
+  },
+  "frontend": {
+    "testFiles": 16,
+    "passed": 61,
+    "exitCode": 0
+  },
+  "integrity": {
+    "checkedAt": "2026-12-02T10:35:41.456Z",
+    "checkpoint": "b9a4883b4e8cf92718a80d2cab0afc759b593267",
+    "filesChecked": 358,
+    "differences": [],
+    "additionalFiles": [],
+    "binaries": [
+      {
+        "app": "api",
+        "match": true,
+        "sha256": "d2c9bb16927284f453c99866cdd016f17cc7ed2c4f469258a809ff7d496d2459"
+      },
+      {
+        "app": "dispatcher",
+        "match": true,
+        "sha256": "a80ea73673769d0f8a957550381a3018cee4cb0cef07b80a33b94ec27ddefc2a"
+      },
+      {
+        "app": "worker",
+        "match": true,
+        "sha256": "2d90df1c3796fb711ee0adc37c73d05538a639d4d628b36bd69ff6953653014c"
+      },
+      {
+        "app": "consumer",
+        "match": true,
+        "sha256": "67aa8487500440350bd87238470ebd71df1789e5a6acf49a8b1e19db9dd82a4e"
+      }
+    ],
+    "targets": [
+      {
+        "job": "api",
+        "health": "up",
+        "lastError": ""
+      },
+      {
+        "job": "behavior-consumer",
+        "health": "up",
+        "lastError": ""
+      },
+      {
+        "job": "dispatcher",
+        "health": "up",
+        "lastError": ""
+      },
+      {
+        "job": "worker",
+        "health": "up",
+        "lastError": ""
+      }
+    ],
+    "ruleCount": 9
+  },
+  "codeReview": {
+    "areas": [
+      "dispatcher target isolation and lease fencing",
+      "migration checksum and dirty recovery",
+      "retention idempotency and default dry-run",
+      "cached status and failure freshness",
+      "loopback HTTP and redirect credential scope",
+      "Vue route recovery and draft protection"
+    ],
+    "newBlockingFindings": []
+  },
+  "limits": [
+    "No new full race run: the unchanged source has the previously completed full real-service Linux race evidence.",
+    "Remote GitHub Actions has not run.",
+    "Full browser weak-network, narrow-screen and stale-chunk manual scenarios remain unverified.",
+    "No claim of exhaustive security audit or production capacity."
+  ]
+}

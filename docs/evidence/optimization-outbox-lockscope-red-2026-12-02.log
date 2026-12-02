@@ -1,0 +1,6 @@
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:164: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.10s)
+FAIL
+FAIL	flowfeed/internal/storage/mysql	0.943s
+FAIL

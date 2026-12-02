@@ -1,0 +1,61 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { createPinia, setActivePinia } from 'pinia'
+import { useFeed } from './useFeed'
+import { useAuthStore } from '../stores/auth'
+import { makeCard, makeUser } from '../test/fixtures'
+
+interface Pending { path: string; options: RequestInit; resolve: (response: Response) => void; reject: (cause: Error) => void }
+const pending: Pending[] = []
+let wrapper: VueWrapper | undefined
+beforeEach(() => {
+  pending.length = 0
+  vi.stubGlobal('fetch', vi.fn((path: string, options: RequestInit) => new Promise<Response>((resolve, reject) => pending.push({ path, options, resolve, reject }))))
+})
+afterEach(() => { wrapper?.unmount(); vi.unstubAllGlobals() })
+function respond(index: number, body: unknown, status = 200): void { pending[index]!.resolve(new Response(JSON.stringify(body), { status })) }
+async function fixture(path = '/') {
+  const pinia = createPinia(); setActivePinia(pinia)
+  const auth = useAuthStore(); auth.setUser(makeUser(7))
+  const component = { render: () => null }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'feed', component }, { path: '/hot', name: 'hot', component }, { path: '/favorites', name: 'favorites', component }] })
+  await router.push(path)
+  let feed!: ReturnType<typeof useFeed>
+  wrapper = mount(defineComponent({ setup() { feed = useFeed(); return () => h('div') } }), { global: { plugins: [pinia, router] } })
+  return { feed, auth, router }
+}
+
+it('a late prior mode response cannot replace the currently selected feed', async () => {
+  const { feed, router } = await fixture()
+  await router.push('/hot')
+  expect(pending[0]!.options.signal?.aborted).toBe(true)
+  respond(1, { items: [makeCard(2)], has_more: false }); await flushPromises()
+  respond(0, { items: [makeCard(1)], has_more: false }); await flushPromises()
+  expect(feed.items.value.map(item => item.video.id)).toEqual([2])
+  expect(feed.loading.value).toBe(false)
+})
+it('failed pagination retries the same cursor and appends each video once', async () => {
+  const { feed } = await fixture()
+  respond(0, { items: [makeCard(1)], has_more: true, next_cursor: 'next-page' }); await flushPromises()
+  const first = feed.loadMore(); pending[1]!.reject(new Error('network lost')); await first
+  const second = feed.loadMore()
+  expect(pending[2]!.path).toBe(pending[1]!.path)
+  respond(2, { items: [makeCard(1), makeCard(2)], has_more: false }); await second
+  expect(feed.items.value.map(item => item.video.id)).toEqual([1, 2])
+})
+it('a deleted shared video remains a visible error instead of playing unrelated content', async () => {
+  const { feed } = await fixture('/?video=999')
+  respond(0, { error: { message: '作品已删除。' } }, 404); await flushPromises()
+  expect(pending).toHaveLength(1)
+  expect(feed.current.value).toBeUndefined()
+  expect(feed.error.value).toContain('已删除')
+})
+it('a private page from an old account cannot be appended to the next account', async () => {
+  const { feed, auth } = await fixture('/favorites')
+  auth.setUser(makeUser(9)); await flushPromises()
+  respond(1, { items: [makeCard(9)], has_more: false }); await flushPromises()
+  respond(0, { items: [makeCard(7)], has_more: false }); await flushPromises()
+  expect(feed.items.value.map(item => item.video.id)).toEqual([9])
+})

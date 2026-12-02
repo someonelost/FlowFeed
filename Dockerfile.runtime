@@ -1,0 +1,10 @@
+# Offline path: use node scripts/build.mjs --goos linux --goarch amd64 --output-dir bin/runtime-v2 first.
+# Run from project root: docker build -f Dockerfile.runtime bin/runtime-v2
+FROM alpine:3.23
+RUN addgroup -S flowfeed && adduser -S -G flowfeed flowfeed && mkdir -p /data/media && chown flowfeed:flowfeed /data/media
+COPY api worker dispatcher consumer migrate replay maintenance /usr/local/bin/
+COPY build-manifest.json /usr/local/share/flowfeed/build-manifest.json
+USER flowfeed
+WORKDIR /data
+EXPOSE 8080
+CMD ["api"]

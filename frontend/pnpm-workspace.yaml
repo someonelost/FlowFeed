@@ -1,0 +1,4 @@
+minimumReleaseAgeExclude:
+  - '@vitejs/plugin-vue@6.1.0'
+storeDir: node_modules/.pnpm-store
+ignoreScripts: true

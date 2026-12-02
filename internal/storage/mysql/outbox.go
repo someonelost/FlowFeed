@@ -16,13 +16,29 @@ func (s *Store) Enqueue(ctx context.Context, events []domain.Event) error {
 	return s.transact(ctx, func(tx *sql.Tx) error { return enqueue(ctx, tx, events) })
 }
 func (s *Store) ClaimOutbox(ctx context.Context, owner string, limit int, leaseUntil int64) ([]domain.Event, error) {
+	return s.claimOutbox(ctx, owner, "", limit, leaseUntil)
+}
+
+var _ domain.TargetOutboxRepository = (*Store)(nil)
+
+// ClaimOutboxTarget never leases work for the other broker. The unrestricted
+// ClaimOutbox method remains available for existing repository consumers.
+func (s *Store) ClaimOutboxTarget(ctx context.Context, owner, target string, limit int, leaseUntil int64) ([]domain.Event, error) {
+	if target != "rabbit" && target != "kafka" {
+		return nil, domain.ErrInvalid
+	}
+	return s.claimOutbox(ctx, owner, target, limit, leaseUntil)
+}
+
+func (s *Store) claimOutbox(ctx context.Context, owner, target string, limit int, leaseUntil int64) ([]domain.Event, error) {
 	now := domain.NowMS()
 	if owner == "" || len(owner) > 96 || limit <= 0 || limit > 1000 || leaseUntil <= now {
 		return nil, domain.ErrInvalid
 	}
 	result := make([]domain.Event, 0, limit)
 	err := s.transact(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,payload,attempts FROM outbox WHERE terminal=FALSE AND delivered_at IS NULL AND next_at<=? AND lease_until<=? ORDER BY next_at,id LIMIT ? FOR UPDATE SKIP LOCKED`, now, now, limit)
+		query, args := outboxClaimSQL(target, now, limit)
+		rows, err := tx.QueryContext(ctx, query, args...)
 		if err != nil {
 			return err
 		}
@@ -60,6 +76,27 @@ func (s *Store) ClaimOutbox(ctx context.Context, owner string, limit int, leaseU
 	}
 	return result, nil
 }
+
+func outboxClaimSQL(target string, now int64, limit int) (string, []any) {
+	query := `SELECT id,payload,attempts FROM outbox`
+	if target != "" {
+		// The claim's lock footprint depends on reading in next_at/id order.
+		// Cost-based selection of the legacy due index can add a filesort that
+		// locks every candidate before LIMIT, starving other otherwise-free slots.
+		// Migration 008 supplies this ordered target index; keep the legacy path
+		// unrestricted for callers that intentionally claim across both targets.
+		query += ` FORCE INDEX (ix_outbox_target_due)`
+	}
+	query += ` WHERE terminal=FALSE AND delivered_at IS NULL AND next_at<=? AND lease_until<=?`
+	args := []any{now, now}
+	if target != "" {
+		query += ` AND target=?`
+		args = append(args, target)
+	}
+	query += ` ORDER BY next_at,id LIMIT ? FOR UPDATE SKIP LOCKED`
+	return query, append(args, limit)
+}
+
 func (s *Store) AckOutbox(ctx context.Context, id, owner string) error {
 	now := domain.NowMS()
 	r, err := s.db.ExecContext(ctx, `UPDATE outbox SET delivered_at=?,lease_owner='',lease_until=0,last_error='' WHERE id=? AND lease_owner=? AND lease_until>? AND delivered_at IS NULL AND terminal=FALSE`, now, id, owner, now)

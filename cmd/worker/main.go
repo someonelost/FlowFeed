@@ -6,6 +6,7 @@ import (
 	"flowfeed/internal/feed"
 	"flowfeed/internal/messaging"
 	"flowfeed/internal/platform"
+	"flowfeed/internal/realtime"
 	store "flowfeed/internal/storage/mysql"
 	"log/slog"
 	"os"
@@ -37,10 +38,18 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	metrics.SetDBStats(db.Stats)
 	rc := platform.Redis(c)
 	defer rc.Close()
 	repo := store.New(db)
-	config := feed.Config{FanoutThreshold: c.FanoutThreshold}
-	engine := feed.New(repo, feed.NewRedisCache(rc), config)
+	repo.SetRealtimeNotifier(realtime.New(rc).Notify)
+	config := feed.Config{
+		OnSourceRead:    metrics.ObserveSourceRead,
+		FanoutThreshold: c.FanoutThreshold,
+		HeadIndexTTL:    c.HeadIndexTTL, PageIndexTTL: c.PageIndexTTL,
+		CardTTL: c.CardTTL, CountTTL: c.CountTTL,
+		HotResultTTL: c.HotResultTTL, HotSnapshotTTL: c.HotSnapshotTTL,
+	}
+	engine := feed.New(repo, feed.ObserveCache(feed.NewRedisCache(rc), metrics.ObserveCache), config)
 	return messaging.RunWorker(ctx, c.RabbitURL, feed.NewProcessor(repo, engine, config), metrics)
 }

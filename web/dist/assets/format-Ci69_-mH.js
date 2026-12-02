@@ -1,0 +1,1 @@
+function e(e){return new Date(e).toLocaleString(`zh-CN`,{month:`numeric`,day:`numeric`,hour:`2-digit`,minute:`2-digit`})}export{e as t};

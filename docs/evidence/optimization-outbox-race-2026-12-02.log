@@ -1,0 +1,162 @@
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.10s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.05s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.04s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.05s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.04s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.06s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.05s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.03s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.05s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.05s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.03s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.05s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.04s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.03s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.05s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.05s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.03s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.04s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.03s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:199: target claim EXPLAIN key=ix_outbox_target_due extra=Using index condition
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.02s)
+PASS
+ok  	flowfeed/internal/storage/mysql	3.202s

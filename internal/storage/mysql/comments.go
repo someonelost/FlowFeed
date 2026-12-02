@@ -132,6 +132,5 @@ func (s *Store) MarkNotificationsRead(ctx context.Context, user int64, ids []int
 	}
 	args := []any{user}
 	args = append(args, idArgs(ids)...)
-	_, err := s.db.ExecContext(ctx, `UPDATE notifications SET is_read=TRUE WHERE user_id=? AND id IN (`+placeholders(len(ids))+`)`, args...)
-	return err
+	return s.markNotificationRead(ctx, user, `UPDATE notifications SET is_read=TRUE WHERE user_id=? AND is_read=FALSE AND id IN (`+placeholders(len(ids))+`)`, args...)
 }

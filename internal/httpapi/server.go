@@ -22,6 +22,7 @@ import (
 	"flowfeed/internal/feed"
 	"flowfeed/internal/media"
 	"flowfeed/internal/platform"
+	"flowfeed/internal/realtime"
 	"flowfeed/web"
 )
 
@@ -32,6 +33,8 @@ type Server struct {
 	Media        media.Store
 	Metrics      *platform.Metrics
 	SecureCookie bool
+	Stream       *realtime.Hub
+	Diagnostics  func(context.Context) platform.StatusReport
 	mu           sync.Mutex
 	limits       map[string]bucket
 }
@@ -52,6 +55,7 @@ func (s *Server) Handler() http.Handler {
 	s.limits = make(map[string]bucket)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, map[string]string{"status": "ok"}) })
+	mux.HandleFunc("GET /statusz", s.status)
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
@@ -62,6 +66,14 @@ func (s *Server) Handler() http.Handler {
 		respond(w, 200, map[string]string{"status": "ready"})
 	})
 	mux.Handle("GET /metrics", s.Metrics)
+	mux.HandleFunc("POST /api/v1/playback/qos", s.playbackQoS)
+	s.registerUploadRoutes(mux)
+	s.registerDiscoveryRoutes(mux)
+	s.registerSocialRoutes(mux)
+	s.registerAccountRoutes(mux)
+	s.registerCommunityRoutes(mux)
+	s.registerActivityRoutes(mux)
+	mux.HandleFunc("GET /api/v1/videos/{id}/card", s.videoCard)
 	mux.HandleFunc("POST /api/v1/auth/register", s.register)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.Handle("POST /api/v1/auth/logout", s.require(http.HandlerFunc(s.logout)))
@@ -79,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/videos/{id}", s.video)
 	mux.Handle("DELETE /api/v1/videos/{id}", s.require(http.HandlerFunc(s.deleteVideo)))
 	mux.Handle("PUT /api/v1/videos/{id}/reactions/{kind}", s.require(http.HandlerFunc(s.react)))
+	mux.Handle("GET /api/v1/reaction-commands/{command}", s.require(http.HandlerFunc(s.reactionCommand)))
 	mux.HandleFunc("GET /api/v1/videos/{id}/comments", s.comments)
 	mux.Handle("POST /api/v1/videos/{id}/comments", s.require(http.HandlerFunc(s.comment)))
 	mux.Handle("DELETE /api/v1/comments/{id}", s.require(http.HandlerFunc(s.deleteComment)))
@@ -86,7 +99,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/v1/notifications/read", s.require(http.HandlerFunc(s.readNotifications)))
 	mux.Handle("POST /api/v1/behaviors", s.require(http.HandlerFunc(s.behavior)))
 	mux.Handle("GET /media/", s.Media)
-	mux.Handle("GET /", http.FileServerFS(web.Files))
+	mux.Handle("GET /", web.Handler())
 	return s.middleware(mux)
 }
 
@@ -110,12 +123,13 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			if rec := recover(); rec != nil {
 				slog.Error("request panic", "id", requestID, "panic", fmt.Sprint(rec))
 				if !rw.wrote {
-					respond(rw, 500, map[string]any{"error": map[string]string{"code": "internal", "message": "internal error"}})
+					respond(rw, 500, map[string]any{"error": map[string]string{"code": "internal", "message": internalMessage}})
 				}
 			}
 			if rw.status >= 400 {
 				s.Metrics.Errors.Add(1)
 			}
+			s.Metrics.ObserveHTTP(r.Pattern, rw.status, time.Since(start))
 			slog.Info("http", "id", requestID, "method", r.Method, "path", r.URL.Path, "status", rw.status, "ms", time.Since(start).Milliseconds())
 		}()
 		if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {
@@ -138,6 +152,8 @@ type statusWriter struct {
 	status int
 	wrote  bool
 }
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *statusWriter) WriteHeader(n int) {
 	if w.wrote {
@@ -207,8 +223,12 @@ func (s *Server) require(next http.Handler) http.Handler {
 			fail(w, domain.ErrForbidden)
 			return
 		}
-		if r.Method != "GET" && !s.allow(r, "write", 10, 30) {
-			respond(w, 429, map[string]any{"error": map[string]string{"code": "rate_limited", "message": "too many requests"}})
+		key, rate, burst := "write", float64(10), float64(30)
+		if r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/api/v1/uploads/") && strings.Contains(r.URL.Path, "/parts/") {
+			key, rate, burst = "upload-parts:"+strconv.FormatInt(u.ID, 10), 20, 40
+		}
+		if r.Method != "GET" && !s.allow(r, key, rate, burst) {
+			respond(w, 429, map[string]any{"error": map[string]string{"code": "rate_limited", "message": rateLimitMessage}})
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, principal{u, t})))
@@ -246,23 +266,25 @@ func respond(w http.ResponseWriter, status int, v any) {
 
 func rateLimited(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "5")
-	respond(w, 429, map[string]any{"error": map[string]string{"code": "rate_limited", "message": "too many requests"}})
+	respond(w, 429, map[string]any{"error": map[string]string{"code": "rate_limited", "message": rateLimitMessage}})
 }
 func fail(w http.ResponseWriter, err error) {
-	status, code, msg := 500, "internal", "internal error"
+	status, code, msg := 500, "internal", internalMessage
 	switch {
+	case errors.Is(err, domain.ErrInvalidUsername):
+		status, code, msg = 400, "invalid_input", "用户名须为 3～32 位，只能包含小写英文字母、数字或下划线。"
 	case errors.Is(err, domain.ErrInvalid):
-		status, code, msg = 400, "invalid_input", err.Error()
+		status, code, msg = 400, "invalid_input", invalidMessage(err)
 	case errors.Is(err, domain.ErrUnauthorized):
-		status, code, msg = 401, "unauthorized", "login required or credentials invalid"
+		status, code, msg = 401, "unauthorized", "登录状态无效或已过期，请重新登录。"
 	case errors.Is(err, domain.ErrForbidden):
-		status, code, msg = 403, "forbidden", "operation forbidden"
+		status, code, msg = 403, "forbidden", "你没有权限执行此操作。"
 	case errors.Is(err, domain.ErrNotFound):
-		status, code, msg = 404, "not_found", "resource not found"
+		status, code, msg = 404, "not_found", "请求的内容不存在或已被删除。"
 	case errors.Is(err, domain.ErrConflict):
-		status, code, msg = 409, "conflict", "resource already exists or state conflicts"
+		status, code, msg = 409, "conflict", "内容已存在或状态已发生变化，请刷新后重试。"
 	case errors.Is(err, domain.ErrExpired):
-		status, code, msg = 410, "expired_cursor", "ranking snapshot expired; restart pagination"
+		status, code, msg = 410, "expired_cursor", "列表快照已过期，请刷新后重新浏览。"
 	}
 	if status == 500 {
 		slog.Error("api failure", "error", err)
@@ -272,7 +294,7 @@ func fail(w http.ResponseWriter, err error) {
 func id(r *http.Request) (int64, error) {
 	n, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if e != nil || n < 1 {
-		return 0, domain.ErrInvalid
+		return 0, fmt.Errorf("%w: resource id", domain.ErrInvalid)
 	}
 	return n, nil
 }
@@ -280,7 +302,7 @@ func limit(r *http.Request) (int, error) {
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > 50 {
-			return 0, domain.ErrInvalid
+			return 0, fmt.Errorf("%w: page limit", domain.ErrInvalid)
 		}
 		return n, nil
 	}

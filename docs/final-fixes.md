@@ -1,5 +1,7 @@
 # 最终审查修复记录
 
+> 历史阶段记录：本文涉及的 `web/*.js` 页面实现和 Node 测试属于 Vue 迁移前快照，旧文件已移除。当前正式源码为 `frontend/`，构建入口为 `web/dist/`；最新能力与验收边界见 [Vue 升级说明](vue3-product-upgrade.md) 和 [验证记录](verification.md)。
+
 本轮仅处理 `docs/final-review.md` 的四项发现。没有下载、提交代码、重置应用数据或消费进度。
 
 ## 1. 死信重放保留原副本

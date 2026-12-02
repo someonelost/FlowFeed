@@ -1,0 +1,4 @@
+PASS register/login, owned media, publish, follow fanout, duplicate-like idempotency, favorite, comment, Kafka duplicate view: video=6
+PASS durable heat and hot rank
+PASS ownership, delete comment, unfollow filtering, soft-delete exclusion
+smoke_exit_code=0

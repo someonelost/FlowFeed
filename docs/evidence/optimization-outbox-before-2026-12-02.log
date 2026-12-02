@@ -1,0 +1,93 @@
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.20s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.22s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.38s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.35s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.34s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.29s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.26s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.21s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.20s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.20s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.16s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.15s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.13s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.11s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.10s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.33s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.12s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.16s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.14s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.12s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.15s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.13s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.14s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.12s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.13s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.10s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:62: claim: []domain.Event{} <nil>
+--- FAIL: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.11s)
+FAIL
+FAIL	flowfeed/internal/storage/mysql	5.408s
+FAIL

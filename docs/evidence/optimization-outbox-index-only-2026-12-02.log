@@ -1,0 +1,225 @@
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.46s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.09s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.06s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=8
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.11s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.06s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=4
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.10s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.06s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.08s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.09s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.06s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=8
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.10s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=12
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=12
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.04s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=12
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=4
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=8
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=4
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=4
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.06s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.13s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.10s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.07s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.14s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.11s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.08s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.08s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.07s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.08s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.08s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.04s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=12
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=8
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.04s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=8
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.04s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=8
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.08s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.04s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=12
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.09s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=12
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.08s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=8
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.10s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.07s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.06s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.11s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.09s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.06s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=8
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.13s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.08s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.07s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.11s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.10s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+    outbox_target_test.go:187: LIMIT 1 retained too-wide candidate locks: first=rabbit-0 second=[]domain.Event{} error=<nil>
+--- FAIL: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.07s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=0
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.11s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.10s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.05s)
+=== RUN   TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped
+    outbox_target_test.go:85: four unique Rabbit leases acquired; transient empty claims=12
+--- PASS: TestIntegrationOutboxTargetClaimsAreAtomicAndOwnerScoped (0.10s)
+=== RUN   TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner
+--- PASS: TestIntegrationOutboxTargetSkipsLockedOtherBrokerAndExpiredOwner (0.06s)
+=== RUN   TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate
+--- PASS: TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate (0.04s)
+FAIL
+FAIL	flowfeed/internal/storage/mysql	8.081s
+FAIL

@@ -1,0 +1,269 @@
+package core
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"io"
+	"strings"
+	"time"
+
+	"flowfeed/internal/domain"
+)
+
+func validUploadID(id string) bool { return len(id) == 32 && validUploadHex(id) }
+func validUploadHex(value string) bool {
+	for _, c := range value {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return value != ""
+}
+
+func uploadExpired(u domain.Upload, now int64) bool {
+	return u.Status == "expired" || u.Status == "expiring" || u.Status == "receiving" && u.ExpiresAt <= now
+}
+func (s *Service) uploadRepository() (domain.UploadRepository, error) {
+	r, ok := s.repo.(domain.UploadRepository)
+	if !ok {
+		return nil, domain.ErrUploadUnavailable
+	}
+	return r, nil
+}
+
+func (s *Service) CreateUpload(ctx context.Context, actor int64, in domain.UploadInput, files domain.UploadFiles) (domain.Upload, error) {
+	if err := checkActor(actor); err != nil {
+		return domain.Upload{}, err
+	}
+	if files == nil {
+		return domain.Upload{}, domain.ErrUploadUnavailable
+	}
+	in.Filename = strings.TrimSpace(in.Filename)
+	if !validText(in.Filename, 1, 180, false) || strings.ContainsAny(in.Filename, "/\\") || len(in.SHA256) != 64 || !validUploadHex(in.SHA256) {
+		return domain.Upload{}, invalid("upload metadata")
+	}
+	maximum := int64(128 << 20)
+	if in.Kind == "cover" {
+		maximum = 5 << 20
+		if in.MIME != "image/jpeg" && in.MIME != "image/png" && in.MIME != "image/webp" {
+			return domain.Upload{}, invalid("upload mime")
+		}
+	} else if in.Kind != "video" || in.MIME != "video/mp4" && in.MIME != "video/webm" {
+		return domain.Upload{}, invalid("upload mime")
+	}
+	if in.Size <= 0 || in.Size > maximum {
+		return domain.Upload{}, invalid("upload size")
+	}
+	r, err := s.uploadRepository()
+	if err != nil {
+		return domain.Upload{}, err
+	}
+	var random [16]byte
+	if _, err = rand.Read(random[:]); err != nil {
+		return domain.Upload{}, err
+	}
+	now := s.now().UTC()
+	u := domain.Upload{ID: hex.EncodeToString(random[:]), UserID: actor, Filename: in.Filename, Kind: in.Kind, MIME: in.MIME, Size: in.Size, SHA256: in.SHA256, ChunkSize: domain.UploadChunkSize, PartCount: int((in.Size + domain.UploadChunkSize - 1) / domain.UploadChunkSize), Status: "receiving", CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(24 * time.Hour).UnixMilli(), Parts: []domain.UploadPart{}}
+	return r.CreateUpload(ctx, u, func(previous domain.Upload) bool { return files.Exists(previous.UserID, previous.MediaPath) })
+}
+
+func (s *Service) Upload(ctx context.Context, actor int64, id string) (domain.Upload, error) {
+	if err := checkActor(actor); err != nil {
+		return domain.Upload{}, err
+	}
+	if !validUploadID(id) {
+		return domain.Upload{}, invalid("upload id")
+	}
+	r, err := s.uploadRepository()
+	if err != nil {
+		return domain.Upload{}, err
+	}
+	u, err := r.Upload(ctx, actor, id)
+	if err == nil && uploadExpired(u, s.now().UnixMilli()) {
+		err = domain.ErrUploadExpired
+	}
+	return u, err
+}
+
+func (s *Service) Uploads(ctx context.Context, actor int64) ([]domain.Upload, error) {
+	if err := checkActor(actor); err != nil {
+		return nil, err
+	}
+	r, err := s.uploadRepository()
+	if err != nil {
+		return nil, err
+	}
+	return r.Uploads(ctx, actor, s.now().UnixMilli())
+}
+
+func (s *Service) PutUploadPart(ctx context.Context, actor int64, id string, number int, digest string, body io.Reader, files domain.UploadFiles) (domain.UploadPart, error) {
+	if err := checkActor(actor); err != nil {
+		return domain.UploadPart{}, err
+	}
+	if !validUploadID(id) || number < 0 || len(digest) != 64 || !validUploadHex(digest) || files == nil {
+		return domain.UploadPart{}, invalid("upload part")
+	}
+	r, err := s.uploadRepository()
+	if err != nil {
+		return domain.UploadPart{}, err
+	}
+	var part domain.UploadPart
+	_, err = r.MutateUpload(ctx, actor, id, func(u *domain.Upload) error {
+		if uploadExpired(*u, s.now().UnixMilli()) {
+			return domain.ErrUploadExpired
+		}
+		if u.Status != "receiving" {
+			return domain.ErrConflict
+		}
+		if number >= u.PartCount {
+			return invalid("upload part")
+		}
+		existing := false
+		for _, p := range u.Parts {
+			if p.Number == number {
+				if p.SHA256 != digest {
+					return domain.ErrConflict
+				}
+				existing = true
+				break
+			}
+		}
+		var err error
+		part, err = files.WriteUploadPart(ctx, *u, number, digest, body)
+		if err != nil {
+			return err
+		}
+		if !existing {
+			u.Parts = append(u.Parts, part)
+		}
+		return nil
+	})
+	return part, err
+}
+
+func (s *Service) CompleteUpload(ctx context.Context, actor int64, id string, files domain.UploadFiles) (domain.Upload, error) {
+	if err := checkActor(actor); err != nil {
+		return domain.Upload{}, err
+	}
+	if !validUploadID(id) || files == nil {
+		return domain.Upload{}, invalid("upload id")
+	}
+	r, err := s.uploadRepository()
+	if err != nil {
+		return domain.Upload{}, err
+	}
+	return r.MutateUploadBudget(ctx, actor, id, func(u *domain.Upload) error {
+		if uploadExpired(*u, s.now().UnixMilli()) {
+			return domain.ErrUploadExpired
+		}
+		if u.Status == "completed" {
+			if !files.Exists(u.UserID, u.MediaPath) {
+				return domain.ErrNotFound
+			}
+			return nil
+		}
+		if u.Status != "receiving" {
+			return domain.ErrConflict
+		}
+		if len(u.Parts) != u.PartCount {
+			return invalid("upload incomplete")
+		}
+		path, err := files.CompleteUpload(ctx, *u)
+		if err != nil {
+			return err
+		}
+		u.Status = "completed"
+		u.MediaPath = path
+		return nil
+	})
+}
+
+func (s *Service) CancelUpload(ctx context.Context, actor int64, id string, files domain.UploadFiles) error {
+	if err := checkActor(actor); err != nil {
+		return err
+	}
+	if !validUploadID(id) || files == nil {
+		return invalid("upload id")
+	}
+	r, err := s.uploadRepository()
+	if err != nil {
+		return err
+	}
+	u, err := r.MutateUploadBudget(ctx, actor, id, func(u *domain.Upload) error {
+		if u.Status == "completed" {
+			return domain.ErrConflict
+		}
+		if u.Status != "cancelled" && u.Status != "expired" {
+			u.Status = "cancelling"
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err = files.RemoveUploadParts(ctx, u); err != nil {
+		return err
+	}
+	_, err = r.MutateUploadBudget(ctx, actor, id, func(current *domain.Upload) error {
+		if current.Status == "cancelling" {
+			current.Status = "cancelled"
+		}
+		return nil
+	})
+	return err
+}
+
+// CleanupExpiredUploads is called by the API lifecycle loop, not by a request
+// with an arbitrary user ID. It only removes the unserved session directories.
+func (s *Service) CleanupExpiredUploads(ctx context.Context, files domain.UploadFiles, limit int) (int, error) {
+	if files == nil {
+		return 0, domain.ErrUploadUnavailable
+	}
+	r, err := s.uploadRepository()
+	if err != nil {
+		return 0, err
+	}
+	now := s.now().UnixMilli()
+	items, err := r.ExpiredUploads(ctx, now, limit)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, item := range items {
+		u, err := r.MutateUploadBudget(ctx, item.UserID, item.ID, func(u *domain.Upload) error {
+			if u.Status == "receiving" && u.ExpiresAt <= now {
+				u.Status = "expiring"
+			}
+			return nil
+		})
+		if err != nil {
+			return count, err
+		}
+		if u.Status != "expiring" && u.Status != "cancelling" {
+			continue
+		}
+		if err = files.RemoveUploadParts(ctx, u); err != nil {
+			return count, err
+		}
+		changed := false
+		_, err = r.MutateUploadBudget(ctx, item.UserID, item.ID, func(current *domain.Upload) error {
+			if current.Status == "expiring" {
+				current.Status = "expired"
+				changed = true
+			}
+			if current.Status == "cancelling" {
+				current.Status = "cancelled"
+				changed = true
+			}
+			return nil
+		})
+		if err != nil {
+			return count, err
+		}
+		if changed {
+			count++
+		}
+	}
+	return count, nil
+}

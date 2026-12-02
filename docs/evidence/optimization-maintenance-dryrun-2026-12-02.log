@@ -1,0 +1,51 @@
+time="2026-12-02T18:23:24+08:00" level=warning msg="volume \"flowfeed_media_data\" already exists but was not created by Docker Compose. Use `external: true` to use an existing volume"
+ Container flowfeed-api-run-23f1b945c9bd Creating
+ Container flowfeed-api-run-23f1b945c9bd Created
+{
+  "apply": false,
+  "cutoff_ms": 1795602205283,
+  "batch_size": 100,
+  "max_batches_per_area": 1,
+  "areas": {
+    "behavior_events": {
+      "examined": 0,
+      "eligible": 0,
+      "changed": 0,
+      "skipped_payloads": 0,
+      "batches": 1,
+      "may_remain": false
+    },
+    "heat_buckets": {
+      "examined": 0,
+      "eligible": 0,
+      "changed": 0,
+      "skipped_payloads": 0,
+      "batches": 1,
+      "may_remain": false
+    },
+    "outbox_payloads": {
+      "examined": 0,
+      "eligible": 0,
+      "changed": 0,
+      "skipped_payloads": 0,
+      "batches": 1,
+      "may_remain": false
+    },
+    "realtime_events": {
+      "examined": 0,
+      "eligible": 0,
+      "changed": 0,
+      "skipped_payloads": 0,
+      "batches": 1,
+      "may_remain": false
+    },
+    "sessions": {
+      "examined": 0,
+      "eligible": 0,
+      "changed": 0,
+      "skipped_payloads": 0,
+      "batches": 1,
+      "may_remain": false
+    }
+  }
+}

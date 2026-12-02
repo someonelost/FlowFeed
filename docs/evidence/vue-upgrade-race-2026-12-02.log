@@ -1,0 +1,625 @@
+=== RUN   TestDotEnvLoadedBeforeDebugServer
+--- PASS: TestDotEnvLoadedBeforeDebugServer (0.00s)
+PASS
+ok  	flowfeed/cmd/api	1.025s
+=== RUN   TestDotEnvLoadedBeforeTelemetryServer
+--- PASS: TestDotEnvLoadedBeforeTelemetryServer (0.00s)
+PASS
+ok  	flowfeed/cmd/consumer	1.026s
+?   	flowfeed/cmd/dbbench	[no test files]
+?   	flowfeed/cmd/dispatcher	[no test files]
+?   	flowfeed/cmd/load	[no test files]
+?   	flowfeed/cmd/migrate	[no test files]
+?   	flowfeed/cmd/replay	[no test files]
+?   	flowfeed/cmd/smoke	[no test files]
+=== RUN   TestDotEnvLoadedBeforeTelemetryServer
+--- PASS: TestDotEnvLoadedBeforeTelemetryServer (0.00s)
+PASS
+ok  	flowfeed/cmd/worker	1.036s
+=== RUN   TestAccountPasswordVerifiesOldSecretBeforeAtomicChange
+--- PASS: TestAccountPasswordVerifiesOldSecretBeforeAtomicChange (0.89s)
+=== RUN   TestAccountLoginUsesPasswordGuardedSessionCreation
+--- PASS: TestAccountLoginUsesPasswordGuardedSessionCreation (0.29s)
+=== RUN   TestAccountSessionViewsDoNotExposeCredentials
+--- PASS: TestAccountSessionViewsDoNotExposeCredentials (0.00s)
+=== RUN   TestCommunityProfileRedactsCredentials
+--- PASS: TestCommunityProfileRedactsCredentials (0.00s)
+=== RUN   TestCommunityConnectionsPaginationAndRedaction
+--- PASS: TestCommunityConnectionsPaginationAndRedaction (0.00s)
+=== RUN   TestCommunityRejectsInvalidParametersBeforePersistence
+--- PASS: TestCommunityRejectsInvalidParametersBeforePersistence (0.00s)
+=== RUN   TestPublicationOnceValidatesBeforePersistenceAndSharesCanonicalInput
+--- PASS: TestPublicationOnceValidatesBeforePersistenceAndSharesCanonicalInput (0.00s)
+=== RUN   TestRegisterValidatesAndHashesPassword
+--- PASS: TestRegisterValidatesAndHashesPassword (0.54s)
+=== RUN   TestPasswordHashesUseIndependentSaltAndBoundParser
+--- PASS: TestPasswordHashesUseIndependentSaltAndBoundParser (0.37s)
+=== RUN   TestLoginStoresOnlyHashedRandomToken
+--- PASS: TestLoginStoresOnlyHashedRandomToken (0.57s)
+=== RUN   TestAuthenticateChecksExpiryAndDoesNotTrustActorInput
+--- PASS: TestAuthenticateChecksExpiryAndDoesNotTrustActorInput (0.00s)
+=== RUN   TestPublishUsesServerActorStateAndCanonicalMedia
+--- PASS: TestPublishUsesServerActorStateAndCanonicalMedia (0.00s)
+=== RUN   TestDeleteVideoRejectsOtherOwnerAndPassesActorToRepository
+--- PASS: TestDeleteVideoRejectsOtherOwnerAndPassesActorToRepository (0.00s)
+=== RUN   TestFollowChecksTargetAndSelfFollow
+--- PASS: TestFollowChecksTargetAndSelfFollow (0.00s)
+=== RUN   TestReactionsAndCommentsRequirePublishedVideo
+--- PASS: TestReactionsAndCommentsRequirePublishedVideo (0.00s)
+=== RUN   TestBehaviorValidatesClientEventsAndOverridesActor
+--- PASS: TestBehaviorValidatesClientEventsAndOverridesActor (0.00s)
+=== RUN   TestBehaviorRequiresStableExplicitTimestamp
+--- PASS: TestBehaviorRequiresStableExplicitTimestamp (0.00s)
+=== RUN   TestRepositoryErrorsAreNotHidden
+--- PASS: TestRepositoryErrorsAreNotHidden (0.00s)
+=== RUN   TestEveryMutationRequiresAuthenticatedActor
+=== RUN   TestEveryMutationRequiresAuthenticatedActor/profile
+=== RUN   TestEveryMutationRequiresAuthenticatedActor/publish
+=== RUN   TestEveryMutationRequiresAuthenticatedActor/delete_video
+=== RUN   TestEveryMutationRequiresAuthenticatedActor/follow
+=== RUN   TestEveryMutationRequiresAuthenticatedActor/react
+=== RUN   TestEveryMutationRequiresAuthenticatedActor/comment
+=== RUN   TestEveryMutationRequiresAuthenticatedActor/delete_comment
+=== RUN   TestEveryMutationRequiresAuthenticatedActor/behavior
+--- PASS: TestEveryMutationRequiresAuthenticatedActor (0.00s)
+    --- PASS: TestEveryMutationRequiresAuthenticatedActor/profile (0.00s)
+    --- PASS: TestEveryMutationRequiresAuthenticatedActor/publish (0.00s)
+    --- PASS: TestEveryMutationRequiresAuthenticatedActor/delete_video (0.00s)
+    --- PASS: TestEveryMutationRequiresAuthenticatedActor/follow (0.00s)
+    --- PASS: TestEveryMutationRequiresAuthenticatedActor/react (0.00s)
+    --- PASS: TestEveryMutationRequiresAuthenticatedActor/comment (0.00s)
+    --- PASS: TestEveryMutationRequiresAuthenticatedActor/delete_comment (0.00s)
+    --- PASS: TestEveryMutationRequiresAuthenticatedActor/behavior (0.00s)
+=== RUN   TestProfileSanitizesAndBoundsUnicodeText
+--- PASS: TestProfileSanitizesAndBoundsUnicodeText (0.00s)
+=== RUN   TestLogoutHashesTokenAndPropagatesDeleteFailure
+--- PASS: TestLogoutHashesTokenAndPropagatesDeleteFailure (0.00s)
+=== RUN   TestDeleteCommentPassesOwnerToAtomicRepository
+--- PASS: TestDeleteCommentPassesOwnerToAtomicRepository (0.00s)
+=== RUN   TestSessionFailureDoesNotReturnUsableToken
+--- PASS: TestSessionFailureDoesNotReturnUsableToken (0.29s)
+=== RUN   TestWatchDurationAndExplicitTimestampPreserved
+--- PASS: TestWatchDurationAndExplicitTimestampPreserved (0.00s)
+=== RUN   TestSocialMessageValidatesBeforePersistence
+--- PASS: TestSocialMessageValidatesBeforePersistence (0.00s)
+PASS
+ok  	flowfeed/internal/core	3.975s
+?   	flowfeed/internal/domain	[no test files]
+=== RUN   TestFlightsCoalescesAndWaitersCanCancel
+--- PASS: TestFlightsCoalescesAndWaitersCanCancel (0.00s)
+=== RUN   TestMemoryCacheCopiesAndExpires
+--- PASS: TestMemoryCacheCopiesAndExpires (0.00s)
+=== RUN   TestCancelledFlightDoesNotStartWork
+--- PASS: TestCancelledFlightDoesNotStartWork (0.00s)
+=== RUN   TestCursorRejectsMalformedAndPreservesTuple
+--- PASS: TestCursorRejectsMalformedAndPreservesTuple (0.00s)
+=== RUN   TestLimitBounds
+--- PASS: TestLimitBounds (0.00s)
+=== RUN   TestDetailUsesViewerAndChecksDeletionAfterCaching
+--- PASS: TestDetailUsesViewerAndChecksDeletionAfterCaching (0.00s)
+=== RUN   TestFollowingEmptyNeverQueriesGlobalFeed
+--- PASS: TestFollowingEmptyNeverQueriesGlobalFeed (0.00s)
+=== RUN   TestFollowingMergesDedupeAndRemovesUnfollowed
+--- PASS: TestFollowingMergesDedupeAndRemovesUnfollowed (0.00s)
+=== RUN   TestDiscoverFiltersCachedDeletedVideoAndKeepsViewerStatePrivate
+--- PASS: TestDiscoverFiltersCachedDeletedVideoAndKeepsViewerStatePrivate (0.00s)
+=== RUN   TestDiscoverSameTimestampPagination
+--- PASS: TestDiscoverSameTimestampPagination (0.00s)
+=== RUN   TestHotSnapshotStableAndExpiry
+--- PASS: TestHotSnapshotStableAndExpiry (0.00s)
+=== RUN   TestMemoryHeatDuplicateAndWindow
+--- PASS: TestMemoryHeatDuplicateAndWindow (0.00s)
+=== RUN   TestHybridRoutingPullsOnlySelectedAuthorsAndMergesInbox
+--- PASS: TestHybridRoutingPullsOnlySelectedAuthorsAndMergesInbox (0.00s)
+=== RUN   TestLargeAuthorPromotionPersistedBeforeSkippingFanout
+--- PASS: TestLargeAuthorPromotionPersistedBeforeSkippingFanout (0.00s)
+=== RUN   TestCachePolicyDefaultsAndJitterBounds
+--- PASS: TestCachePolicyDefaultsAndJitterBounds (0.00s)
+=== RUN   TestLayeredCachesExpireIndependently
+--- PASS: TestLayeredCachesExpireIndependently (0.00s)
+=== RUN   TestMetadataPayloadContainsOnlyAuthorAndCountInvalidationPreservesIt
+--- PASS: TestMetadataPayloadContainsOnlyAuthorAndCountInvalidationPreservesIt (0.00s)
+=== RUN   TestMetadataProfileStalenessBoundedByCardTTL
+--- PASS: TestMetadataProfileStalenessBoundedByCardTTL (0.00s)
+=== RUN   TestFanoutBatchesWithDeterministicContinuation
+--- PASS: TestFanoutBatchesWithDeterministicContinuation (0.00s)
+=== RUN   TestLargeAuthorSkipsFanoutAndDeletedVideoIsTerminal
+--- PASS: TestLargeAuthorSkipsFanoutAndDeletedVideoIsTerminal (0.00s)
+=== RUN   TestBackfillUsesCurrentRelationshipAndClampsHistory
+--- PASS: TestBackfillUsesCurrentRelationshipAndClampsHistory (0.00s)
+=== RUN   TestBehaviorPersistsBeforeCacheAndRedisFailureDoesNotBlock
+--- PASS: TestBehaviorPersistsBeforeCacheAndRedisFailureDoesNotBlock (0.00s)
+=== RUN   TestRedisProjectionRecoversEvictionAndRejectsStaleSnapshotIntegration
+--- PASS: TestRedisProjectionRecoversEvictionAndRejectsStaleSnapshotIntegration (0.02s)
+=== RUN   TestRedisProjectionGapAndAbsoluteDuplicateIntegration
+--- PASS: TestRedisProjectionGapAndAbsoluteDuplicateIntegration (0.01s)
+=== RUN   TestRedisProjectionStagingChunkHasAtomicExpiryIntegration
+--- PASS: TestRedisProjectionStagingChunkHasAtomicExpiryIntegration (0.00s)
+=== RUN   TestProjectionHealthyReadAvoidsSQLAggregation
+--- PASS: TestProjectionHealthyReadAvoidsSQLAggregation (0.00s)
+=== RUN   TestHotSharedActiveDoesNotExtendOriginalExpiry
+--- PASS: TestHotSharedActiveDoesNotExtendOriginalExpiry (0.00s)
+=== RUN   TestRecommendationSnapshotDiversifiesAndKeepsViewerPrivate
+--- PASS: TestRecommendationSnapshotDiversifiesAndKeepsViewerPrivate (0.00s)
+=== RUN   TestRecommendationSnapshotExpiryAndMalformedCursor
+--- PASS: TestRecommendationSnapshotExpiryAndMalformedCursor (0.00s)
+=== RUN   TestSearchCursorIsQueryBoundAndDeletionCannotEndPageEarly
+--- PASS: TestSearchCursorIsQueryBoundAndDeletionCannotEndPageEarly (0.00s)
+=== RUN   TestRedisHeatIntegration
+--- PASS: TestRedisHeatIntegration (0.01s)
+=== RUN   TestLoadRechecksCacheAfterBecomingFlightLeader
+--- PASS: TestLoadRechecksCacheAfterBecomingFlightLeader (0.00s)
+=== RUN   TestMemoryAggregateUsesAppliedMinuteBuckets
+--- PASS: TestMemoryAggregateUsesAppliedMinuteBuckets (0.00s)
+=== RUN   TestHotSnapshotPaginationSkipsDeletedEntriesWithoutDuplicates
+--- PASS: TestHotSnapshotPaginationSkipsDeletedEntriesWithoutDuplicates (0.00s)
+=== RUN   TestLargeAuthorDoesNotAcknowledgeFailedPromotion
+--- PASS: TestLargeAuthorDoesNotAcknowledgeFailedPromotion (0.00s)
+=== RUN   TestRedisOutageStillReusesLocalHotCheckpoint
+--- PASS: TestRedisOutageStillReusesLocalHotCheckpoint (0.00s)
+=== RUN   TestHotCardMissesCoalescedAcrossViewers
+--- PASS: TestHotCardMissesCoalescedAcrossViewers (0.00s)
+PASS
+ok  	flowfeed/internal/feed	1.071s
+=== RUN   TestAccountHTTPPasswordChangeRevokesAllOwnSessions
+2026/12/02 04:00:27 INFO http id=f2840e1af7845eba method=POST path=/api/v1/me/password status=400 ms=144
+2026/12/02 04:00:27 INFO http id=9eafaf1e0534bff8 method=POST path=/api/v1/me/password status=200 ms=289
+2026/12/02 04:00:27 INFO http id=451264c86434cc42 method=GET path=/api/v1/me status=401 ms=0
+2026/12/02 04:00:27 INFO http id=cec429c9185e4f13 method=GET path=/api/v1/me status=401 ms=0
+2026/12/02 04:00:27 INFO http id=a23010a52d05a978 method=GET path=/api/v1/me status=200 ms=0
+--- PASS: TestAccountHTTPPasswordChangeRevokesAllOwnSessions (1.31s)
+=== RUN   TestAccountHTTPSessionIsolationAndRevokeControls
+2026/12/02 04:00:28 INFO http id=75d253f6ea3d242e method=GET path=/api/v1/me/sessions status=200 ms=0
+2026/12/02 04:00:28 INFO http id=54f4f6df0bf936b2 method=POST path=/api/v1/me/sessions/revoke-others status=403 ms=0
+2026/12/02 04:00:28 INFO http id=6f2bda97eb85f2f3 method=POST path=/api/v1/me/sessions/revoke-others status=200 ms=0
+2026/12/02 04:00:28 INFO http id=c74590d9d2d41b46 method=POST path=/api/v1/me/sessions/revoke-all status=200 ms=0
+2026/12/02 04:00:28 INFO http id=5ae5f23911406ef6 method=GET path=/api/v1/me/sessions status=401 ms=0
+2026/12/02 04:00:28 INFO http id=31b4362a28ba61bb method=POST path=/api/v1/me/password status=401 ms=0
+2026/12/02 04:00:28 INFO http id=93544bbfcfc66261 method=POST path=/api/v1/me/sessions/revoke-all status=401 ms=0
+2026/12/02 04:00:28 INFO http id=bb4e0739f282bc7f method=POST path=/api/v1/me/sessions/revoke-others status=401 ms=0
+--- PASS: TestAccountHTTPSessionIsolationAndRevokeControls (0.75s)
+=== RUN   TestCommunityHTTPGuestAndAuthenticatedViews
+--- PASS: TestCommunityHTTPGuestAndAuthenticatedViews (0.00s)
+=== RUN   TestCommunityHTTPInvalidCredentialsAndPagination
+--- PASS: TestCommunityHTTPInvalidCredentialsAndPagination (0.00s)
+=== RUN   TestDetailRouteVisibilityAndOptionalAuthentication
+2026/12/02 04:00:28 INFO http id=b5f91827abcf50c5 method=GET path=/api/v1/videos/42/card status=200 ms=0
+2026/12/02 04:00:28 INFO http id=8cb36423f648f85c method=GET path=/api/v1/videos/42/card status=404 ms=0
+2026/12/02 04:00:28 INFO http id=c2211b54099173a3 method=GET path=/api/v1/videos/43/card status=401 ms=0
+--- PASS: TestDetailRouteVisibilityAndOptionalAuthentication (0.00s)
+=== RUN   TestCommentAuthorsAreBatchedAndPublic
+2026/12/02 04:00:28 INFO http id=4f562ef71b489135 method=GET path=/api/v1/videos/42/comments status=200 ms=0
+--- PASS: TestCommentAuthorsAreBatchedAndPublic (0.00s)
+=== RUN   TestRegistrationUsernameErrorHasChineseMessage
+2026/12/02 04:00:28 INFO http id=c79adfccf88610ff method=POST path=/api/v1/auth/register status=400 ms=0
+--- PASS: TestRegistrationUsernameErrorHasChineseMessage (0.00s)
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/invalid
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/password
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/upload
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/private_detail
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/authentication
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/authorization
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/not_found
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/conflict
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/expired
+=== RUN   TestPublicErrorsAreChineseAndKeepCodes/internal
+2026/12/02 04:00:28 ERROR api failure error="database connection private diagnostic"
+--- PASS: TestPublicErrorsAreChineseAndKeepCodes (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/invalid (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/password (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/upload (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/private_detail (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/authentication (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/authorization (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/not_found (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/conflict (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/expired (0.00s)
+    --- PASS: TestPublicErrorsAreChineseAndKeepCodes/internal (0.00s)
+=== RUN   TestLoginAndMiddlewareMessagesAreChinese
+2026/12/02 04:00:28 INFO http id=f4d1f6a5f10d9d64 method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=7f6a1257f144b7a6 method=GET path=/api/v1/me status=401 ms=0
+2026/12/02 04:00:28 ERROR request panic id=01a7292ec1d9c37e panic="private panic diagnostic"
+2026/12/02 04:00:28 INFO http id=01a7292ec1d9c37e method=GET path=/test status=500 ms=0
+--- PASS: TestLoginAndMiddlewareMessagesAreChinese (0.00s)
+=== RUN   TestNotificationCenterAuthenticationAndCursor
+2026/12/02 04:00:28 INFO http id=35c14c05ff0cc416 method=GET path=/api/v1/me/notification-center status=401 ms=0
+2026/12/02 04:00:28 INFO http id=baff71b4f995ae5c method=GET path=/api/v1/me/notification-center status=400 ms=0
+2026/12/02 04:00:28 INFO http id=db48326106206253 method=GET path=/api/v1/me/notification-center status=400 ms=0
+2026/12/02 04:00:28 INFO http id=34d6184b675b7988 method=GET path=/api/v1/me/notification-center status=400 ms=0
+2026/12/02 04:00:28 INFO http id=ec4c3e68bc89e1c9 method=GET path=/api/v1/me/notification-center status=400 ms=0
+2026/12/02 04:00:28 INFO http id=1f9656801d248b73 method=GET path=/api/v1/me/notification-center status=200 ms=0
+--- PASS: TestNotificationCenterAuthenticationAndCursor (0.00s)
+=== RUN   TestNotificationReadRequiresOneExplicitOwnerScopedSelection
+2026/12/02 04:00:28 INFO http id=ab24cd8a015f79ef method=POST path=/api/v1/me/notification-center/read status=400 ms=0
+2026/12/02 04:00:28 INFO http id=4be7ac7c29713c14 method=POST path=/api/v1/me/notification-center/read status=400 ms=0
+2026/12/02 04:00:28 INFO http id=8a66b4f76507d583 method=POST path=/api/v1/me/notification-center/read status=400 ms=0
+2026/12/02 04:00:28 INFO http id=805ca061872a704d method=POST path=/api/v1/me/notification-center/read status=400 ms=0
+2026/12/02 04:00:28 INFO http id=3ae84aaf35c95818 method=POST path=/api/v1/me/notification-center/read status=400 ms=0
+2026/12/02 04:00:28 INFO http id=fa893c43d321a7ab method=POST path=/api/v1/me/notification-center/read status=400 ms=0
+2026/12/02 04:00:28 INFO http id=a77efcf5b1701935 method=POST path=/api/v1/me/notification-center/read status=200 ms=0
+2026/12/02 04:00:28 INFO http id=ca5a1457e6a93917 method=POST path=/api/v1/me/notification-center/read status=200 ms=0
+--- PASS: TestNotificationReadRequiresOneExplicitOwnerScopedSelection (0.00s)
+=== RUN   TestPlaybackQoSRejectsUnboundedOrContradictorySamples
+2026/12/02 04:00:28 INFO http id=118e8f00997428e2 method=POST path=/api/v1/playback/qos status=400 ms=0
+2026/12/02 04:00:28 INFO http id=33e5fd819079f2b5 method=POST path=/api/v1/playback/qos status=400 ms=0
+2026/12/02 04:00:28 INFO http id=07e68d56b1991460 method=POST path=/api/v1/playback/qos status=400 ms=0
+2026/12/02 04:00:28 INFO http id=d1a4dc92572d0fb9 method=POST path=/api/v1/playback/qos status=400 ms=0
+2026/12/02 04:00:28 INFO http id=2cabdf4180addac9 method=POST path=/api/v1/playback/qos status=400 ms=0
+2026/12/02 04:00:28 INFO http id=e0f58fe1d71d6cc6 method=POST path=/api/v1/playback/qos status=400 ms=0
+2026/12/02 04:00:28 INFO http id=c653958ab7dc032a method=POST path=/api/v1/playback/qos status=202 ms=0
+--- PASS: TestPlaybackQoSRejectsUnboundedOrContradictorySamples (0.00s)
+=== RUN   TestReactionHTTPReturnsDurableAcceptanceAndOwnerStatus
+2026/12/02 04:00:28 INFO http id=4afa3d1c71214a7a method=PUT path=/api/v1/videos/42/reactions/like status=202 ms=0
+2026/12/02 04:00:28 INFO http id=99c8b537bf047ea8 method=GET path=/api/v1/reaction-commands/reaction:7:http-request status=200 ms=0
+2026/12/02 04:00:28 INFO http id=da23dc721e125b57 method=GET path=/api/v1/reaction-commands/reaction:7:http-request status=401 ms=0
+2026/12/02 04:00:28 INFO http id=15a643a8c6d2389d method=PUT path=/api/v1/videos/42/reactions/like status=400 ms=0
+2026/12/02 04:00:28 INFO http id=e578ba4a45f1692d method=PUT path=/api/v1/videos/42/reactions/like status=400 ms=0
+--- PASS: TestReactionHTTPReturnsDurableAcceptanceAndOwnerStatus (0.00s)
+=== RUN   TestResumableOversizedBodyNeverOpensMutation
+2026/12/02 04:00:28 INFO http id=95bc2d98c9141019 method=POST path=/api/v1/uploads status=201 ms=0
+2026/12/02 04:00:28 INFO http id=a57512b1579d5c49 method=PUT path=/api/v1/uploads/5414dc0391089c1da5d23989814a3fab/parts/0 status=413 ms=58
+--- PASS: TestResumableOversizedBodyNeverOpensMutation (0.06s)
+=== RUN   TestResumableHTTPCompleteReplayAndOwnerBoundary
+2026/12/02 04:00:28 INFO http id=6917fc7149c7593f method=POST path=/api/v1/uploads status=201 ms=0
+2026/12/02 04:00:28 INFO http id=50ccffbe5b920afd method=GET path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e status=401 ms=0
+2026/12/02 04:00:28 INFO http id=27a351d3a7a6db1d method=PUT path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e/parts/0 status=400 ms=0
+2026/12/02 04:00:28 INFO http id=2a43abd12caebcf3 method=PUT path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e/parts/0 status=200 ms=2
+2026/12/02 04:00:28 INFO http id=0ed1f2b8c4e9e085 method=PUT path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e/parts/0 status=200 ms=2
+2026/12/02 04:00:28 INFO http id=a1e7652b7047a83c method=POST path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e/complete status=200 ms=2
+2026/12/02 04:00:28 INFO http id=369b57b589b9b321 method=POST path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e/complete status=200 ms=0
+2026/12/02 04:00:28 INFO http id=55287ac1cd8366b1 method=DELETE path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e status=409 ms=0
+2026/12/02 04:00:28 INFO http id=c07226b079e695c9 method=GET path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e status=404 ms=0
+2026/12/02 04:00:28 INFO http id=ddf4d601da012122 method=PUT path=/api/v1/uploads/c886886885db37175b1f2d0148b1330e/parts/0 status=404 ms=0
+--- PASS: TestResumableHTTPCompleteReplayAndOwnerBoundary (0.01s)
+=== RUN   TestResumableHTTPIncompleteExpiryAndCancellation
+2026/12/02 04:00:28 INFO http id=740c226a29402358 method=POST path=/api/v1/uploads status=201 ms=0
+2026/12/02 04:00:28 INFO http id=52080421dd4006f6 method=POST path=/api/v1/uploads/d4e664ba42a739b40d6680b22eb7358f/complete status=400 ms=0
+2026/12/02 04:00:28 INFO http id=f76bc72c7891e298 method=PUT path=/api/v1/uploads/d4e664ba42a739b40d6680b22eb7358f/parts/1 status=400 ms=0
+2026/12/02 04:00:28 INFO http id=e725a9f772c330de method=PUT path=/api/v1/uploads/d4e664ba42a739b40d6680b22eb7358f/parts/0 status=200 ms=2
+2026/12/02 04:00:28 INFO http id=87b7c14e4198ec7e method=GET path=/api/v1/uploads/d4e664ba42a739b40d6680b22eb7358f status=410 ms=0
+2026/12/02 04:00:28 INFO http id=fd374c5d5e9a3496 method=GET path=/api/v1/uploads/d4e664ba42a739b40d6680b22eb7358f status=410 ms=0
+2026/12/02 04:00:28 INFO http id=f09899a5b4fe52cc method=PUT path=/api/v1/uploads/d4e664ba42a739b40d6680b22eb7358f/parts/0 status=410 ms=0
+2026/12/02 04:00:28 INFO http id=4029490f04ff860e method=POST path=/api/v1/uploads/d4e664ba42a739b40d6680b22eb7358f/complete status=410 ms=0
+2026/12/02 04:00:28 INFO http id=305bfa057217d571 method=POST path=/api/v1/uploads status=201 ms=0
+2026/12/02 04:00:28 INFO http id=c4544e177aa1ea45 method=DELETE path=/api/v1/uploads/85d113e69df3c798706f8a382dcc013c status=200 ms=0
+2026/12/02 04:00:28 INFO http id=d066fb7d52014e82 method=POST path=/api/v1/uploads/85d113e69df3c798706f8a382dcc013c/complete status=409 ms=0
+--- PASS: TestResumableHTTPIncompleteExpiryAndCancellation (0.01s)
+=== RUN   TestProtectedEndpointsRejectAnonymous
+=== RUN   TestProtectedEndpointsRejectAnonymous/GET/api/v1/me
+2026/12/02 04:00:28 INFO http id=aa854034575333dc method=GET path=/api/v1/me status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/PATCH/api/v1/me
+2026/12/02 04:00:28 INFO http id=fee16a3422b7efdc method=PATCH path=/api/v1/me status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/POST/api/v1/auth/logout
+2026/12/02 04:00:28 INFO http id=1819f2e84def75b9 method=POST path=/api/v1/auth/logout status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/PUT/api/v1/users/8/follow
+2026/12/02 04:00:28 INFO http id=ae57e8971bfb226b method=PUT path=/api/v1/users/8/follow status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/POST/api/v1/videos
+2026/12/02 04:00:28 INFO http id=676fcb57b6359c94 method=POST path=/api/v1/videos status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/DELETE/api/v1/videos/42
+2026/12/02 04:00:28 INFO http id=4b7a5ada774f5dab method=DELETE path=/api/v1/videos/42 status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/POST/api/v1/media
+2026/12/02 04:00:28 INFO http id=6a19e96b63ee5a69 method=POST path=/api/v1/media status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/PUT/api/v1/videos/42/reactions/like
+2026/12/02 04:00:28 INFO http id=e6be7c643cc6d31d method=PUT path=/api/v1/videos/42/reactions/like status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/POST/api/v1/videos/42/comments
+2026/12/02 04:00:28 INFO http id=cd49286730e30d09 method=POST path=/api/v1/videos/42/comments status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/DELETE/api/v1/comments/99
+2026/12/02 04:00:28 INFO http id=1f443eaaec9d1bf8 method=DELETE path=/api/v1/comments/99 status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/GET/api/v1/notifications
+2026/12/02 04:00:28 INFO http id=2ac2542727064178 method=GET path=/api/v1/notifications status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/POST/api/v1/notifications/read
+2026/12/02 04:00:28 INFO http id=0851e54dfac079f3 method=POST path=/api/v1/notifications/read status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/POST/api/v1/behaviors
+2026/12/02 04:00:28 INFO http id=07b32c3a97780eae method=POST path=/api/v1/behaviors status=401 ms=0
+=== RUN   TestProtectedEndpointsRejectAnonymous/GET/api/v1/me/favorites
+2026/12/02 04:00:28 INFO http id=ee63bd1b931f3913 method=GET path=/api/v1/me/favorites status=401 ms=0
+--- PASS: TestProtectedEndpointsRejectAnonymous (0.01s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/GET/api/v1/me (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/PATCH/api/v1/me (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/POST/api/v1/auth/logout (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/PUT/api/v1/users/8/follow (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/POST/api/v1/videos (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/DELETE/api/v1/videos/42 (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/POST/api/v1/media (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/PUT/api/v1/videos/42/reactions/like (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/POST/api/v1/videos/42/comments (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/DELETE/api/v1/comments/99 (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/GET/api/v1/notifications (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/POST/api/v1/notifications/read (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/POST/api/v1/behaviors (0.00s)
+    --- PASS: TestProtectedEndpointsRejectAnonymous/GET/api/v1/me/favorites (0.00s)
+=== RUN   TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin
+=== RUN   TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/cookie_missing_origin
+2026/12/02 04:00:28 INFO http id=c66128a201966a5d method=PATCH path=/api/v1/me status=403 ms=0
+=== RUN   TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/cookie_cross_origin
+2026/12/02 04:00:28 INFO http id=cd23f43b625a16d4 method=PATCH path=/api/v1/me status=403 ms=0
+=== RUN   TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/cookie_same_origin
+2026/12/02 04:00:28 INFO http id=57b3a3674ba70094 method=PATCH path=/api/v1/me status=200 ms=0
+=== RUN   TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/bearer_no_origin
+2026/12/02 04:00:28 INFO http id=113ab94f0baf3957 method=PATCH path=/api/v1/me status=200 ms=0
+=== RUN   TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/bearer_cross_origin
+2026/12/02 04:00:28 INFO http id=7f0e75ca6b57ea13 method=PATCH path=/api/v1/me status=403 ms=0
+--- PASS: TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin (0.01s)
+    --- PASS: TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/cookie_missing_origin (0.00s)
+    --- PASS: TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/cookie_cross_origin (0.00s)
+    --- PASS: TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/cookie_same_origin (0.00s)
+    --- PASS: TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/bearer_no_origin (0.00s)
+    --- PASS: TestCookieWritesRequireSameOriginAndBearerCanOmitOrigin/bearer_cross_origin (0.00s)
+=== RUN   TestCrossSiteFetchMetadataBlocksWrites
+2026/12/02 04:00:28 INFO http id=19216a309f5eb46e method=PATCH path=/api/v1/me status=403 ms=0
+--- PASS: TestCrossSiteFetchMetadataBlocksWrites (0.00s)
+=== RUN   TestMeRedactsCredentialsAndSetsSecurityHeaders
+2026/12/02 04:00:28 INFO http id=09834bb969f741de method=GET path=/api/v1/me status=200 ms=0
+--- PASS: TestMeRedactsCredentialsAndSetsSecurityHeaders (0.00s)
+=== RUN   TestStrictJSONAndInputValidation
+=== RUN   TestStrictJSONAndInputValidation/unknown_field
+2026/12/02 04:00:28 INFO http id=0b166e236d2a33fd method=PATCH path=/api/v1/me status=400 ms=0
+=== RUN   TestStrictJSONAndInputValidation/two_JSON_documents
+2026/12/02 04:00:28 INFO http id=51659e5bc3bd65ab method=PATCH path=/api/v1/me status=400 ms=0
+=== RUN   TestStrictJSONAndInputValidation/trailing_garbage
+2026/12/02 04:00:28 INFO http id=4931e060e0a310ee method=PATCH path=/api/v1/me status=400 ms=0
+=== RUN   TestStrictJSONAndInputValidation/empty_display_name
+2026/12/02 04:00:28 INFO http id=f9b902d72bbcbb11 method=PATCH path=/api/v1/me status=400 ms=0
+=== RUN   TestStrictJSONAndInputValidation/overlong_body
+2026/12/02 04:00:28 INFO http id=15d60a177fb45d4c method=PATCH path=/api/v1/me status=400 ms=1
+--- PASS: TestStrictJSONAndInputValidation (0.01s)
+    --- PASS: TestStrictJSONAndInputValidation/unknown_field (0.00s)
+    --- PASS: TestStrictJSONAndInputValidation/two_JSON_documents (0.00s)
+    --- PASS: TestStrictJSONAndInputValidation/trailing_garbage (0.00s)
+    --- PASS: TestStrictJSONAndInputValidation/empty_display_name (0.00s)
+    --- PASS: TestStrictJSONAndInputValidation/overlong_body (0.00s)
+=== RUN   TestNonJSONContentTypeRejected
+2026/12/02 04:00:28 INFO http id=68777bee40228352 method=PATCH path=/api/v1/me status=400 ms=0
+--- PASS: TestNonJSONContentTypeRejected (0.00s)
+=== RUN   TestDeleteOwnershipAndArgumentOrder
+2026/12/02 04:00:28 INFO http id=af221779211cdad1 method=DELETE path=/api/v1/videos/43 status=403 ms=0
+2026/12/02 04:00:28 INFO http id=fb15141f9fc0efbb method=DELETE path=/api/v1/videos/42 status=200 ms=0
+2026/12/02 04:00:28 INFO http id=b7ee9c95cd94dce2 method=DELETE path=/api/v1/comments/99 status=200 ms=0
+--- PASS: TestDeleteOwnershipAndArgumentOrder (0.00s)
+=== RUN   TestValidationBeforePersistence
+=== RUN   TestValidationBeforePersistence/PUT/api/v1/users/8/follow{}
+2026/12/02 04:00:28 INFO http id=90534ba2347bf029 method=PUT path=/api/v1/users/8/follow status=400 ms=0
+=== RUN   TestValidationBeforePersistence/PUT/api/v1/users/8/follow{"active":null}
+2026/12/02 04:00:28 INFO http id=cac36fd2aa44adc5 method=PUT path=/api/v1/users/8/follow status=400 ms=0
+=== RUN   TestValidationBeforePersistence/PUT/api/v1/videos/42/reactions/like{}
+2026/12/02 04:00:28 INFO http id=8255dd42b0ef3ec6 method=PUT path=/api/v1/videos/42/reactions/like status=400 ms=0
+=== RUN   TestValidationBeforePersistence/POST/api/v1/notifications/read{"ids":[0]}
+2026/12/02 04:00:28 INFO http id=9bc95831668b918e method=POST path=/api/v1/notifications/read status=400 ms=0
+=== RUN   TestValidationBeforePersistence/POST/api/v1/notifications/read{"ids":[]}
+2026/12/02 04:00:28 INFO http id=ff63e3f4a3b94179 method=POST path=/api/v1/notifications/read status=400 ms=0
+=== RUN   TestValidationBeforePersistence/DELETE/api/v1/videos/not-an-id
+2026/12/02 04:00:28 INFO http id=b85f252ae82940a9 method=DELETE path=/api/v1/videos/not-an-id status=400 ms=0
+=== RUN   TestValidationBeforePersistence/GET/api/v1/videos/42/comments?limit=51
+2026/12/02 04:00:28 INFO http id=4d5e3e22c2f56e42 method=GET path=/api/v1/videos/42/comments status=400 ms=0
+=== RUN   TestValidationBeforePersistence/GET/api/v1/videos/42/comments?cursor=garbage
+2026/12/02 04:00:28 INFO http id=e30e0957773933bb method=GET path=/api/v1/videos/42/comments status=400 ms=0
+=== RUN   TestValidationBeforePersistence/GET/api/v1/notifications?before_id=-1
+2026/12/02 04:00:28 INFO http id=e967472046ea499d method=GET path=/api/v1/notifications status=400 ms=0
+--- PASS: TestValidationBeforePersistence (0.01s)
+    --- PASS: TestValidationBeforePersistence/PUT/api/v1/users/8/follow{} (0.00s)
+    --- PASS: TestValidationBeforePersistence/PUT/api/v1/users/8/follow{"active":null} (0.00s)
+    --- PASS: TestValidationBeforePersistence/PUT/api/v1/videos/42/reactions/like{} (0.00s)
+    --- PASS: TestValidationBeforePersistence/POST/api/v1/notifications/read{"ids":[0]} (0.00s)
+    --- PASS: TestValidationBeforePersistence/POST/api/v1/notifications/read{"ids":[]} (0.00s)
+    --- PASS: TestValidationBeforePersistence/DELETE/api/v1/videos/not-an-id (0.00s)
+    --- PASS: TestValidationBeforePersistence/GET/api/v1/videos/42/comments?limit=51 (0.00s)
+    --- PASS: TestValidationBeforePersistence/GET/api/v1/videos/42/comments?cursor=garbage (0.00s)
+    --- PASS: TestValidationBeforePersistence/GET/api/v1/notifications?before_id=-1 (0.00s)
+=== RUN   TestAuthRegistrationLoginLogout
+2026/12/02 04:00:28 INFO http id=c03fc6a3ce0260cd method=POST path=/api/v1/auth/register status=201 ms=148
+2026/12/02 04:00:28 INFO http id=e8921c41cba1c26b method=POST path=/api/v1/auth/login status=200 ms=146
+2026/12/02 04:00:28 INFO http id=1d08ff8d5b90fe83 method=GET path=/api/v1/me status=200 ms=0
+2026/12/02 04:00:28 INFO http id=064c22e8c0793e34 method=POST path=/api/v1/auth/logout status=200 ms=0
+2026/12/02 04:00:28 INFO http id=883f7ed2fa4bb164 method=GET path=/api/v1/me status=401 ms=0
+--- PASS: TestAuthRegistrationLoginLogout (0.30s)
+=== RUN   TestReadinessAndLoginRateLimit
+2026/12/02 04:00:28 INFO http id=e4fd984cccbca9b3 method=GET path=/readyz status=503 ms=0
+2026/12/02 04:00:28 INFO http id=79d57a371e3bc1a6 method=GET path=/healthz status=200 ms=0
+2026/12/02 04:00:28 INFO http id=d366e1e48db4d132 method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=ab57259d8ab8c93a method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=bad129e3d76482ab method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=b4ed2870c790aeb5 method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=7bcbc16926c39726 method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=0d7a81e646ebfb3b method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=6815c0aea32b19dd method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=1b89d42e045457d1 method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=c84d44b7d6315a69 method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=a2b55bf70cd555e8 method=POST path=/api/v1/auth/login status=401 ms=0
+2026/12/02 04:00:28 INFO http id=2b66cd9712b6a0df method=POST path=/api/v1/auth/login status=429 ms=0
+--- PASS: TestReadinessAndLoginRateLimit (0.00s)
+=== RUN   TestMultipartUploadRequiresCompleteBody
+2026/12/02 04:00:28 INFO http id=1eef4c1b5fd6c560 method=POST path=/api/v1/media status=400 ms=0
+--- PASS: TestMultipartUploadRequiresCompleteBody (0.00s)
+=== RUN   TestSocialHTTPRequiresMutualFollowAndValidMessage
+2026/12/02 04:00:28 INFO http id=eedceaca279c49a6 method=POST path=/api/v1/users/8/messages status=403 ms=0
+2026/12/02 04:00:28 INFO http id=34cb063863a0abe7 method=POST path=/api/v1/users/8/messages status=201 ms=0
+2026/12/02 04:00:28 INFO http id=385eebdb334eecf8 method=POST path=/api/v1/users/8/messages status=400 ms=0
+2026/12/02 04:00:28 INFO http id=eb6c9d67dd9ad43d method=POST path=/api/v1/users/8/messages status=400 ms=0
+2026/12/02 04:00:28 INFO http id=da3868d8ab6f55e3 method=POST path=/api/v1/users/8/messages status=400 ms=0
+2026/12/02 04:00:28 INFO http id=2f1e1335859e73ea method=POST path=/api/v1/users/8/messages status=400 ms=0
+--- PASS: TestSocialHTTPRequiresMutualFollowAndValidMessage (0.00s)
+=== RUN   TestSocialHTTPPrivatePagingAndCookieOrigin
+2026/12/02 04:00:28 INFO http id=fe7764fd0794d60e method=GET path=/api/v1/me/conversations status=401 ms=0
+2026/12/02 04:00:28 INFO http id=e1ad2ecb1ea21172 method=GET path=/api/v1/me/message-summary status=401 ms=0
+2026/12/02 04:00:28 INFO http id=ca0ab5e723552fec method=GET path=/api/v1/users/8/messages status=401 ms=0
+2026/12/02 04:00:28 INFO http id=b72b574a60e89446 method=GET path=/api/v1/events status=401 ms=0
+2026/12/02 04:00:28 INFO http id=9d9ec23e4cd85cda method=GET path=/api/v1/me/conversations status=200 ms=0
+2026/12/02 04:00:28 INFO http id=97115cd7718034a7 method=GET path=/api/v1/me/message-summary status=200 ms=0
+2026/12/02 04:00:28 INFO http id=c66d14a786f45c21 method=GET path=/api/v1/users/8/messages status=400 ms=0
+2026/12/02 04:00:28 INFO http id=96985d970a30a854 method=GET path=/api/v1/me/conversations status=400 ms=0
+2026/12/02 04:00:28 INFO http id=ddb725572a845d4a method=GET path=/api/v1/users/7/messages status=400 ms=0
+2026/12/02 04:00:28 INFO http id=5527e4b8dd56236f method=POST path=/api/v1/users/8/messages/read status=403 ms=0
+2026/12/02 04:00:28 INFO http id=9b2fd8b0982f8f84 method=POST path=/api/v1/users/8/messages/read status=200 ms=0
+--- PASS: TestSocialHTTPPrivatePagingAndCookieOrigin (0.00s)
+=== RUN   TestSSEReplayFlushesThroughMiddlewareAndIsOwnerScoped
+2026/12/02 04:00:28 INFO http id=9637a5a872abcbb5 method=GET path=/api/v1/events status=200 ms=40
+--- PASS: TestSSEReplayFlushesThroughMiddlewareAndIsOwnerScoped (0.04s)
+=== RUN   TestSSERejectsMalformedCursorAndBoundsConnections
+2026/12/02 04:00:28 INFO http id=58a0d3ea26046c2a method=GET path=/api/v1/events status=400 ms=0
+2026/12/02 04:00:28 INFO http id=1acb839a5a32cada method=GET path=/api/v1/events status=400 ms=0
+2026/12/02 04:00:28 INFO http id=17e7b2877cd78616 method=GET path=/api/v1/events status=400 ms=0
+2026/12/02 04:00:28 INFO http id=394880bbf7aa6ecc method=GET path=/api/v1/events status=429 ms=0
+2026/12/02 04:00:28 INFO http id=9561302fe78394b6 method=GET path=/api/v1/events status=400 ms=0
+--- PASS: TestSSERejectsMalformedCursorAndBoundsConnections (0.00s)
+=== RUN   TestSSELargeReplayCoalescesToCurrentSnapshot
+2026/12/02 04:00:28 INFO http id=daa43b4296a3a233 method=GET path=/api/v1/events status=200 ms=15
+--- PASS: TestSSELargeReplayCoalescesToCurrentSnapshot (0.02s)
+=== RUN   TestSSEWakeRechecksRevokedSessionBeforeReadingEvents
+2026/12/02 04:00:28 INFO http id=e8f81d913eb5f0a3 method=GET path=/api/v1/events status=200 ms=0
+--- PASS: TestSSEWakeRechecksRevokedSessionBeforeReadingEvents (0.00s)
+PASS
+ok  	flowfeed/internal/httpapi	3.587s
+=== RUN   TestOwnershipAndType
+--- PASS: TestOwnershipAndType (0.00s)
+=== RUN   TestResumableOutOfOrderPartsAndStableCompletion
+--- PASS: TestResumableOutOfOrderPartsAndStableCompletion (0.08s)
+=== RUN   TestResumableRejectsCorruptAndConflictingParts
+--- PASS: TestResumableRejectsCorruptAndConflictingParts (0.01s)
+=== RUN   TestResumableRejectsUnsafePathsAndActualFormatMismatch
+--- PASS: TestResumableRejectsUnsafePathsAndActualFormatMismatch (0.00s)
+=== RUN   TestResumableCancellationLeavesNoPartAndChecksWholeDigest
+--- PASS: TestResumableCancellationLeavesNoPartAndChecksWholeDigest (0.00s)
+PASS
+ok  	flowfeed/internal/media	1.106s
+=== RUN   TestBehaviorReaderTracksLateTopics
+--- PASS: TestBehaviorReaderTracksLateTopics (0.00s)
+=== RUN   TestBehaviorValidation
+--- PASS: TestBehaviorValidation (0.00s)
+=== RUN   TestKafkaLateTopicRetryAndCommitIntegration
+2026/12/02 04:00:28 ERROR behavior retry event=first error="simulated transient database failure"
+2026/12/02 04:00:29 ERROR invalid behavior quarantined partition=2 offset=1
+    kafka_test.go:181: real Kafka late-topic discovery, same-record retry, commit ordering and quarantine verified; isolated topic=flowfeed.test.1796184027744117698
+--- PASS: TestKafkaLateTopicRetryAndCommitIntegration (5.02s)
+=== RUN   TestRabbitUnroutablePublicationIntegration
+--- PASS: TestRabbitUnroutablePublicationIntegration (0.06s)
+=== RUN   TestRabbitRetryAndDeadLetterIntegration
+2026/12/02 04:00:32 ERROR task failed event=retry attempt=1 target=flowfeed.test.1796184032821250458.retry error="temporary failure"
+2026/12/02 04:00:32 ERROR task failed event=dead attempt=1 target=flowfeed.test.1796184032821250458.retry error="persistent failure"
+2026/12/02 04:00:33 ERROR task failed event=dead attempt=2 target=flowfeed.test.1796184032821250458.retry error="persistent failure"
+2026/12/02 04:00:33 ERROR task failed event=dead attempt=3 target=flowfeed.test.1796184032821250458.retry error="persistent failure"
+2026/12/02 04:00:33 ERROR task failed event=dead attempt=4 target=flowfeed.test.1796184032821250458.retry error="persistent failure"
+2026/12/02 04:00:33 ERROR task failed event=dead attempt=5 target=flowfeed.test.1796184032821250458.dead error="persistent failure"
+    rabbit_test.go:131: real confirmed publish, manual ACK, TTL retry and bounded DLQ verified on isolated queues
+--- PASS: TestRabbitRetryAndDeadLetterIntegration (0.64s)
+=== RUN   TestReplayUnroutableRetainsDeadMessageIntegration
+--- PASS: TestReplayUnroutableRetainsDeadMessageIntegration (0.04s)
+PASS
+ok  	flowfeed/internal/messaging	6.782s
+=== RUN   TestEnvLiteralAndExistingPrecedence
+--- PASS: TestEnvLiteralAndExistingPrecedence (0.00s)
+=== RUN   TestCacheDurationConfig
+=== RUN   TestCacheDurationConfig/CACHE_HEAD_INDEX_TTL
+=== RUN   TestCacheDurationConfig/CACHE_PAGE_INDEX_TTL
+=== RUN   TestCacheDurationConfig/CACHE_CARD_TTL
+=== RUN   TestCacheDurationConfig/CACHE_COUNT_TTL
+=== RUN   TestCacheDurationConfig/HOT_RESULT_TTL
+=== RUN   TestCacheDurationConfig/HOT_SNAPSHOT_TTL
+--- PASS: TestCacheDurationConfig (0.00s)
+    --- PASS: TestCacheDurationConfig/CACHE_HEAD_INDEX_TTL (0.00s)
+    --- PASS: TestCacheDurationConfig/CACHE_PAGE_INDEX_TTL (0.00s)
+    --- PASS: TestCacheDurationConfig/CACHE_CARD_TTL (0.00s)
+    --- PASS: TestCacheDurationConfig/CACHE_COUNT_TTL (0.00s)
+    --- PASS: TestCacheDurationConfig/HOT_RESULT_TTL (0.00s)
+    --- PASS: TestCacheDurationConfig/HOT_SNAPSHOT_TTL (0.00s)
+=== RUN   TestDebugRejectsNonLoopback
+--- PASS: TestDebugRejectsNonLoopback (0.00s)
+=== RUN   TestMigrationCommentSemicolonDoesNotBecomeSQL
+--- PASS: TestMigrationCommentSemicolonDoesNotBecomeSQL (0.00s)
+=== RUN   TestObservabilityHistogramsAndPlaybackSamples
+--- PASS: TestObservabilityHistogramsAndPlaybackSamples (0.00s)
+=== RUN   TestConcurrentObservabilityHasBoundedSeriesAndAccurateCounts
+--- PASS: TestConcurrentObservabilityHasBoundedSeriesAndAccurateCounts (0.00s)
+PASS
+ok  	flowfeed/internal/platform	1.022s
+=== RUN   TestHubBoundsAndCoalescesWithoutPayloadLeakage
+--- PASS: TestHubBoundsAndCoalescesWithoutPayloadLeakage (0.00s)
+=== RUN   TestRedisRealtimeWakeCrossInstanceIntegration
+--- PASS: TestRedisRealtimeWakeCrossInstanceIntegration (0.02s)
+PASS
+ok  	flowfeed/internal/realtime	1.037s
+=== RUN   TestIntegrationAccountPasswordRevocationRejectsStaleLogin
+--- PASS: TestIntegrationAccountPasswordRevocationRejectsStaleLogin (0.14s)
+=== RUN   TestIntegrationAccountSessionCapAndOwnerRevocation
+--- PASS: TestIntegrationAccountSessionCapAndOwnerRevocation (0.20s)
+=== RUN   TestIntegrationCommunityProfileAndConnections
+--- PASS: TestIntegrationCommunityProfileAndConnections (0.13s)
+=== RUN   TestIntegrationDiscoveryLiteralSearchAndExposureExclusion
+--- PASS: TestIntegrationDiscoveryLiteralSearchAndExposureExclusion (0.14s)
+=== RUN   TestIntegrationHeatVersionAndSnapshotAtomic
+--- PASS: TestIntegrationHeatVersionAndSnapshotAtomic (0.11s)
+=== RUN   TestIntegrationHeatSnapshotFiltersDeletedBeforeRankCap
+--- PASS: TestIntegrationHeatSnapshotFiltersDeletedBeforeRankCap (1.04s)
+=== RUN   TestIntegrationTransitionsAreAtomicAndIdempotent
+--- PASS: TestIntegrationTransitionsAreAtomicAndIdempotent (0.18s)
+=== RUN   TestIntegrationRoutingPromotesAndRemainsSticky
+--- PASS: TestIntegrationRoutingPromotesAndRemainsSticky (0.14s)
+=== RUN   TestIntegrationDeleteUsesResourceFirstAndChecksOwner
+--- PASS: TestIntegrationDeleteUsesResourceFirstAndChecksOwner (0.15s)
+=== RUN   TestIntegrationConsumerDedupAndSignedCounterConverge
+--- PASS: TestIntegrationConsumerDedupAndSignedCounterConverge (0.15s)
+=== RUN   TestIntegrationOutboxLeaseAndBehaviorIdentity
+--- PASS: TestIntegrationOutboxLeaseAndBehaviorIdentity (0.16s)
+=== RUN   TestIntegrationOutboxFailureExpiresAndPreservesDiagnostics
+--- PASS: TestIntegrationOutboxFailureExpiresAndPreservesDiagnostics (0.15s)
+=== RUN   TestIntegrationEnqueueRejectsConflictingImmutablePayload
+--- PASS: TestIntegrationEnqueueRejectsConflictingImmutablePayload (0.10s)
+=== RUN   TestIntegrationCompositeCursorStableWithTiesAndDeletedRows
+--- PASS: TestIntegrationCompositeCursorStableWithTiesAndDeletedRows (0.12s)
+=== RUN   TestIntegrationRejectedMutationLeavesNoOutboxEffects
+--- PASS: TestIntegrationRejectedMutationLeavesNoOutboxEffects (0.16s)
+=== RUN   TestIntegrationNotificationCenterFenceAndOwnership
+--- PASS: TestIntegrationNotificationCenterFenceAndOwnership (0.16s)
+=== RUN   TestIntegrationPublicationConcurrentReplayConflictAndDeletion
+--- PASS: TestIntegrationPublicationConcurrentReplayConflictAndDeletion (0.15s)
+=== RUN   TestVideoQueryUsesStrictCompositeCursorAndParameters
+--- PASS: TestVideoQueryUsesStrictCompositeCursorAndParameters (0.00s)
+=== RUN   TestVideoQueryEmptyAuthorSetDoesNotBecomeGlobalFeed
+--- PASS: TestVideoQueryEmptyAuthorSetDoesNotBecomeGlobalFeed (0.00s)
+=== RUN   TestVideoQueryRejectsInvalidBounds
+--- PASS: TestVideoQueryRejectsInvalidBounds (0.00s)
+=== RUN   TestNewEventCreatesIndependentIdentifiersAndSignedHeat
+--- PASS: TestNewEventCreatesIndependentIdentifiersAndSignedHeat (0.00s)
+=== RUN   TestEventNormalizationIgnoresDeliveryAttempt
+--- PASS: TestEventNormalizationIgnoresDeliveryAttempt (0.00s)
+=== RUN   TestEventPayloadIdentityIgnoresDeliveryStateButRejectsChanges
+--- PASS: TestEventPayloadIdentityIgnoresDeliveryStateButRejectsChanges (0.00s)
+=== RUN   TestIntegrationReactionCommandAcceptsBeforeFactAndReadsOwnIntent
+--- PASS: TestIntegrationReactionCommandAcceptsBeforeFactAndReadsOwnIntent (0.12s)
+=== RUN   TestIntegrationReactionCommandsReverseDeliveryAndDeletion
+--- PASS: TestIntegrationReactionCommandsReverseDeliveryAndDeletion (0.13s)
+=== RUN   TestIntegrationReactionCommandVersionsAndRejectedIntent
+--- PASS: TestIntegrationReactionCommandVersionsAndRejectedIntent (0.18s)
+=== RUN   TestIntegrationReactionCommandRollsBackFactWhenEffectsConflict
+--- PASS: TestIntegrationReactionCommandRollsBackFactWhenEffectsConflict (0.13s)
+=== RUN   TestIntegrationReactionCommandsConcurrentRetryAndFactTransitions
+--- PASS: TestIntegrationReactionCommandsConcurrentRetryAndFactTransitions (0.13s)
+=== RUN   TestIntegrationMessageEffectIDAllocationPrecedesCommitInOrder
+--- PASS: TestIntegrationMessageEffectIDAllocationPrecedesCommitInOrder (0.18s)
+=== RUN   TestIntegrationNotificationEffectIDAllocationPrecedesCommitInOrder
+--- PASS: TestIntegrationNotificationEffectIDAllocationPrecedesCommitInOrder (0.12s)
+=== RUN   TestIntegrationDirectMessageIdempotencyScopeAndReadFence
+--- PASS: TestIntegrationDirectMessageIdempotencyScopeAndReadFence (0.17s)
+=== RUN   TestIntegrationRealtimeCursorCommitOrderAndNotificationReads
+--- PASS: TestIntegrationRealtimeCursorCommitOrderAndNotificationReads (0.18s)
+=== RUN   TestIntegrationUploadRepairsMissingCompletedMedia
+--- PASS: TestIntegrationUploadRepairsMissingCompletedMedia (0.15s)
+=== RUN   TestIntegrationMediaBudgetTransferGarbageCollectionAndPublicationFence
+--- PASS: TestIntegrationMediaBudgetTransferGarbageCollectionAndPublicationFence (0.16s)
+=== RUN   TestIntegrationMediaBudgetConcurrentGlobalAdmission
+--- PASS: TestIntegrationMediaBudgetConcurrentGlobalAdmission (0.13s)
+=== RUN   TestIntegrationUploadCancellationRecoversCleanupCommitFailure
+--- PASS: TestIntegrationUploadCancellationRecoversCleanupCommitFailure (0.17s)
+=== RUN   TestIntegrationUploadConcurrentResumeAndCompletion
+--- PASS: TestIntegrationUploadConcurrentResumeAndCompletion (0.17s)
+=== RUN   TestIntegrationUploadQuotaAndSafeExpiry
+--- PASS: TestIntegrationUploadQuotaAndSafeExpiry (0.13s)
+=== RUN   TestIntegrationUploadRecoversFilesystemBeforeSQLCommit
+--- PASS: TestIntegrationUploadRecoversFilesystemBeforeSQLCommit (0.10s)
+PASS
+ok  	flowfeed/internal/storage/mysql	6.770s
+?   	flowfeed/migrations	[no test files]
+=== RUN   TestVueRoutesAndUnknownAssetsDoNotBecomeFalseSuccesses
+--- PASS: TestVueRoutesAndUnknownAssetsDoNotBecomeFalseSuccesses (0.02s)
+PASS
+ok  	flowfeed/web	1.031s

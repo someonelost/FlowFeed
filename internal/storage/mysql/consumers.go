@@ -63,7 +63,8 @@ func (s *Store) ApplyNotification(ctx context.Context, e domain.Event) error {
 		user = e.Data.AuthorID
 		kind = "comment"
 	}
-	return s.transact(ctx, func(tx *sql.Tx) error {
+	changed := false
+	err := s.transact(ctx, func(tx *sql.Tx) error {
 		fresh, err := consume(ctx, tx, "notification", e.ID)
 		if err != nil || !fresh {
 			return err
@@ -71,9 +72,23 @@ func (s *Store) ApplyNotification(ctx context.Context, e domain.Event) error {
 		if user <= 0 || user == e.Data.ActorID || kind == "" {
 			return nil
 		}
+		if err = lockRealtimeUsers(ctx, tx, user); err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO notifications (user_id,actor_id,video_id,kind,created_at) VALUES (?,?,?,?,?)`, user, e.Data.ActorID, e.Data.VideoID, kind, e.OccurredAt)
-		return err
+		if err != nil {
+			return err
+		}
+		if err = appendRealtimeLocked(ctx, tx, user, "notification", e.ID, e.OccurredAt); err != nil {
+			return err
+		}
+		changed = true
+		return nil
 	})
+	if err == nil && changed {
+		s.wakeRealtime(ctx, user)
+	}
+	return err
 }
 func (s *Store) RecordBehavior(ctx context.Context, b domain.Behavior) error {
 	if b.ActorID <= 0 || b.VideoID <= 0 || b.ID == "" || len(b.ID) > 128 || b.OccurredAt <= 0 {
@@ -120,18 +135,28 @@ func (s *Store) RecordBehavior(ctx context.Context, b domain.Behavior) error {
 	})
 }
 func (s *Store) ApplyBehavior(ctx context.Context, e domain.Event) error {
+	_, err := s.ApplyBehaviorProjection(ctx, e)
+	return err
+}
+
+func (s *Store) ApplyBehaviorProjection(ctx context.Context, e domain.Event) (domain.HeatUpdate, error) {
+	update := domain.HeatUpdate{}
 	if e.Type != "behavior.recorded" || e.Data.VideoID <= 0 || e.OccurredAt <= 0 {
-		return domain.ErrInvalid
+		return update, domain.ErrInvalid
 	}
 	switch e.Data.Kind {
 	case "impression", "view", "watch", "like", "favorite", "comment":
 	default:
-		return domain.ErrInvalid
+		return update, domain.ErrInvalid
 	}
 	if e.Data.Delta != 1 && e.Data.Delta != -1 {
-		return domain.ErrInvalid
+		return update, domain.ErrInvalid
 	}
-	return s.transact(ctx, func(tx *sql.Tx) error {
+	err := s.transact(ctx, func(tx *sql.Tx) error {
+		v, err := readLockVideo(ctx, tx, e.Data.VideoID)
+		if err != nil {
+			return err
+		}
 		fresh, err := consume(ctx, tx, "behavior", e.ID)
 		if err != nil || !fresh {
 			return err
@@ -141,17 +166,36 @@ func (s *Store) ApplyBehavior(ctx context.Context, e domain.Event) error {
 			return err
 		}
 		if heat := domain.HeatDelta(e); heat != 0 {
-			minute := e.OccurredAt / 60000 * 60000
-			_, err = tx.ExecContext(ctx, `INSERT INTO heat_buckets (minute_ms,video_id,score) VALUES (?,?,?) ON DUPLICATE KEY UPDATE score=score+?`, minute, e.Data.VideoID, heat, heat)
+			update.Minute = e.OccurredAt / 60000
+			update.VideoID = e.Data.VideoID
+			_, err = tx.ExecContext(ctx, `INSERT INTO heat_buckets (minute_ms,video_id,score) VALUES (?,?,?) ON DUPLICATE KEY UPDATE score=score+?`, update.Minute*60000, e.Data.VideoID, heat, heat)
 			if err != nil {
 				return err
 			}
+			if err = tx.QueryRowContext(ctx, `SELECT score FROM heat_buckets WHERE minute_ms=? AND video_id=?`, update.Minute*60000, e.Data.VideoID).Scan(&update.Score); err != nil {
+				return err
+			}
+		}
+		// Keep late events durable without reintroducing deleted candidates.
+		if v.Status != "published" {
+			update.Minute, update.VideoID, update.Score = 0, 0, 0
 		}
 		if e.Data.Kind == "view" {
-			_, err = tx.ExecContext(ctx, `UPDATE video_counts SET views=views+? WHERE video_id=?`, e.Data.Delta, e.Data.VideoID)
+			if _, err = tx.ExecContext(ctx, `UPDATE video_counts SET views=views+? WHERE video_id=?`, e.Data.Delta, e.Data.VideoID); err != nil {
+				return err
+			}
 		}
-		return err
+		// This single row orders committed projection changes, including events with
+		// no heat effect. A missed Redis update creates a detectable version gap.
+		if _, err = tx.ExecContext(ctx, `UPDATE heat_projection SET version=version+1 WHERE singleton=1`); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT version FROM heat_projection WHERE singleton=1`).Scan(&update.Version)
 	})
+	if err != nil {
+		return domain.HeatUpdate{}, err
+	}
+	return update, nil
 }
 func (s *Store) HotScores(ctx context.Context, from, through int64, limit int) ([]domain.Score, error) {
 	if from < 0 || through <= from || limit <= 0 || limit > 10000 {

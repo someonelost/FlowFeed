@@ -50,25 +50,9 @@ func (l *Local) Save(actor int64, kind string, src io.Reader) (string, error) {
 	}
 	head = head[:n]
 	mime := http.DetectContentType(head)
-	ext := ""
-	if kind == "video" && mime == "video/mp4" {
-		ext = ".mp4"
-	}
-	if kind == "video" && mime == "video/webm" {
-		ext = ".webm"
-	}
-	if kind == "cover" {
-		switch mime {
-		case "image/jpeg":
-			ext = ".jpg"
-		case "image/png":
-			ext = ".png"
-		case "image/webp":
-			ext = ".webp"
-		}
-	}
-	if ext == "" {
-		return "", fmt.Errorf("unsupported media type: %s", mime)
+	ext, err := mediaExtension(kind, mime)
+	if err != nil {
+		return "", err
 	}
 	var key [16]byte
 	if _, err := rand.Read(key[:]); err != nil {

@@ -37,7 +37,8 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	metrics.SetDBStats(db.Stats)
 	rc := platform.Redis(c)
 	defer rc.Close()
-	return messaging.RunConsumer(ctx, c.KafkaBrokers, c.KafkaTopic, feed.NewBehaviorProcessor(store.New(db), feed.NewRedisCache(rc)), metrics)
+	return messaging.RunConsumer(ctx, c.KafkaBrokers, c.KafkaTopic, feed.NewBehaviorProcessor(store.New(db), feed.ObserveCache(feed.NewRedisCache(rc), metrics.ObserveCache)), metrics)
 }

@@ -1,0 +1,19 @@
+version	file_name	completed_statements	statement_count	dirty
+1	001_init.sql	15	15	0
+2	002_reaction_commands.sql	2	2	0
+3	003_heat_projection.sql	2	2	0
+5	005_publish_requests.sql	1	1	0
+6	006_upload_sessions.sql	6	6	0
+7	007_discovery_social.sql	3	3	0
+8	008_outbox_target_index.sql	1	1	0
+Table	Non_unique	Key_name	Seq_in_index	Column_name	Collation	Cardinality	Sub_part	Packed	Null	Index_type	Comment	Index_comment	Visible	Expression
+outbox	1	ix_outbox_target_due	1	target	A	2	NULL	NULL		BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	2	terminal	A	2	NULL	NULL		BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	3	delivered_at	A	237	NULL	NULL	YES	BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	4	next_at	A	237	NULL	NULL		BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	5	id	A	237	NULL	NULL		BTREE			YES	NULL
+outbox	1	ix_outbox_target_due	6	lease_until	A	237	NULL	NULL		BTREE			YES	NULL
+item	row_count
+users	20
+videos	11
+outbox	237

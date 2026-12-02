@@ -1,0 +1,311 @@
+{
+  "schemaVersion": 1,
+  "version": "0.3.0",
+  "source": {
+    "sha256": "21e6abe2eae985f6c9a93af5e45ec5744941b6f6e142e720994bef2d6ba3dcb9",
+    "inputs": [
+      {
+        "path": "frontend/index.html",
+        "sha256": "85a1317fe29a3563d64e16dba0c491823fad389a085aee9f852f0e08310e6998"
+      },
+      {
+        "path": "frontend/package.json",
+        "sha256": "c2b033295ef6de2bee23e64f3c601b32491a9eacd2105058a0f586979c707954"
+      },
+      {
+        "path": "frontend/pnpm-lock.yaml",
+        "sha256": "5cc6d371aadc181339439bf1f7a7a51c20e768dacec76d4204ffab5abf9c96c5"
+      },
+      {
+        "path": "frontend/pnpm-workspace.yaml",
+        "sha256": "673272bbe73ffae6f4d6bcb2213e2cb20d168eab35406ec416af6655323766ce"
+      },
+      {
+        "path": "frontend/src/App.test.ts",
+        "sha256": "fd3aa90338c43aab489508b6724d267db7b7a10bad6ea7e359a7a5d20d01166b"
+      },
+      {
+        "path": "frontend/src/App.vue",
+        "sha256": "2a90f08183716400b71f52c3b067313063016f4ae6a0c4c4612f81b636da86bf"
+      },
+      {
+        "path": "frontend/src/api.test.ts",
+        "sha256": "573da5776a380caff27984e7d473608137b196f7685352cd20f525604405bf4d"
+      },
+      {
+        "path": "frontend/src/api.ts",
+        "sha256": "8edb82af088d50cc2172c0a3ac07301bdfb7b7757482f5ecbc66dac1396cbda4"
+      },
+      {
+        "path": "frontend/src/components/AuthDialog.vue",
+        "sha256": "d909c2e6a021f95ffac1765a3de32d862eb1dc97d5ebac08bea11e963ef952a7"
+      },
+      {
+        "path": "frontend/src/components/CommentsPanel.test.ts",
+        "sha256": "16cc9c12f786c1eaaccacc278573a4445437aaca9b14e8131864df4f848c2247"
+      },
+      {
+        "path": "frontend/src/components/CommentsPanel.vue",
+        "sha256": "2d4f8a629e480381e4ec8cd0fc88539b06ed5b6e2ce63f8cce9baab1c2912664"
+      },
+      {
+        "path": "frontend/src/components/InteractionRail.vue",
+        "sha256": "913ec131139c6aca6c0fa63dd2748e15f14c1ae5ca747f70c71b0365eefb31e7"
+      },
+      {
+        "path": "frontend/src/components/PageRecoveryNotice.vue",
+        "sha256": "4b74fcdc700d0b9a1633fb2c8de9f3e3c7d542242ff7236c5c6e130fe4c848de"
+      },
+      {
+        "path": "frontend/src/components/VideoCard.vue",
+        "sha256": "e50b56d453fb5c2715dc06f077bc88c482169517d1e2b3cb19603173c80d9e42"
+      },
+      {
+        "path": "frontend/src/components/VideoPlayer.test.ts",
+        "sha256": "2a788b57f594f8a5ffa116a21226429491eda1bc5452f3b3495eaf6fd959961d"
+      },
+      {
+        "path": "frontend/src/components/VideoPlayer.vue",
+        "sha256": "2846a87f7619bc9947ac18ec5831dc3689762a8a99524bb9997dad197a9a323d"
+      },
+      {
+        "path": "frontend/src/composables/feedNavigation.test.ts",
+        "sha256": "54bbd5a3437e744eba752c49992bf71aabb850a24d72209fb874572f0eee1cc9"
+      },
+      {
+        "path": "frontend/src/composables/feedNavigation.ts",
+        "sha256": "f591924b596df136bef8fde08aabd53d47afd44b0e2b11924bd0be2c6d42e4a4"
+      },
+      {
+        "path": "frontend/src/composables/useFeed.test.ts",
+        "sha256": "0e5e286ccd0039df3a5d08e82feeb0470fd0594006c475df410b8d831b397738"
+      },
+      {
+        "path": "frontend/src/composables/useFeed.ts",
+        "sha256": "efd5bf1f402c82739cef84d09dfba2efae7645ae81b0f516468ba47462320da0"
+      },
+      {
+        "path": "frontend/src/composables/useReactions.test.ts",
+        "sha256": "6fe99910eea1b8691b2d4b6bba3cf8ebe41a50a53f6a1660cdf648ddf5023872"
+      },
+      {
+        "path": "frontend/src/composables/useReactions.ts",
+        "sha256": "63d4bbad5f008ffdc3a20f51d815008d204d4386b61c37068550b7bfe0bd73ae"
+      },
+      {
+        "path": "frontend/src/composables/useUpload.test.ts",
+        "sha256": "cddfe65ca71a6bd41505bd742a1859ea6f29e08bf52a2f7f2b8e321a63404cb7"
+      },
+      {
+        "path": "frontend/src/composables/useUpload.ts",
+        "sha256": "545af3b717ee8f90b19537a6383a4645c81d46d68e33007a21d71dc4bd599ab6"
+      },
+      {
+        "path": "frontend/src/format.ts",
+        "sha256": "44d53c046d2b297d933ab4c44f96b3f224de5db448594aa9a6f58532d22e973e"
+      },
+      {
+        "path": "frontend/src/main.ts",
+        "sha256": "7e08ec990994ba0384750c232c786de6b0c2c14073d2656f9ab78ae5bc9bbc8f"
+      },
+      {
+        "path": "frontend/src/routeRecovery.test.ts",
+        "sha256": "f9a008933330b6a37c1b21a07a0a888e537717dc8903e0cc0a2cd974694da0e2"
+      },
+      {
+        "path": "frontend/src/routeRecovery.ts",
+        "sha256": "97d343ded07b5f350763a07b90cb73625c8146bf07e1304d46bc7791011fe70f"
+      },
+      {
+        "path": "frontend/src/router.ts",
+        "sha256": "11345086939c14874cc89c6e74689d39a9242c68d4ec0e57b3f7e3334696ffc3"
+      },
+      {
+        "path": "frontend/src/stores/activity.test.ts",
+        "sha256": "f035fdccd77b58075ad8568a7e65db70d4c4a0170b4bef49e925b5628a1c4c95"
+      },
+      {
+        "path": "frontend/src/stores/activity.ts",
+        "sha256": "041484f550458f19a9545ae52b77493db99e05187f225c6114e44b59b538ea5a"
+      },
+      {
+        "path": "frontend/src/stores/auth.test.ts",
+        "sha256": "6c7e65e546645f8be7fabf411b2c64c41c087205260aac7e6dbae7a1c9014407"
+      },
+      {
+        "path": "frontend/src/stores/auth.ts",
+        "sha256": "6c6adcaea1375225b70ec1a80910acd4650582aed1a070e278f8fb2854748761"
+      },
+      {
+        "path": "frontend/src/stores/ui.ts",
+        "sha256": "5a6f9a4e3cdf7c2f76938345f4d7824f14dbe8da4209911bc1ce9a9565125850"
+      },
+      {
+        "path": "frontend/src/styles/base.css",
+        "sha256": "068f1b1af18d55f9c9284dfe4026a7fcf8f6bbbc8176a4dd631ced2867eb869c"
+      },
+      {
+        "path": "frontend/src/styles/pages.css",
+        "sha256": "e44cb26938dc0e7a05d0953cd20ee982c57592384b7c64133a2ee9429d7462ff"
+      },
+      {
+        "path": "frontend/src/test/fixtures.ts",
+        "sha256": "933f553d6af14056998285f1f648c4b07217bedc59c0c53193361da3d046a258"
+      },
+      {
+        "path": "frontend/src/types.ts",
+        "sha256": "9e5538a0388df14a7957b0e5edcfb93faec49c2534d899ac3ef96afb333b081c"
+      },
+      {
+        "path": "frontend/src/views/FeedView.test.ts",
+        "sha256": "3a80406bbbb9302d4caf3e01e52d7c9becfa8f0b9e1bb7e64ef0ce7546c5dceb"
+      },
+      {
+        "path": "frontend/src/views/FeedView.vue",
+        "sha256": "0df602b7506f202e0e42ab55b5df86dbf458869c446253920cb673b9c019bd3f"
+      },
+      {
+        "path": "frontend/src/views/MessagesView.test.ts",
+        "sha256": "41c4046ed4c1e52ce3ffc9d2500464a9db6e5ad648e6fad7e14cefe46ca5a9e7"
+      },
+      {
+        "path": "frontend/src/views/MessagesView.vue",
+        "sha256": "20fe04142b76e88dadcffe46f3bd0bb7bfc37bc06c9b84b1a6ddd1897d07caf9"
+      },
+      {
+        "path": "frontend/src/views/NotFoundView.vue",
+        "sha256": "a4889746b0f1a3dedc9002024a20316ee309ad244ca70e7e792f86b686aef189"
+      },
+      {
+        "path": "frontend/src/views/NotificationsView.test.ts",
+        "sha256": "15620a4f5bc826a9531cad1480b586e9e9bce552a92d60b5613ae571a97a9b13"
+      },
+      {
+        "path": "frontend/src/views/NotificationsView.vue",
+        "sha256": "2cf2f0a9958173c00bdd2d816ee1271c9bc447f9143909817c70881d32929413"
+      },
+      {
+        "path": "frontend/src/views/ProfileView.test.ts",
+        "sha256": "06e73d4eade53774e28abe61a8b6169c8fbf2f819183a5f6bba85f04c3d2b4f1"
+      },
+      {
+        "path": "frontend/src/views/ProfileView.vue",
+        "sha256": "e3cd54995523e2593c2471d7b6659b29c436cd0d8f246ba71f2f6f421a215878"
+      },
+      {
+        "path": "frontend/src/views/SearchView.vue",
+        "sha256": "23d37564034ae9529445d7e15ec421dacd85bab33fc513f103d940b35c624173"
+      },
+      {
+        "path": "frontend/src/views/SettingsView.test.ts",
+        "sha256": "7a4e99aab2af05be02cd2d7df47fb413e80efc431de5d4e0db77967af89c59cf"
+      },
+      {
+        "path": "frontend/src/views/SettingsView.vue",
+        "sha256": "eb2fafbb6f184e13d842a93fdd52947ca834483031e26b346f325d34640b06e1"
+      },
+      {
+        "path": "frontend/src/views/UploadView.vue",
+        "sha256": "ba3e9d05b05bb246d7aa0b42b6ba71f36bb2a9f45c9e96e5ba8e51d01a467464"
+      },
+      {
+        "path": "frontend/tsconfig.json",
+        "sha256": "82a919604f8ba348877ce66a4255fa617e903477d6bbafe27814419899b0785c"
+      },
+      {
+        "path": "frontend/vite.config.ts",
+        "sha256": "cb05f4fcb4341a5efcbc179b4bbbdbce048655878bfb5ab402afec938d8e7c9b"
+      },
+      {
+        "path": "scripts/build.mjs",
+        "sha256": "8f834cd8e6738c1b5764ff0682b2315391e7774c69bfab3ceda2d3be043d396b"
+      },
+      {
+        "path": "scripts/build.test.mjs",
+        "sha256": "d337d621663dc69cd804639a585e6e7d4ddcb624b83470241d19e92c321822da"
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "assets/FeedView-BEd0JrYv.css",
+      "size": 8760,
+      "sha256": "dcbfa3fa4728d27d01af652d68b48cc88a0a256f8fc1477e1e35d19265997933"
+    },
+    {
+      "path": "assets/FeedView-CH5iRAPz.js",
+      "size": 21212,
+      "sha256": "d11a067408f96831f373377bf627f32e31a3a113fa4aa813ac5218e71ed34a5e"
+    },
+    {
+      "path": "assets/MessagesView-XisWtRML.js",
+      "size": 8880,
+      "sha256": "9a1cf08a6a3dc7afcf2fac1ea650ffd5e7bb4135dfe767a26c7249f16171046d"
+    },
+    {
+      "path": "assets/NotFoundView-C5Xk6SHC.js",
+      "size": 532,
+      "sha256": "331b65f3d593ae7d9c2ee96d58da20d91c3ecb42f56740a1993a21d8b4beeb7f"
+    },
+    {
+      "path": "assets/NotificationsView-hTppodi2.js",
+      "size": 4999,
+      "sha256": "e17a2d8c1271c9fd34b409c2f5d2deb7f7157f05ef6f79123362165ca6c969c9"
+    },
+    {
+      "path": "assets/ProfileView-BPer3SOH.js",
+      "size": 6935,
+      "sha256": "31c927c7e2de289573e5ef3f2847c9e8fe90eb743dc84de80ac9816f3417abf8"
+    },
+    {
+      "path": "assets/SearchView-B0F_9mxo.js",
+      "size": 2446,
+      "sha256": "1d3e09f4c349d08a81ab2dd1e1d4fe2abc381c1aa3734dcf1f6aa36f70f26aac"
+    },
+    {
+      "path": "assets/SettingsView-BsFAN2-D.js",
+      "size": 6048,
+      "sha256": "9171ec3cf18edf0c5dc7c23e78175e7c734df55e64f16c06d0a58930045152b6"
+    },
+    {
+      "path": "assets/UploadView-Dx1ZEidB.js",
+      "size": 11103,
+      "sha256": "71339c881cefbaedad31cebbaaf5857bff3b2b004d879c8e018f110301d64c8e"
+    },
+    {
+      "path": "assets/UploadView-yYnVLOD5.css",
+      "size": 2838,
+      "sha256": "4693addb861c3087acd2072fed19cf5c85155e9997a74a56170dfecdb264af2e"
+    },
+    {
+      "path": "assets/VideoCard-BzxdIYNY.css",
+      "size": 1393,
+      "sha256": "cfbdc4701eced4b0ff684e741ee9a372332ca7b05451cf5336fffebed9b334e8"
+    },
+    {
+      "path": "assets/VideoCard-CMBnZdP8.js",
+      "size": 1792,
+      "sha256": "4fd496d96fd524fe177d9ead620d84529ed543c6063f3c48a8d324c9d091d547"
+    },
+    {
+      "path": "assets/format-Ci69_-mH.js",
+      "size": 136,
+      "sha256": "5493082788964cac95a705e89812f7809eb74e6f82ce246418e9969a3c3de98b"
+    },
+    {
+      "path": "assets/index-BMxE6B_7.js",
+      "size": 125525,
+      "sha256": "0582342d74406d24f017da50bd26d81b2a96f194b970016f7d14c91517aef38e"
+    },
+    {
+      "path": "assets/index-DuBo2Ews.css",
+      "size": 17038,
+      "sha256": "6c7ec14f0168990ddf64f28b82681dac0a150fedb73b6e208f2b0c11aa5ee73d"
+    },
+    {
+      "path": "index.html",
+      "size": 446,
+      "sha256": "769c1790704d1251235b665d9d3f63010a1d9b0ce53e46d6b9d79e4de07ebad8"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+PASS stable publication replay, profiles, following/followers, viewer-specific card, comment authors
+PASS notification projection, actor names, owner isolation, individual and fenced read state
+PASS register/login, owned media, publish, follow fanout, duplicate-like idempotency, favorite, comment, Kafka duplicate view: video=9
+PASS durable heat and hot rank
+PASS ownership, delete comment, unfollow filtering, soft-delete exclusion
+PASS session owner scope, revoke others, wrong current password 400, all-session rotation, UTF-8 password login, revoke all

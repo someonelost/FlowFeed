@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"sort"
 	"strconv"
 	"time"
@@ -18,7 +19,16 @@ type Config struct {
 	FanoutBatch     int
 	BackfillLimit   int
 	CacheTTL        time.Duration
+	HeadIndexTTL    time.Duration
+	PageIndexTTL    time.Duration
+	CardTTL         time.Duration
+	CountTTL        time.Duration
+	HotResultTTL    time.Duration
+	HotSnapshotTTL  time.Duration
 	Now             func() time.Time
+	// OnSourceRead observes actual source batches, after request coalescing.
+	// Callbacks may run concurrently and must not block the read path.
+	OnSourceRead func(category string, elapsed time.Duration, err error)
 }
 
 func defaults(c Config) Config {
@@ -34,6 +44,7 @@ func defaults(c Config) Config {
 	if c.CacheTTL <= 0 || c.CacheTTL > time.Minute {
 		c.CacheTTL = 15 * time.Second
 	}
+	c = cacheDefaults(c)
 	if c.Now == nil {
 		c.Now = time.Now
 	}
@@ -46,6 +57,7 @@ type Engine struct {
 	local   *MemoryCache
 	cfg     Config
 	flights flights
+	jitter  func() float64
 }
 
 // RoutingRepository persists authors promoted to pull mode. Sticky classification
@@ -61,7 +73,7 @@ func New(repo domain.Repository, cache Cache, cfg Config) *Engine {
 	cfg = defaults(cfg)
 	local := NewMemoryCache()
 	local.now = cfg.Now
-	return &Engine{repo: repo, cache: cache, local: local, cfg: cfg}
+	return &Engine{repo: repo, cache: cache, local: local, cfg: cfg, jitter: rand.Float64}
 }
 
 func (e *Engine) Discover(ctx context.Context, viewer int64, raw string, limit int) (domain.Page, error) {
@@ -189,7 +201,11 @@ func (e *Engine) candidates(ctx context.Context, kind string, q domain.VideoQuer
 	// Following/favorite membership can change independently of metadata. Fresh
 	// relation queries keep read-your-unfollow and read-your-unfavorite semantics.
 	useCache := kind != "following" && kind != "favorites"
-	raw, err := e.load(ctx, key, useCache, func() ([]byte, error) {
+	ttl := e.cfg.HeadIndexTTL
+	if q.Before != (domain.Cursor{}) {
+		ttl = e.cfg.PageIndexTTL
+	}
+	raw, err := e.loadTTL(ctx, key, useCache, ttl, func() ([]byte, error) {
 		var rows []domain.Video
 		var err error
 		if kind == "following" {
@@ -266,6 +282,10 @@ func containsID(ids []int64, id int64) bool {
 }
 
 func (e *Engine) load(ctx context.Context, key string, useCache bool, fn func() ([]byte, error)) ([]byte, error) {
+	return e.loadTTL(ctx, key, useCache, e.cfg.CacheTTL, fn)
+}
+
+func (e *Engine) loadTTL(ctx context.Context, key string, useCache bool, ttl time.Duration, fn func() ([]byte, error)) ([]byte, error) {
 	if useCache && e.cache != nil {
 		if got, err := e.cache.GetMany(ctx, []string{key}); err == nil && got[key] != nil {
 			return got[key], nil
@@ -280,9 +300,11 @@ func (e *Engine) load(ctx context.Context, key string, useCache bool, fn func() 
 				return got[key], nil
 			}
 		}
+		started := time.Now()
 		b, err := fn()
+		e.observeSource(observedCategory(key), started, err)
 		if err == nil && useCache && e.cache != nil {
-			_ = e.cache.Set(ctx, key, b, e.cfg.CacheTTL)
+			_ = e.cache.Set(ctx, key, b, e.cacheTTL(ttl))
 		}
 		return b, err
 	})
@@ -298,7 +320,9 @@ func (e *Engine) assemble(ctx context.Context, viewer int64, refs []domain.Video
 	}
 	// Always batch-check live content state in the authoritative store. A cached
 	// card is only metadata and cannot authorize visibility of a deleted video.
+	started := time.Now()
 	live, err := e.repo.Videos(ctx, ids)
+	e.observeSource("content", started, err)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +340,9 @@ func (e *Engine) assemble(ctx context.Context, viewer int64, refs []domain.Video
 	}
 	reactions := map[int64]domain.Reaction{}
 	if viewer > 0 {
+		started := time.Now()
 		reactions, err = e.repo.Reactions(ctx, viewer, ids)
+		e.observeSource("reactions", started, err)
 		if err != nil {
 			return nil, err
 		}
@@ -374,16 +400,14 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 			cached = got
 		}
 	}
-	metadata := map[int64]domain.Card{}
+	metadata := map[int64]domain.User{}
 	missingAuthors := []int64{}
 	missingCounts := []int64{}
 	counts := map[int64]domain.Counts{}
 	for id, v := range byID {
-		var c domain.Card
+		var c cachedAuthor
 		if b := cached[cardKey(id)]; len(b) > 0 && json.Unmarshal(b, &c) == nil && c.Author.ID == v.AuthorID {
-			c.Video = v
-			c.Reaction = domain.Reaction{}
-			metadata[id] = c
+			metadata[id] = c.Author
 		} else {
 			missingAuthors = append(missingAuthors, v.AuthorID)
 		}
@@ -397,13 +421,17 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 	users := map[int64]domain.User{}
 	if len(missingAuthors) > 0 {
 		var err error
+		started := time.Now()
 		users, err = e.repo.Users(ctx, unique(missingAuthors))
+		e.observeSource("author", started, err)
 		if err != nil {
 			return nil, err
 		}
 	}
 	if len(missingCounts) > 0 {
+		started := time.Now()
 		fresh, err := e.repo.Counts(ctx, missingCounts)
+		e.observeSource("count", started, err)
 		if err != nil {
 			return nil, err
 		}
@@ -411,28 +439,26 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 			counts[id] = fresh[id]
 			if e.cache != nil {
 				b, _ := json.Marshal(fresh[id])
-				_ = e.cache.Set(ctx, countKey(id), b, e.cfg.CacheTTL)
+				_ = e.cache.Set(ctx, countKey(id), b, e.cacheTTL(e.cfg.CountTTL))
 			}
 		}
 	}
 	out := make(map[int64]domain.Card, len(byID))
 	for _, v := range byID {
-		c, ok := metadata[v.ID]
+		author, ok := metadata[v.ID]
 		if !ok {
-			author, found := users[v.AuthorID]
+			var found bool
+			author, found = users[v.AuthorID]
 			if !found {
 				continue
 			}
 			author.PasswordHash = ""
-			c = domain.Card{Video: v, Author: author}
 			if e.cache != nil {
-				b, _ := json.Marshal(c)
-				_ = e.cache.Set(ctx, cardKey(v.ID), b, e.cfg.CacheTTL)
+				b, _ := json.Marshal(cachedAuthor{Author: author})
+				_ = e.cache.Set(ctx, cardKey(v.ID), b, e.cacheTTL(e.cfg.CardTTL))
 			}
 		}
-		c.Counts = displayCounts(counts[v.ID])
-		c.Reaction = domain.Reaction{}
-		out[v.ID] = c
+		out[v.ID] = domain.Card{Author: author, Counts: displayCounts(counts[v.ID])}
 	}
 	return out, nil
 }
@@ -462,13 +488,26 @@ func unique(ids []int64) []int64 {
 	}
 	return out
 }
-func cardKey(id int64) string  { return "card:" + strconv.FormatInt(id, 10) }
+
+type cachedAuthor struct {
+	Author domain.User `json:"author"`
+}
+
+func cardKey(id int64) string  { return "card:v2:" + strconv.FormatInt(id, 10) }
 func countKey(id int64) string { return "count:" + strconv.FormatInt(id, 10) }
 func (e *Engine) Invalidate(ctx context.Context, videoID int64) error {
 	if e.cache == nil {
 		return nil
 	}
 	return e.cache.Delete(ctx, cardKey(videoID), countKey(videoID))
+}
+
+// InvalidateCounts leaves infrequently changing author metadata intact.
+func (e *Engine) InvalidateCounts(ctx context.Context, videoID int64) error {
+	if e.cache == nil {
+		return nil
+	}
+	return e.cache.Delete(ctx, countKey(videoID))
 }
 
 func sortScores(totals map[int64]float64) []domain.Score {

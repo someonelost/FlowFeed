@@ -12,7 +12,6 @@ import (
 	"flowfeed/internal/domain"
 )
 
-const hotSnapshotTTL = time.Minute
 const hotMaximum = 1000
 
 type hotCursor struct {
@@ -21,9 +20,10 @@ type hotCursor struct {
 	Position int    `json:"p"`
 }
 type hotSnapshot struct {
-	ID        string         `json:"id"`
-	Scores    []domain.Score `json:"scores"`
-	ExpiresAt int64          `json:"expires_at"`
+	ID          string         `json:"id"`
+	Scores      []domain.Score `json:"scores"`
+	ExpiresAt   int64          `json:"expires_at"`
+	ActiveUntil int64          `json:"active_until"`
 }
 
 func (e *Engine) Hot(ctx context.Context, viewer int64, raw string, limit int) (domain.Page, error) {
@@ -89,43 +89,27 @@ func (e *Engine) Hot(ctx context.Context, viewer int64, raw string, limit int) (
 
 func (e *Engine) newHotSnapshot(ctx context.Context) (hotSnapshot, error) {
 	minute := e.cfg.Now().UnixMilli() / 60000
-	key := "hot:active:" + strconv.FormatInt(minute, 10)
-	// Global shared result is reused for 15s, while each cursor's immutable
-	// snapshot lives for 60s. Exact SQL aggregation repairs cache loss; a Redis
-	// ZUNION candidate is used when it agrees with that durable checkpoint.
-	// Retain the shared active result locally as well: when Redis is down, hot
-	// traffic must not turn every request into a full SQL window aggregation.
+	key := "hot:active:v3:" + strconv.FormatInt(minute, 10)
+	// Reuse a bounded result; only a missing/unready Redis projection triggers
+	// a durable window snapshot, rather than duplicating SQL and Redis ranking.
 	raw, err := e.localHotResult(ctx, key, func() ([]byte, error) {
-		scores, err := e.repo.HotScores(ctx, (minute-59)*60000, (minute+1)*60000, hotMaximum)
+		scores, err := e.hotScores(ctx, minute)
 		if err != nil {
 			return nil, err
-		}
-		totals := map[int64]float64{}
-		for _, row := range scores {
-			totals[row.VideoID] += row.Score
-		}
-		scores = sortScores(totals)
-		if len(scores) > hotMaximum {
-			scores = scores[:hotMaximum]
-		}
-		if e.cache != nil {
-			candidate, err := e.cache.Aggregate(ctx, "hot:window:"+strconv.FormatInt(minute, 10), nil, 15*time.Second)
-			if err == nil && equalScores(candidate, scores) {
-				scores = candidate
-			}
 		}
 		var idBytes [16]byte
 		if _, err := rand.Read(idBytes[:]); err != nil {
 			return nil, err
 		}
-		snap := hotSnapshot{ID: base64.RawURLEncoding.EncodeToString(idBytes[:]), Scores: scores, ExpiresAt: e.cfg.Now().Add(hotSnapshotTTL).UnixMilli()}
+		now := e.cfg.Now()
+		snap := hotSnapshot{ID: base64.RawURLEncoding.EncodeToString(idBytes[:]), Scores: scores, ExpiresAt: now.Add(e.cfg.HotSnapshotTTL).UnixMilli(), ActiveUntil: now.Add(e.cfg.HotResultTTL).UnixMilli()}
 		b, err := json.Marshal(snap)
 		if err != nil {
 			return nil, err
 		}
-		_ = e.local.Set(ctx, "hot:snapshot:"+snap.ID, b, hotSnapshotTTL)
+		_ = e.local.Set(ctx, "hot:snapshot:"+snap.ID, b, e.cfg.HotSnapshotTTL)
 		if e.cache != nil {
-			_ = e.cache.Set(ctx, "hot:snapshot:"+snap.ID, b, hotSnapshotTTL)
+			_ = e.cache.Set(ctx, "hot:snapshot:"+snap.ID, b, e.cfg.HotSnapshotTTL)
 		}
 		return b, nil
 	})
@@ -154,9 +138,28 @@ func (e *Engine) localHotResult(ctx context.Context, key string, fn func() ([]by
 		if got, err := e.local.GetMany(ctx, []string{key}); err == nil && got[key] != nil {
 			return got[key], nil
 		}
-		raw, err := e.load(ctx, key, true, fn)
+		raw, err := e.loadTTL(ctx, key, true, e.cfg.HotResultTTL, fn)
 		if err == nil {
-			_ = e.local.Set(ctx, key, raw, e.cfg.CacheTTL)
+			var snap hotSnapshot
+			if json.Unmarshal(raw, &snap) != nil {
+				return nil, domain.ErrExpired
+			}
+			remaining := time.Duration(min(snap.ActiveUntil, snap.ExpiresAt)-e.cfg.Now().UnixMilli()) * time.Millisecond
+			if remaining <= 0 {
+				// A slow/shared read must not hand a fresh request an expired cursor.
+				if e.cache != nil {
+					_ = e.cache.Delete(ctx, key)
+				}
+				raw, err = fn()
+				if err != nil {
+					return nil, err
+				}
+				if json.Unmarshal(raw, &snap) != nil {
+					return nil, domain.ErrExpired
+				}
+				remaining = time.Duration(min(snap.ActiveUntil, snap.ExpiresAt)-e.cfg.Now().UnixMilli()) * time.Millisecond
+			}
+			_ = e.local.Set(ctx, key, raw, min(e.cfg.HotResultTTL, remaining))
 		}
 		return raw, err
 	})
@@ -185,18 +188,4 @@ func (e *Engine) hotSnapshot(ctx context.Context, id string) (hotSnapshot, error
 		return snap, domain.ErrExpired
 	}
 	return snap, nil
-}
-func equalScores(a, b []domain.Score) bool {
-	if len(a) > hotMaximum {
-		a = a[:hotMaximum]
-	}
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }

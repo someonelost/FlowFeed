@@ -1,0 +1,12 @@
+=== RUN   TestIntegrationDiscoveryLiteralSearchAndExposureExclusion
+--- PASS: TestIntegrationDiscoveryLiteralSearchAndExposureExclusion (0.17s)
+=== RUN   TestIntegrationMessageEffectIDAllocationPrecedesCommitInOrder
+--- PASS: TestIntegrationMessageEffectIDAllocationPrecedesCommitInOrder (0.17s)
+=== RUN   TestIntegrationNotificationEffectIDAllocationPrecedesCommitInOrder
+--- PASS: TestIntegrationNotificationEffectIDAllocationPrecedesCommitInOrder (0.17s)
+=== RUN   TestIntegrationDirectMessageIdempotencyScopeAndReadFence
+--- PASS: TestIntegrationDirectMessageIdempotencyScopeAndReadFence (0.31s)
+=== RUN   TestIntegrationRealtimeCursorCommitOrderAndNotificationReads
+--- PASS: TestIntegrationRealtimeCursorCommitOrderAndNotificationReads (0.19s)
+PASS
+ok  	flowfeed/internal/storage/mysql	1.082s

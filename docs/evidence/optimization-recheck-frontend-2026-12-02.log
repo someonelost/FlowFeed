@@ -1,0 +1,9 @@
+$ vitest run "--run"
+
+ RUN  v4.1.12 C:/Users/aurora/Desktop/go后端项目（feed流）/frontend
+
+
+ Test Files  16 passed (16)
+      Tests  61 passed (61)
+   Start at  18:34:21
+   Duration  5.00s (transform 5.42s, setup 0ms, import 14.20s, tests 1.83s, environment 41.42s)

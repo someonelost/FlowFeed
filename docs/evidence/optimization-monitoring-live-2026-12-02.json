@@ -1,0 +1,509 @@
+{
+  "checkedAt": "2026-12-02T18:24:09.3793521+08:00",
+  "targets": [
+    {
+      "error": "",
+      "job": "api",
+      "health": "up"
+    },
+    {
+      "error": "",
+      "job": "behavior-consumer",
+      "health": "up"
+    },
+    {
+      "error": "",
+      "job": "dispatcher",
+      "health": "up"
+    },
+    {
+      "error": "",
+      "job": "worker",
+      "health": "up"
+    }
+  ],
+  "status": {
+    "scope": "api",
+    "status": "up",
+    "generated_at": 1796207049,
+    "components": {
+      "kafka": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207040,
+        "last_success": 1796207040
+      },
+      "media": {
+        "status": "up",
+        "reason": "write_gate_open",
+        "checked_at": 1796207049
+      },
+      "mysql": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207045,
+        "last_success": 1796207045
+      },
+      "outbox": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207045,
+        "last_success": 1796207045,
+        "pending": 0,
+        "terminal": 0,
+        "oldest_seconds": 0
+      },
+      "rabbitmq": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207040,
+        "last_success": 1796207040
+      },
+      "redis": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207045,
+        "last_success": 1796207045
+      }
+    },
+    "capabilities": {
+      "async_delivery": "up",
+      "cached_reads": "up",
+      "media_uploads": "up",
+      "online_requests": "up",
+      "realtime_wakeup": "up",
+      "reliable_command_acceptance": "up"
+    }
+  },
+  "panels": [
+    {
+      "title": "API 请求速率",
+      "id": 1,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P1A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "API P95 延迟",
+      "id": 2,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P2A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "API 服务端错误率",
+      "id": 3,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P3A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "Outbox 待投递",
+      "id": 4,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P4A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "Outbox 最老等待",
+      "id": 5,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P5A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "Outbox 终态失败",
+      "id": 6,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P6A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "后台任务处理速率",
+      "id": 7,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P7A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "Kafka 行为处理速率",
+      "id": 8,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P8A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "后台处理错误",
+      "id": 9,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P9A",
+          "error": null,
+          "frames": 2
+        }
+      ]
+    },
+    {
+      "title": "播放启动 P95",
+      "id": 10,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P10A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "播放卡顿时长",
+      "id": 11,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P11A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "视频丢帧比例",
+      "id": 12,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P12A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "播放失败速率",
+      "id": 13,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P13A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "进程抓取状态",
+      "id": 14,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P14A",
+          "error": null,
+          "frames": 4
+        }
+      ]
+    },
+    {
+      "title": "Outbox 采样新鲜度",
+      "id": 15,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P15A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "SSE 活跃连接",
+      "id": 16,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P16A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "SSE 断开速率",
+      "id": 17,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P17A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "媒体写入可用",
+      "id": 18,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P18A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "Dispatcher 发布结果速率",
+      "id": 19,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P19A",
+          "error": null,
+          "frames": 4
+        }
+      ]
+    },
+    {
+      "title": "Dispatcher 在途发布",
+      "id": 20,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P20A",
+          "error": null,
+          "frames": 2
+        }
+      ]
+    },
+    {
+      "title": "Dispatcher 发布 P95",
+      "id": 21,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P21A",
+          "error": null,
+          "frames": 2
+        }
+      ]
+    },
+    {
+      "title": "SQL 连接池使用",
+      "id": 22,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P22A",
+          "error": null,
+          "frames": 8
+        }
+      ]
+    },
+    {
+      "title": "SQL 连接等待次数速率",
+      "id": 23,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P23A",
+          "error": null,
+          "frames": 4
+        }
+      ]
+    },
+    {
+      "title": "API 缓存读取命中比例",
+      "id": 24,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P24A",
+          "error": null,
+          "frames": 4
+        }
+      ]
+    },
+    {
+      "title": "缓存操作错误速率",
+      "id": 25,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P25A",
+          "error": null,
+          "frames": 9
+        }
+      ]
+    },
+    {
+      "title": "Feed 关键源读取批次",
+      "id": 26,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P26A",
+          "error": null,
+          "frames": 6
+        }
+      ]
+    },
+    {
+      "title": "Rabbit 队列积压",
+      "id": 27,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P27A",
+          "error": null,
+          "frames": 6
+        }
+      ]
+    },
+    {
+      "title": "Kafka 消费 offset 滞后",
+      "id": 28,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P28A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    },
+    {
+      "title": "消息积压采样状态",
+      "id": 29,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P29A",
+          "error": null,
+          "frames": 2
+        }
+      ]
+    },
+    {
+      "title": "消息采样距上次成功",
+      "id": 30,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P30A",
+          "error": null,
+          "frames": 2
+        }
+      ]
+    },
+    {
+      "title": "Kafka 尚无提交的分区",
+      "id": 31,
+      "queries": [
+        {
+          "status": 200,
+          "refId": "P31A",
+          "error": null,
+          "frames": 1
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "name": "FlowFeedProcessDown",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    },
+    {
+      "name": "FlowFeedHTTPFailures",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    },
+    {
+      "name": "FlowFeedOutboxDelayed",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    },
+    {
+      "name": "FlowFeedTerminalEvents",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    },
+    {
+      "name": "FlowFeedBacklogSampleStale",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    },
+    {
+      "name": "FlowFeedMediaWritesPaused",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    },
+    {
+      "name": "FlowFeedBrokerSamplingFailed",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    },
+    {
+      "name": "FlowFeedBrokerSamplingStale",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    },
+    {
+      "name": "FlowFeedRabbitDeadLetters",
+      "error": null,
+      "state": "inactive",
+      "health": "ok"
+    }
+  ],
+  "frontendSourceSha256": "21e6abe2eae985f6c9a93af5e45ec5744941b6f6e142e720994bef2d6ba3dcb9"
+}

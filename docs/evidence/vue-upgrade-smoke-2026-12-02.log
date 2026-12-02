@@ -1,0 +1,9 @@
+PASS stable publication replay, profiles, following/followers, viewer-specific card, comment authors
+PASS notification projection, actor names, owner isolation, individual and fenced read state
+PASS persistent chunk resume, part replay/conflict/owner isolation, completion replay, private recommendation cursor, literal search
+PASS durable private messages, replay/conflict, read-direction/fence, SSE snapshot/message and cross-process notification wakeup
+PASS bounded playback QoS accepted and reflected in real metrics
+PASS register/login, owned media, publish, follow fanout, duplicate-like idempotency, favorite, comment, Kafka duplicate view: video=10
+PASS durable heat and hot rank
+PASS ownership, delete comment, unfollow filtering, soft-delete exclusion
+PASS session owner scope, revoke others, wrong current password 400, all-session rotation, UTF-8 password login, revoke all

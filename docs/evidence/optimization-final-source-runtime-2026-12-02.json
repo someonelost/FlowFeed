@@ -1,0 +1,61 @@
+{
+  "checkedAt": "2026-12-02T10:30:41.378Z",
+  "goInputsVerified": 178,
+  "goSourceSha256": "3bb11425628191e0d92519f27504592523849c8ecb8e1f2e20e4d97fa48edaf7",
+  "frontendSourceSha256": "21e6abe2eae985f6c9a93af5e45ec5744941b6f6e142e720994bef2d6ba3dcb9",
+  "frontendArtifacts": 16,
+  "status": {
+    "scope": "api",
+    "status": "up",
+    "generated_at": 1796207441,
+    "components": {
+      "kafka": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207429,
+        "last_success": 1796207429
+      },
+      "media": {
+        "status": "up",
+        "reason": "write_gate_open",
+        "checked_at": 1796207441
+      },
+      "mysql": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207439,
+        "last_success": 1796207439
+      },
+      "outbox": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207439,
+        "last_success": 1796207439,
+        "pending": 0,
+        "terminal": 0,
+        "oldest_seconds": 0
+      },
+      "rabbitmq": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207429,
+        "last_success": 1796207429
+      },
+      "redis": {
+        "status": "up",
+        "reason": "sample_ok",
+        "checked_at": 1796207439,
+        "last_success": 1796207439
+      }
+    },
+    "capabilities": {
+      "async_delivery": "up",
+      "cached_reads": "up",
+      "media_uploads": "up",
+      "online_requests": "up",
+      "realtime_wakeup": "up",
+      "reliable_command_acceptance": "up"
+    }
+  },
+  "removedDevScriptAbsent": true
+}

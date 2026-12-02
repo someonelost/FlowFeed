@@ -1,0 +1,53 @@
+{
+  "scope": "api",
+  "status": "up",
+  "generated_at": 1796206983,
+  "components": {
+    "kafka": {
+      "status": "up",
+      "reason": "sample_ok",
+      "checked_at": 1796206980,
+      "last_success": 1796206980
+    },
+    "media": {
+      "status": "up",
+      "reason": "write_gate_open",
+      "checked_at": 1796206983
+    },
+    "mysql": {
+      "status": "up",
+      "reason": "sample_ok",
+      "checked_at": 1796206980,
+      "last_success": 1796206980
+    },
+    "outbox": {
+      "status": "up",
+      "reason": "sample_ok",
+      "checked_at": 1796206980,
+      "last_success": 1796206980,
+      "pending": 0,
+      "terminal": 0,
+      "oldest_seconds": 0
+    },
+    "rabbitmq": {
+      "status": "up",
+      "reason": "sample_ok",
+      "checked_at": 1796206980,
+      "last_success": 1796206980
+    },
+    "redis": {
+      "status": "up",
+      "reason": "sample_ok",
+      "checked_at": 1796206980,
+      "last_success": 1796206980
+    }
+  },
+  "capabilities": {
+    "async_delivery": "up",
+    "cached_reads": "up",
+    "media_uploads": "up",
+    "online_requests": "up",
+    "realtime_wakeup": "up",
+    "reliable_command_acceptance": "up"
+  }
+}

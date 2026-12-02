@@ -8,6 +8,7 @@ import (
 	store "flowfeed/internal/storage/mysql"
 	"log/slog"
 	"os"
+	"time"
 )
 
 func main() {
@@ -28,5 +29,22 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	return messaging.RunDispatcher(ctx, store.New(db), messaging.NewRabbitPublisher(c.RabbitURL), messaging.KafkaWriter(c.KafkaBrokers, c.KafkaTopic))
+	metrics := &platform.Metrics{}
+	metrics.EnableDispatch()
+	metrics.SetDBStats(db.Stats)
+	addr := os.Getenv("METRICS_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:9093"
+	}
+	if err := platform.StartTelemetry(ctx, addr, metrics); err != nil {
+		return err
+	}
+	brokerMetrics, err := platform.NewBrokerMonitor(platform.BrokerMonitorConfig{RabbitManagementURL: c.RabbitManagementURL, RabbitURL: c.RabbitURL, KafkaBrokers: c.KafkaBrokers, KafkaTopic: c.KafkaTopic, Interval: 15 * time.Second}, metrics)
+	if err != nil {
+		return err
+	}
+	go brokerMetrics.Run(ctx)
+	return messaging.RunDispatcherWithConfig(ctx, store.New(db), messaging.NewRabbitPublisher(c.RabbitURL), messaging.KafkaWriter(c.KafkaBrokers, c.KafkaTopic), messaging.DispatcherConfig{RabbitWorkers: c.DispatchRabbitWorkers, KafkaWorkers: c.DispatchKafkaWorkers, OnObservation: func(sample messaging.DispatchObservation) {
+		metrics.ObserveDispatch(sample.Target, sample.Operation, sample.Outcome, sample.Duration)
+	}})
 }

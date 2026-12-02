@@ -1,24 +1,37 @@
 openapi: 3.0.3
 info:
   title: FlowFeed API
-  version: 0.1.0
+  version: 0.3.0
   description: |
-    模块化 Go Feed 后端的 HTTP 契约。所有时间为 UTC Unix 毫秒，ID 为正 int64。
+    模块化 Go Feed 后端的 HTTP 契约。业务时间为 UTC Unix 毫秒；运维 /statusz 的采样时间使用 Unix 秒。ID 为正 int64。
     登录返回随机会话令牌，并设置 flowfeed_session HttpOnly Cookie；也可使用 Bearer。
     Cookie 写操作必须带与当前请求同源的 Origin；Bearer 客户端可不带 Origin。
     JSON 请求最多 64 KiB，拒绝未知字段和多个 JSON 值。
-    写操作返回成功表示业务数据与事务 Outbox 已提交，异步分发、计数、通知和热度可能滞后。
+    发布、评论等写操作成功表示业务数据与事务 Outbox 已提交；点赞/收藏的 202 仅表示可靠命令已接收。
+    异步事实物化、分发、计数、通知和热度可能滞后。
     Feed/评论游标和热榜快照游标不可混用，客户端应原样传递服务端游标。
+    新增账号安全、公开主页与关系分页、通知中心、单作品卡片和可选幂等发布；旧接口保留兼容。
+    新增可解释推荐、标题/介绍检索、双向关注私信、SSE 失效通知、分片续传和聚合播放质量上报。
+    推荐快照、搜索游标、消息 ID 游标与其他 Feed 游标不可混用。
+    上传暂存与最终媒体共用持久字节/对象预算：默认每用户 1 GiB/1024 对象，全局 8 GiB/8192 对象。
+    上传当前面向单机或共享卷；多实例不能使用彼此独立的本地媒体目录。
+    本版本不包含密码找回接口。
 servers:
   - url: http://localhost:8080
 tags:
   - name: Auth
+  - name: Account
   - name: Users
   - name: Feed
   - name: Content
   - name: Interaction
   - name: Notifications
   - name: Behavior
+  - name: Discovery
+  - name: Messages
+  - name: Realtime
+  - name: Uploads
+  - name: Playback
   - name: Operations
 security:
   - bearerAuth: []
@@ -51,6 +64,46 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Health'}
+  /statusz:
+    get:
+      tags: [Operations]
+      summary: 读取分组件状态与能力快照
+      description: |
+        只读取后台采样结果，不在请求内连接消息代理或统计数据库表。
+        HTTP 200 仅表示报告已生成；组件状态须读取 JSON。未接入、未采样或过期结果为 unknown。
+        MySQL 可用时 Redis 或消息代理故障不会关闭可靠命令接收能力；/readyz 仍独立检查关键 SQL。
+        不返回连接地址、凭据或原始依赖错误。所有采样时间为 UTC Unix 秒。
+      security: []
+      responses:
+        '200':
+          description: 运维状态快照，带 Cache-Control no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scope, status, generated_at, components, capabilities]
+                properties:
+                  scope: {type: string, enum: [api]}
+                  status: {type: string, enum: [up, degraded, unavailable, unknown]}
+                  generated_at: {type: integer, format: int64, description: UTC Unix 秒}
+                  components:
+                    type: object
+                    description: mysql、redis、rabbitmq、kafka、media、outbox 的采样与能力边界
+                    additionalProperties:
+                      type: object
+                      required: [status, reason]
+                      properties:
+                        status: {type: string, enum: [up, degraded, unavailable, unknown]}
+                        reason: {type: string, description: 有限原因标识，不是原始错误}
+                        checked_at: {type: integer, format: int64, description: UTC Unix 秒}
+                        last_success: {type: integer, format: int64, description: UTC Unix 秒}
+                        pending: {type: integer, format: int64, minimum: 0}
+                        terminal: {type: integer, format: int64, minimum: 0}
+                        oldest_seconds: {type: number, minimum: 0}
+                  capabilities:
+                    type: object
+                    description: 在线请求、可靠接收、缓存、异步投递、上传及实时唤醒各自是否可用
+                    additionalProperties: {type: string, enum: [up, degraded, unavailable, unknown]}
   /metrics:
     get:
       tags: [Operations]
@@ -94,7 +147,10 @@ paths:
     post:
       tags: [Auth]
       summary: 登录并创建会话
-      description: 默认会话七天；未知账号与错误密码使用相同未授权响应。按来源 IP 限流。
+      description: |
+        默认会话七天；未知账号与错误密码使用相同未授权响应。按来源 IP 限流。
+        新会话创建与修改密码在同一用户行上串行化，旧密码验证后的迟到登录不能绕过改密撤销。
+        新登录时清理本人过期会话，并最多保留 20 个有效会话；超过后移除最早到期的会话。
       security: []
       requestBody:
         required: true
@@ -132,6 +188,101 @@ paths:
         '200': {$ref: '#/components/responses/OK'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/password:
+    post:
+      tags: [Account]
+      summary: 验证当前密码后修改密码并退出全部会话
+      description: |
+        新旧密码须不同；长度按 UTF-8 字节计算。事务内更新密码摘要并撤销本人全部会话。
+        成功后清除浏览器 Cookie，客户端应回到访客状态并重新登录。
+        当前密码错误返回 400 current_password_invalid，保留当前会话，不应按登录失效处理。
+        沿用同源与写限流，另有当前进程来源 IP 密码尝试限流。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [old_password, new_password]
+              properties:
+                old_password: {type: string, format: password, description: 当前密码}
+                new_password: {type: string, format: password, description: '10..128 UTF-8 字节，不能与当前密码相同'}
+      responses:
+        '200':
+          description: 密码更新与全部本人会话撤销已提交
+          headers:
+            Set-Cookie: {schema: {type: string}, description: 清除 flowfeed_session Cookie}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, message]
+                properties:
+                  ok: {type: boolean, enum: [true]}
+                  message: {type: string, example: 密码已修改，所有登录会话已退出，请重新登录。}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/AccountUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/sessions:
+    get:
+      tags: [Account]
+      summary: 查看本人的有效登录会话
+      description: |
+        最多返回 20 个会话，按到期时间降序、令牌摘要排序；标记本次请求的当前会话。
+        显示编号为令牌摘要的 12 位前缀，仅供辨认，不能用于鉴权，不返回完整摘要或原始令牌。
+        不包含未采集的设备型号、IP 或最近活跃时间。
+      responses:
+        '200':
+          description: 本人有效会话列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, max_sessions]
+                properties:
+                  items: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/AccountSession'}}
+                  max_sessions: {type: integer, enum: [20]}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/AccountUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/sessions/revoke-others:
+    post:
+      tags: [Account]
+      summary: 退出本人其他会话，保留本次请求会话
+      description: 无请求体；不会撤销其他用户的会话。其他客户端下次鉴权时收到 401，已开始执行的请求不受此操作取消。
+      responses:
+        '200': {$ref: '#/components/responses/OK'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/AccountUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/sessions/revoke-all:
+    post:
+      tags: [Account]
+      summary: 退出本人全部会话，包括当前会话
+      description: 无请求体；清除浏览器 Cookie。客户端应回到访客状态；不影响其他用户。
+      responses:
+        '200':
+          description: 本人全部会话已撤销
+          headers:
+            Set-Cookie: {schema: {type: string}, description: 清除 flowfeed_session Cookie}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: {type: boolean, enum: [true]}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/AccountUnavailable'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/me:
     get:
@@ -188,6 +339,74 @@ paths:
                   user: {$ref: '#/components/schemas/User'}
                   followers: {type: integer, format: int64, minimum: 0}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/users/{id}/profile:
+    get:
+      tags: [Users]
+      summary: 用户公开主页与作品、关注、粉丝统计
+      description: |
+        可匿名读取；携带失效凭证或空会话 Cookie 时返回 401，不静默降为访客。
+        统计只包含当前已发布作品和 active 关注关系，is_following 表示当前访问者是否关注该用户。
+        资料不返回密码摘要、邮箱、恢复凭证或会话。
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 公开资料及当前访问者关系
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/users/{id}/following:
+    get:
+      tags: [Users]
+      summary: 用户公开关注列表
+      description: |
+        按关联用户 ID 升序，采用严格正十进制 ID 游标；不接受空值、前导零、重复或未知参数。
+        实时列表不是快照；翻页期间新增且 ID 早于当前游标的关系，需要刷新第一页查看。
+        仅返回公开用户和当前访问者关系。目标账号不存在返回 404；携带失效凭证返回 401。
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/ConnectionCursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/ConnectionPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/users/{id}/followers:
+    get:
+      tags: [Users]
+      summary: 用户公开粉丝列表
+      description: |
+        与公开关注列表使用相同的关联用户 ID 升序游标和严格分页参数规则。
+        is_following 表示访问者是否关注列表中的这位粉丝，不表示对方是否关注访问者。
+        实时列表不是固定快照；目标不存在返回 404，携带失效凭证返回 401。
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/ConnectionCursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/ConnectionPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/users/{id}/follow:
@@ -251,7 +470,7 @@ paths:
       description: |
         热度降序、视频 ID 降序。最多 1000 项，首次查询形成不可变快照，快照有效 60 秒。
         下一页必须使用该快照游标；过期返回 410，客户端重新请求第一页。
-        可匿名访问；登录可获得当前用户互动状态。每次快照刷新有 SQL 持久检查点验证。
+        可匿名访问；登录可获得当前用户互动状态。刷新点查 SQL 版本，投影完整时复用 Redis；缺失时一致性快照重建。
       security:
         - {}
         - bearerAuth: []
@@ -300,6 +519,11 @@ paths:
       description: |
         最多两个不同表单部分。video 必填，仅 MP4/WebM，最大 128 MiB；cover 可选，仅 JPEG/PNG/WebP，最大 5 MiB。
         服务器检查内容类型并生成属于当前用户的媒体路径。上传成功不等于视频已发布。
+        保留此整包兼容入口；新客户端可用 /uploads 分片续传。此入口同样受持久媒体字节/对象预算约束。
+        默认每用户 1 GiB/1024 对象，全局 8 GiB/8192 对象；文件写入与预算提交失败会清理或由补偿任务回收。
+        本进程最多两个媒体写操作并行；槽满返回 429 upload_busy 和 Retry-After=1。
+        超过此接口的整包/文件限制当前返回 400 invalid_input；413 专用于分片入口的请求体上限。
+        已完成但未发布媒体超过 24 小时可回收；任何作品记录引用的媒体（含已软删除作品）受保护。
       requestBody:
         required: true
         content:
@@ -324,13 +548,21 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
+        '409': {$ref: '#/components/responses/UploadQuota'}
+        '429': {$ref: '#/components/responses/MediaBusy'}
+        '503': {$ref: '#/components/responses/UploadUnavailable'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/videos:
     post:
       tags: [Content]
       summary: 发布已上传的本人视频
-      description: 作者、发布时间与状态由服务器设置，媒体路径必须属于当前用户且文件存在。
+      description: |
+        作者、发布时间与状态由服务器设置，媒体路径必须属于当前用户且文件存在。
+        可选 request_id 在当前用户内标识一次发布；省略或空字符串保留原有非幂等行为。
+        非空 request_id 重试须保持同一标题、介绍和媒体路径；标题/介绍先去首尾空白再比较。
+        相同用户和 request_id 的相同载荷返回同一作品，仍为 201，不重复写入作品、计数或分发 Outbox；不同载荷返回 409。
+        若原作品后来软删除，同一请求重放返回原作品及 status=deleted，不会重新发布。
+        HTTP 重放仍执行本人媒体存在性与输入校验；它不绕过媒体校验，不支持未上传文件的重放。
       requestBody:
         required: true
         content:
@@ -344,15 +576,21 @@ paths:
                 description: {type: string, maxLength: 2000, default: ''}
                 media_path: {type: string}
                 cover_path: {type: string, default: ''}
+                request_id:
+                  type: string
+                  maxLength: 128
+                  pattern: '^[A-Za-z0-9_.-]*$'
+                  description: '可选；1..128 位非空值启用幂等，空字符串与省略相同。网络重试保持原 ID 与载荷。'
       responses:
         '201':
-          description: 已提交的作品及分发 Outbox
+          description: 新作品和分发 Outbox 已提交，或相同幂等请求的既有作品回执（可能为 deleted）
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Video'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/videos/{id}:
     get:
@@ -384,30 +622,106 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/videos/{id}/card:
+    get:
+      tags: [Content]
+      summary: 已发布作品的完整卡片
+      description: |
+        返回作品、公开作者、聚合计数和当前访问者的点赞/收藏状态，适用于分享链接、通知跳转和详情页。
+        匿名可读；携带失效凭证返回 401。删除或未发布作品返回 404。
+        本人互动状态包含最新待处理意图，公共计数仍可能受异步处理和缓存影响。
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 单作品卡片
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Card'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/videos/{id}/reactions/{kind}:
     put:
       tags: [Interaction]
-      summary: 设置点赞或收藏状态
-      description: 重复最终状态返回 changed=false，不重复累加事件；聚合计数异步更新。
+      summary: 可靠接收点赞或收藏期望状态
+      description: |
+        202 仅表示命令及 Outbox 已可靠提交，reactions 事实由 RabbitMQ Worker 异步更新。
+        request_id 在当前用户内唯一；网络重试必须携带相同 ID 和载荷，不同载荷复用 ID 返回 409。
+        每个用户/视频/种类按接收顺序分配版本；尚未处理的旧意图可以被新版本覆盖。
+        本人 Feed 状态和收藏列表覆盖最新 pending 意图；计数与通知仍最终一致。
+        重复请求返回原命令收据，包括作品后来删除的情况；新命令仍要求作品已发布。
       parameters:
         - {$ref: '#/components/parameters/ID'}
         - name: kind
           in: path
           required: true
           schema: {type: string, enum: [like, favorite]}
-      requestBody: {$ref: '#/components/requestBodies/DesiredState'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [active, request_id]
+              properties:
+                active: {type: boolean}
+                request_id: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_.-]+$'}
       responses:
-        '200': {$ref: '#/components/responses/StateChanged'}
+        '202':
+          description: 命令已可靠接收；事实和派生效果可能仍在处理
+          headers:
+            Location:
+              description: 当前用户可查询的命令状态地址
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, command]
+                properties:
+                  accepted: {type: boolean, enum: [true]}
+                  command: {$ref: '#/components/schemas/ReactionCommand'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/reaction-commands/{command}:
+    get:
+      tags: [Interaction]
+      summary: 查询本人互动命令处理状态
+      description: 其他用户或未知命令返回 404。applied 表示互动事实事务已完成，计数、热度、通知仍可能滞后。
+      parameters:
+        - name: command
+          in: path
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 192}
+      responses:
+        '200':
+          description: 命令当前状态
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReactionCommand'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/videos/{id}/comments:
     get:
       tags: [Interaction]
       summary: 作品评论分页
-      description: 使用评论创建时间和 ID 的复合游标，按降序排列。
+      description: |
+        使用评论创建时间和 ID 的复合游标，按降序排列。
+        authors 为当前页作者公开资料的批量映射，JSON 键为十进制作者 ID；客户端无需逐条请求作者。
+        不返回密码摘要等凭证；客户端应允许映射缺少某个作者时以 author_id 显示兜底。
       security: []
       parameters:
         - {$ref: '#/components/parameters/ID'}
@@ -460,11 +774,86 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/notification-center:
+    get:
+      tags: [Notifications]
+      summary: 当前用户通知中心，附公开操作者资料及未读摘要
+      description: |
+        按通知 ID 降序分页，通知仍由异步链路生成。列表按页批量附带 actor 的 ID、用户名、显示名称。
+        unread_count 是本人全部通知的未读数量，through_id 是读取摘要时本人的最大通知 ID；没有通知时均为零。
+        列表与摘要是相邻的独立查询，不是不可变快照；并发新通知可能进入摘要但尚未出现在本页。
+        客户端标记页面已读可传本页 ids；批量已读可使用已展示摘要的 through_id 水位，避免误读后续通知。
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - name: before_id
+          in: query
+          description: 上一页 next_before_id；第一页省略
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: 带操作者资料的本人通知分页及当前摘要
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationCenterPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/NotificationUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/notification-summary:
+    get:
+      tags: [Notifications]
+      summary: 读取本人通知未读数量及批量已读水位
+      responses:
+        '200':
+          description: 本人通知摘要；不返回其他用户的未读状态
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationSummary'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/NotificationUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/notification-center/read:
+    post:
+      tags: [Notifications]
+      summary: 标记本人指定通知或指定水位之前的通知已读
+      description: |
+        选择非空 ids（最多 100 项）或正 through_id，两种选择不能同时生效。
+        through_id 来自已展示的通知摘要，更新仅限本人 id<=through_id 的未读通知，后续更大 ID 的通知保持未读。
+        through_id 模式下 ids 可省略或为空数组；操作幂等，其他用户的通知不受影响。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ids:
+                  type: array
+                  maxItems: 100
+                  items: {type: integer, format: int64, minimum: 1}
+                through_id: {type: integer, format: int64, minimum: 1}
+              oneOf:
+                - required: [ids]
+                  properties:
+                    ids: {minItems: 1}
+                  not: {required: [through_id]}
+                - required: [through_id]
+                  properties:
+                    ids: {maxItems: 0}
+      responses:
+        '200': {$ref: '#/components/responses/OK'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/NotificationUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/notifications:
     get:
       tags: [Notifications]
       summary: 当前用户通知列表
-      description: 按通知 ID 降序分页，通知异步生成。
+      description: 保留的兼容接口，按通知 ID 降序分页，通知异步生成。新页面可使用 notification-center 获取操作者资料及未读摘要。
       parameters:
         - {$ref: '#/components/parameters/Limit'}
         - name: before_id
@@ -577,6 +966,415 @@ paths:
             application/octet-stream:
               schema: {type: string, format: binary}
         '404': {description: 文件不存在或路径非法；标准 HTTP 文件响应}
+  /api/v1/recommendations:
+    get:
+      tags: [Discovery]
+      summary: 有界规则推荐与稳定快照分页
+      description: |
+        从最新 1000 条已发布作品召回；结合关注、最多 200 条活跃互动推导的作者兴趣、新鲜度和公开计数评分。
+        排除登录用户过去 24 小时已持久化的曝光，存在其他作者候选时做相邻作者打散；曝光异步处理，不承诺刷新后瞬时去重。
+        不是机器学习推荐、全库召回或已验证的推荐效果提升。游客没有身份曝光历史。
+        首屏创建 5 分钟、最多 1000 ID 的 viewer 绑定快照；后页保留相同顺序并重新检查当前作品可见性及本人互动。
+        快照过期/驱逐或 Redis 不可用且请求跨实例时可返回 410，需刷新首屏；跨 viewer 游标返回 403。
+        查询仅接受 cursor/limit，每项至多一次，首屏省略 cursor；按来源进程内限流。
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/FeedPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '410':
+          description: 推荐快照已过期或不可用，code 为 expired_cursor；重新请求首屏
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/search:
+    get:
+      tags: [Discovery]
+      summary: 搜索作品标题与介绍
+      description: |
+        搜索词去首尾空白后限 1～80 个 Unicode 字符，拒绝控制字符。
+        使用 SQL LIKE 字面子串匹配；百分号、下划线、感叹号不作为通配符。当前不搜索创作者名称。
+        采用作品发布时间和 ID 排他分页；游标绑定搜索词，换词必须丢弃旧游标。只接受 q/cursor/limit，每项至多一次。
+        该基线没有全文索引或外部搜索引擎，LIMIT 限制返回数量，不代表全库扫描成本固定。
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 80}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/FeedPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/conversations:
+    get:
+      tags: [Messages]
+      summary: 本人最近私信会话
+      description: |
+        每位对方一条会话，按最后消息 ID 倒序。cursor 为上页最后消息的十进制 ID；首屏省略。
+        新消息可能使会话移动到前面，因此不是固定快照；收到 message 失效提示后刷新会话首屏。
+        peer 仅含公开用户资料，未读数只属于当前账号。只接受 cursor/limit。
+      parameters:
+        - {$ref: '#/components/parameters/MessageCursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 会话列表与本人全部私信未读总数
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConversationPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/SocialUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/message-summary:
+    get:
+      tags: [Messages]
+      summary: 本人私信未读总数
+      description: 无查询参数；用于全局徽标，不查询完整会话聚合。
+      responses:
+        '200':
+          description: 本人收到且未读的私信数量
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unread_count]
+                properties:
+                  unread_count: {type: integer, format: int64, minimum: 0}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/SocialUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/users/{id}/messages:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+    get:
+      tags: [Messages]
+      summary: 本人与指定对方的私信历史
+      description: |
+        仅返回两个参与者之间的消息，按 ID 倒序，读取历史不要求仍然互关；不能读取自己的自发会话。
+        before_id 是上一页 next_before_id，首屏省略。只接受 before_id/limit。
+      parameters:
+        - {$ref: '#/components/parameters/BeforeID'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: 私信倒序分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DirectMessagePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/SocialUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      tags: [Messages]
+      summary: 向互相关注的对方发送文本私信
+      description: |
+        body 去首尾空白后限 1～2000 字符，可换行，拒绝其他非法控制字符；不支持附件、群聊或撤回。
+        新消息在同一事务中检查互关、写消息和两位参与者的持久实时事件；事件失败整体回滚。
+        request_id 在发送者范围内幂等。相同目标/内容的重试返回原消息，即使后来取消关注；改变目标或内容返回 409。
+        客户端对未确认结果保留原请求编号，不能每次重试生成新编号。另有按账号和来源的发送限流。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body, request_id]
+              properties:
+                body: {type: string, minLength: 1, maxLength: 2000}
+                request_id: {type: string, minLength: 1, maxLength: 128, description: 与行为/发布请求编号采用相同有效 ASCII 字符集合}
+      responses:
+        '201':
+          description: 已提交的新消息或原幂等回执
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DirectMessage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 未互关或其他授权失败；互关限制使用 mutual_follow_required 中文错误
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/SocialUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/users/{id}/messages/read:
+    post:
+      tags: [Messages]
+      summary: 将对方发给本人的消息标记到指定水位
+      description: |
+        仅标 recipient_id=本人、sender_id=路径对方、id<=through_id 的未读消息；不会标记本人发出的消息。
+        有实际变化才在同一事务追加实时失效事件；重复无变化调用不追加新事件。
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [through_id]
+              properties:
+                through_id: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {$ref: '#/components/responses/OK'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/SocialUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/events:
+    get:
+      tags: [Realtime]
+      summary: 当前账号的持久失效提示 SSE
+      description: |
+        浏览器使用原生 EventSource 和同源 Cookie；程序客户端也可按全局契约使用 Bearer。不接受 URL 查询参数或 URL 中的令牌。
+        事件种类为 snapshot、notification、message，data 仅为 {"cursor":序号}，不包含私信正文、通知详情或令牌。
+        客户端收到提示后重新读取对应权威 API，不能根据事件数累加未读。snapshot 必须同时刷新通知与私信。
+        无 Last-Event-ID 时从当前 head 建立 snapshot；重连按该账号的持久序列补发，负数/非法/大于当前 head 的游标返回 400。
+        积压超过 500 个事件或批处理尾部持续积压时，以当前 head 的 snapshot 合并旧失效提示。
+        每用户最多 3 个连接、每 API 进程总计 512；15 秒心跳补查 SQL 并复验会话，收到唤醒也先复验会话。
+        Redis 只负责提交后唤醒，故障时持久 SQL 序列仍用于恢复；不承诺连接容量或零延迟撤销。
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200':
+          description: SSE 长连接；客户端断开会取消订阅。心跳为注释行，不是业务事件。
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+            X-Accel-Buffering:
+              schema: {type: string, enum: ['no']}
+          content:
+            text/event-stream:
+              schema: {type: string}
+              example: |
+                id: 42
+                event: notification
+                data: {"cursor":42}
+
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/SocialUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/uploads:
+    post:
+      tags: [Uploads]
+      summary: 创建或复用本人持久上传会话
+      description: |
+        服务端生成 32 位小写十六进制上传 ID；同账号、类型、整文件摘要、大小与 MIME 的有效会话可以复用，仍返回 201。
+        每片 4 MiB，视频 MP4/WebM 最大 128 MiB，封面 JPEG/PNG/WebP 最大 5 MiB； filename 仅显示，拒绝路径分隔符。
+        从创建起 24 小时有效，不因传片无限续期；刷新后需重新选择同一原文件，由 received_parts 恢复，不是自动读取用户磁盘。
+        最多 3 个 receiving/cancelling/expiring 任务；创建时预留完整字节及一个对象，完成不会逃逸预算。
+        默认预算每账号 1 GiB/1024 对象，全局 8 GiB/8192 对象；不足返回 409 upload_quota。
+        已完成同文件可复用收据；物理文件丢失时可将原会话重置为接收状态，使用同 ID 修复。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UploadInput'}
+      responses:
+        '201':
+          description: 新建或复用的本人上传会话，包含已有分片明细
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/UploadQuota'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/UploadUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/uploads/{upload}:
+    parameters:
+      - {$ref: '#/components/parameters/UploadID'}
+    get:
+      tags: [Uploads]
+      summary: 获取本人上传会话和分片明细
+      description: |
+        其他账号访问返回 404。receiving 超过 24 小时或状态为 expiring/expired 返回 410 upload_expired。
+        completed 的收据在 24 小时后仍可读取；cancelled 详情可返回 200，用于显示终态。
+      responses:
+        '200':
+          description: 上传元数据及 received_parts
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '410': {$ref: '#/components/responses/UploadExpired'}
+        '503': {$ref: '#/components/responses/UploadUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      tags: [Uploads]
+      summary: 取消未完成会话并回收临时分片
+      description: |
+        通过 cancelling 两阶段清理临时文件，成功后为 cancelled；重复取消成功。
+        不删除已完成的公开媒体，completed 返回 409。取消/清理失败保留可重试状态和预算，不提前释放空间。
+      responses:
+        '200': {$ref: '#/components/responses/OK'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/MediaBusy'}
+        '503': {$ref: '#/components/responses/UploadUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/uploads/{upload}/parts/{part}:
+    put:
+      tags: [Uploads]
+      summary: 上传或重试一个原始二进制分片
+      description: |
+        分片编号从 0 开始，必须小于会话 part_count；每片精确 4 MiB，末片精确等于剩余大小。
+        同一片相同摘要/内容可重放，不同摘要为 409，内容不匹配摘要或大小不正确为 400。
+        请求体最多 4 MiB，超出返回 413；在本进程两个媒体工作槽内先缓冲，再持久锁会话写盘，不在慢速网络读取期间持有 SQL 行锁。
+        超过 24 小时接收期限或 expiring/expired 返回 410；已完成/取消等不再接收状态返回 409。
+      parameters:
+        - {$ref: '#/components/parameters/UploadID'}
+        - name: part
+          in: path
+          required: true
+          schema: {type: integer, minimum: 0, maximum: 31}
+        - name: X-Chunk-SHA256
+          in: header
+          required: true
+          description: 本片原始字节 SHA-256 的 64 位小写十六进制摘要
+          schema: {type: string, pattern: '^[a-f0-9]{64}$'}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: 服务端已确认的分片；只有该响应后的字节才应计入已完成进度
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UploadPart'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '410': {$ref: '#/components/responses/UploadExpired'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '429': {$ref: '#/components/responses/MediaBusy'}
+        '503': {$ref: '#/components/responses/UploadUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/uploads/{upload}/complete:
+    post:
+      tags: [Uploads]
+      summary: 校验并幂等合并本人上传
+      description: |
+        无需请求体。必须已接收全部分片，校验完整大小、整文件 SHA-256 和实际 MIME 后形成固定媒体路径。
+        重试相同完成会话返回同一路径，不重新发布作品；已完成但物理文件丢失为 404，可重新 POST /uploads 同指纹修复。
+        receiving 超时或 expiring/expired 为 410，cancelled 等状态为 409。返回成功后仍需独立 POST /videos 才发布。
+        合并及账本转换在预算/会话锁中，最大处理 128 MiB；单机或共享媒体卷基线，不支持各主机互不共享的本地磁盘。
+      parameters:
+        - {$ref: '#/components/parameters/UploadID'}
+      responses:
+        '200':
+          description: 已完成媒体路径与类型
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media_path, kind, status]
+                properties:
+                  media_path: {type: string}
+                  kind: {type: string, enum: [video, cover]}
+                  status: {type: string, enum: [completed]}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '410': {$ref: '#/components/responses/UploadExpired'}
+        '429': {$ref: '#/components/responses/MediaBusy'}
+        '503': {$ref: '#/components/responses/UploadUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/me/uploads:
+    get:
+      tags: [Uploads]
+      summary: 本人未完成和待清理上传任务
+      description: |
+        返回至多 3 个 receiving/cancelling/expiring 任务，按创建时间倒序；可能含等待后台清理的过期接收任务。
+        列表不查询逐片明细，received_parts 为空数组；恢复请使用创建/详情响应。不是所有历史上传列表。
+      responses:
+        '200':
+          description: 本人活动任务
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/Upload'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/UploadUnavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/playback/qos:
+    post:
+      tags: [Playback]
+      summary: 接收匿名有界播放质量样本
+      description: |
+        此接口无需登录，样本只更新进程内聚合指标；不是权威行为/热度事件，不参与推荐曝光或播放计数。
+        kind 为 startup/stall/quality/error；duration_ms 默认 0，范围 0～300000；frames 上限 10000000，dropped_frames 不能大于 frames。
+        startup/stall 要求 frames/dropped_frames 均为 0；quality 要求 duration_ms=0；error 要求 duration_ms/frames 均为 0（从而 dropped_frames=0）。
+        当前播放器 startup 是 play 尝试至 playing 事件的代理耗时，不宣称测量实际首帧渲染时刻。
+        不接受自定义指标标签、用户 ID、视频 ID 或额外字段；按来源进程内限流。聚合重启会重置，不提供分析仓库持久化保证。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlaybackQoS'}
+      responses:
+        '202':
+          description: 已接收样本
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted: {type: boolean, enum: [true]}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        default: {$ref: '#/components/responses/Failure'}
 components:
   securitySchemes:
     bearerAuth:
@@ -599,10 +1397,30 @@ components:
       in: query
       description: 上一页 next_cursor；首屏省略，不自行解码修改
       schema: {type: string}
+    ConnectionCursor:
+      name: cursor
+      in: query
+      description: '关系页上一页 next_cursor；首屏省略。严格正十进制 int64，不含前导零，不能与 Feed/评论/热榜游标混用。'
+      schema: {type: string, pattern: '^[1-9][0-9]*$', maxLength: 19}
     Limit:
       name: limit
       in: query
       schema: {type: integer, minimum: 1, maximum: 50, default: 12}
+    MessageCursor:
+      name: cursor
+      in: query
+      description: 上页最后消息的正十进制 ID，首屏省略；不能与 Feed/推荐/热榜游标混用
+      schema: {type: string}
+    BeforeID:
+      name: before_id
+      in: query
+      description: 上页 next_before_id，首屏省略
+      schema: {type: integer, format: int64, minimum: 1}
+    UploadID:
+      name: upload
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-f0-9]{32}$'}
   requestBodies:
     DesiredState:
       required: true
@@ -639,6 +1457,11 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Page'}
+    ConnectionPage:
+      description: 关联用户 ID 升序的公开关系分页
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConnectionPage'}
     BadRequest:
       description: 输入、ID、媒体、游标或分页参数非法
       content:
@@ -674,12 +1497,129 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
+    AccountUnavailable:
+      description: 当前存储不具备账号安全能力，返回 account_unavailable 中文错误
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotificationUnavailable:
+      description: 当前存储不具备通知中心能力，返回 unavailable 中文错误
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    SocialUnavailable:
+      description: 当前存储或实时流服务不可用，返回 unavailable 中文错误
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    UploadUnavailable:
+      description: 当前存储或媒体适配器不具备上传能力，返回 upload_unavailable；进程检测到媒体预算需要维护时暂停上传并返回 media_unavailable。均为中文错误。
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    UploadQuota:
+      description: 新准入的任务/字节/对象额度不足，返回 409 upload_quota；不是上传成功或可忽略的提示
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    UploadExpired:
+      description: 超过接收期限或 expiring/expired，返回 410 upload_expired；重新选择原文件创建/复用新接收任务
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    PayloadTooLarge:
+      description: 原始分片请求体超过 4 MiB，返回 413 payload_too_large
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    MediaBusy:
+      description: 上传写限流或本进程两个媒体槽已占用；槽位繁忙时 code=upload_busy，并给 Retry-After=1
+      headers:
+        Retry-After:
+          schema: {type: string}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
     Failure:
       description: 请求失败；服务端错误不暴露内部实现或 SQL
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
   schemas:
+    AccountSession:
+      type: object
+      required: [id, expires_at, current]
+      properties:
+        id: {type: string, pattern: '^[a-f0-9]{12}$', description: '仅用于展示的摘要前缀，不是令牌，不能用于鉴权或撤销指定会话'}
+        expires_at: {type: integer, format: int64, description: UTC Unix 毫秒}
+        current: {type: boolean, description: 是否为本次请求使用的会话}
+    UserProfile:
+      type: object
+      required: [user, published_count, following_count, follower_count, is_following]
+      properties:
+        user: {$ref: '#/components/schemas/User'}
+        published_count: {type: integer, format: int64, minimum: 0}
+        following_count: {type: integer, format: int64, minimum: 0}
+        follower_count: {type: integer, format: int64, minimum: 0}
+        is_following: {type: boolean, description: 当前访问者是否关注该主页用户，访客为 false}
+    UserConnection:
+      type: object
+      required: [user, is_following]
+      properties:
+        user: {$ref: '#/components/schemas/User'}
+        is_following: {type: boolean, description: 当前访问者是否关注该列表用户，访客为 false}
+    ConnectionPage:
+      type: object
+      required: [items, has_more]
+      properties:
+        items: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/UserConnection'}}
+        has_more: {type: boolean}
+        next_cursor: {type: string, pattern: '^[1-9][0-9]*$', description: 有下一页时返回本页最后一个用户 ID；否则省略}
+    NotificationActor:
+      type: object
+      required: [id, username, display_name]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        username: {type: string, description: 无法找到关联用户时为空字符串}
+        display_name: {type: string, description: 无法找到关联用户时为空字符串}
+    NotificationEntry:
+      allOf:
+        - {$ref: '#/components/schemas/Notification'}
+        - type: object
+          required: [actor]
+          properties:
+            actor: {$ref: '#/components/schemas/NotificationActor'}
+    NotificationSummary:
+      type: object
+      required: [unread_count, through_id]
+      properties:
+        unread_count: {type: integer, format: int64, minimum: 0}
+        through_id: {type: integer, format: int64, minimum: 0, description: 本人通知最大 ID；没有通知时为零，不可将零提交为已读水位}
+    NotificationCenterPage:
+      type: object
+      required: [items, has_more, next_before_id, unread_count, through_id]
+      properties:
+        items: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/NotificationEntry'}}
+        has_more: {type: boolean}
+        next_before_id: {type: integer, format: int64, minimum: 0, description: 无下一页时为零}
+        unread_count: {type: integer, format: int64, minimum: 0}
+        through_id: {type: integer, format: int64, minimum: 0}
+    ReactionCommand:
+      type: object
+      required: [id, video_id, kind, active, version, status, intent_changed, requested_at]
+      properties:
+        id: {type: string}
+        video_id: {type: integer, format: int64}
+        kind: {type: string, enum: [like, favorite]}
+        active: {type: boolean}
+        version: {type: integer, format: int64, minimum: 1}
+        status:
+          type: string
+          enum: [pending, applied, superseded, rejected]
+          description: pending 等待执行；applied 事实已处理；superseded 被新意图取代；rejected 因作品已删除等业务约束终止。
+        intent_changed: {type: boolean, description: 接收时与上一期望状态是否不同，不表示实际计数变化}
+        requested_at: {type: integer, format: int64}
+        completed_at: {type: integer, format: int64}
     Error:
       type: object
       required: [error]
@@ -690,7 +1630,7 @@ components:
           properties:
             code:
               type: string
-              enum: [invalid_input, unauthorized, forbidden, not_found, conflict, expired_cursor, rate_limited, internal]
+              enum: [invalid_input, current_password_invalid, unauthorized, forbidden, not_found, conflict, expired_cursor, rate_limited, account_unavailable, unavailable, internal, mutual_follow_required, upload_quota, upload_expired, upload_unavailable, media_unavailable, upload_busy, payload_too_large]
             message: {type: string}
     Health:
       type: object
@@ -760,9 +1700,13 @@ components:
         created_at: {type: integer, format: int64}
     CommentPage:
       type: object
-      required: [items, has_more, next_cursor]
+      required: [items, authors, has_more, next_cursor]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/Comment'}}
+        authors:
+          type: object
+          description: 当前页作者的批量公开资料映射，键为十进制 author_id；无作者时为空对象
+          additionalProperties: {$ref: '#/components/schemas/User'}
         has_more: {type: boolean}
         next_cursor: {type: string}
     Notification:
@@ -776,3 +1720,89 @@ components:
         kind: {type: string, enum: [follow, like, favorite, comment]}
         read: {type: boolean}
         created_at: {type: integer, format: int64}
+    DirectMessage:
+      type: object
+      required: [id, sender_id, recipient_id, body, created_at, read]
+      properties:
+        id: {type: integer, format: int64, minimum: 1}
+        sender_id: {type: integer, format: int64, minimum: 1}
+        recipient_id: {type: integer, format: int64, minimum: 1}
+        body: {type: string, maxLength: 2000}
+        created_at: {type: integer, format: int64, description: UTC Unix 毫秒}
+        read: {type: boolean}
+    DirectMessagePage:
+      type: object
+      required: [items, next_before_id, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/DirectMessage'}}
+        next_before_id: {type: integer, format: int64, minimum: 0, description: has_more=false 时为 0，续页传 before_id}
+        has_more: {type: boolean}
+    Conversation:
+      type: object
+      required: [peer, last_message, unread_count]
+      properties:
+        peer: {$ref: '#/components/schemas/User'}
+        last_message: {$ref: '#/components/schemas/DirectMessage'}
+        unread_count: {type: integer, format: int64, minimum: 0}
+    ConversationPage:
+      type: object
+      required: [items, next_cursor, has_more, total_unread]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Conversation'}}
+        next_cursor: {type: string, description: has_more=true 时为上页最后消息的十进制 ID，否则为空字符串}
+        has_more: {type: boolean}
+        total_unread: {type: integer, format: int64, minimum: 0}
+    UploadInput:
+      type: object
+      additionalProperties: false
+      required: [filename, kind, mime, size, sha256]
+      properties:
+        filename: {type: string, minLength: 1, maxLength: 180, description: 仅显示名称，不允许正反斜线和控制字符}
+        kind: {type: string, enum: [video, cover]}
+        mime: {type: string, enum: [video/mp4, video/webm, image/jpeg, image/png, image/webp]}
+        size: {type: integer, format: int64, minimum: 1, maximum: 134217728, description: 原文件精确字节数}
+        sha256: {type: string, pattern: '^[a-f0-9]{64}$', description: 原文件完整字节的 SHA-256}
+      oneOf:
+        - properties:
+            kind: {type: string, enum: [video]}
+            mime: {type: string, enum: [video/mp4, video/webm]}
+            size: {type: integer, format: int64, minimum: 1, maximum: 134217728}
+        - properties:
+            kind: {type: string, enum: [cover]}
+            mime: {type: string, enum: [image/jpeg, image/png, image/webp]}
+            size: {type: integer, format: int64, minimum: 1, maximum: 5242880}
+    UploadPart:
+      type: object
+      required: [number, size, sha256]
+      properties:
+        number: {type: integer, minimum: 0, maximum: 31}
+        size: {type: integer, format: int64, minimum: 1, maximum: 4194304}
+        sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+    Upload:
+      type: object
+      required: [id, user_id, filename, kind, mime, size, sha256, chunk_size, part_count, status, created_at, expires_at, received_parts]
+      properties:
+        id: {type: string, pattern: '^[a-f0-9]{32}$'}
+        user_id: {type: integer, format: int64, minimum: 1}
+        filename: {type: string, minLength: 1, maxLength: 180}
+        kind: {type: string, enum: [video, cover]}
+        mime: {type: string, enum: [video/mp4, video/webm, image/jpeg, image/png, image/webp]}
+        size: {type: integer, format: int64, minimum: 1, maximum: 134217728}
+        sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+        chunk_size: {type: integer, format: int64, enum: [4194304]}
+        part_count: {type: integer, minimum: 1, maximum: 32, description: ceil(size/4194304)，视频最多 32、封面最多 2}
+        status: {type: string, enum: [receiving, completed, cancelling, cancelled, expiring, expired]}
+        media_path: {type: string, description: 完成媒体路径，未完成时可省略；收据不代表已发布作品}
+        created_at: {type: integer, format: int64}
+        expires_at: {type: integer, format: int64, description: 接收期限为创建后 24 小时；completed 不因此过期}
+        received_parts: {type: array, maxItems: 32, items: {$ref: '#/components/schemas/UploadPart'}, description: 创建/详情包含已确认分片；活动任务列表为空数组}
+    PlaybackQoS:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: {type: string, enum: [startup, stall, quality, error]}
+        duration_ms: {type: integer, format: int64, minimum: 0, maximum: 300000, default: 0}
+        frames: {type: integer, format: int64, minimum: 0, maximum: 10000000, default: 0}
+        dropped_frames: {type: integer, format: int64, minimum: 0, maximum: 10000000, default: 0, description: 不得大于 frames}
+      description: startup/stall 的 frames 和 dropped_frames 必须为 0；quality 的 duration_ms 必须为 0；error 的 duration_ms/frames/dropped_frames 必须均为 0。

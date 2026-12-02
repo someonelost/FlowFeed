@@ -1,0 +1,57 @@
+groups:
+  - name: flowfeed
+    rules:
+      - alert: FlowFeedProcessDown
+        expr: up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'FlowFeed process is not reachable'
+      - alert: FlowFeedHTTPFailures
+        expr: sum(rate(flowfeed_http_duration_seconds_count{job="api",route=~".* /api/v1/.*",route!="GET /api/v1/events",route!="POST /api/v1/playback/qos",status="5xx"}[5m])) / clamp_min(sum(rate(flowfeed_http_duration_seconds_count{job="api",route=~".* /api/v1/.*",route!="GET /api/v1/events",route!="POST /api/v1/playback/qos"}[5m])), 0.001) > 0.02
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 'API server errors exceed 2 percent'
+      - alert: FlowFeedOutboxDelayed
+        expr: flowfeed_outbox_oldest_seconds > 60
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Durable outbox delivery is delayed'
+      - alert: FlowFeedTerminalEvents
+        expr: flowfeed_outbox_terminal > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Outbox has terminal failures requiring review'
+      - alert: FlowFeedBacklogSampleStale
+        expr: time() - flowfeed_backlog_last_success_seconds > 30
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Outbox observation cannot refresh from SQL'
+      - alert: FlowFeedMediaWritesPaused
+        expr: flowfeed_media_writes_available{job="api"} == 0
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          summary: 'Media writes are paused after a failed storage cleanup'
+      - alert: FlowFeedBrokerSamplingFailed
+        expr: flowfeed_broker_sample_ok{job="dispatcher"} == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'A broker backlog sample is failing; retained values may be stale'
+      - alert: FlowFeedBrokerSamplingStale
+        expr: time() - flowfeed_broker_sample_last_success_seconds{job="dispatcher"} > 60
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'No fresh successful broker backlog observation'
+      - alert: FlowFeedRabbitDeadLetters
+        expr: flowfeed_rabbit_messages{job="dispatcher",queue_role="dead",state="ready"} > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Rabbit dead-letter queue has messages requiring review'

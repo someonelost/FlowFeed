@@ -1,10 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -30,6 +33,10 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := s.Core.Register(r.Context(), in.Username, in.Password, in.DisplayName)
 	if err != nil {
+		if errors.Is(err, domain.ErrConflict) {
+			respond(w, http.StatusConflict, map[string]any{"error": map[string]string{"code": "conflict", "message": "该用户名已被使用，请换一个。"}})
+			return
+		}
 		fail(w, err)
 		return
 	}
@@ -50,6 +57,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	t, u, err := s.Core.Login(r.Context(), in.Username, in.Password)
 	if err != nil {
+		if errors.Is(err, domain.ErrUnauthorized) {
+			respond(w, http.StatusUnauthorized, map[string]any{"error": map[string]string{"code": "unauthorized", "message": "用户名或密码错误，请重新输入。"}})
+			return
+		}
 		fail(w, err)
 		return
 	}
@@ -205,6 +216,15 @@ func (s *Server) favorites(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, p)
 }
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
+	release, ok := acquireMediaWrite(w, r)
+	if !ok {
+		return
+	}
+	defer release()
+	if err := s.Core.CheckMediaAdmission(r.Context(), actor(r), 1); err != nil {
+		uploadFail(w, err)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, media.MaxVideoSize+media.MaxCoverSize+(1<<20))
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -212,6 +232,24 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	paths := map[string]string{}
+	files, managed := s.Media.(domain.MediaFiles)
+	complete := false
+	defer func() {
+		if complete || !managed {
+			return
+		}
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		for _, path := range paths {
+			if err := s.Core.ReleaseMedia(cleanup, actor(r), path, files); err != nil {
+				mediaWritesDegraded.Store(true)
+				if s.Metrics != nil {
+					s.Metrics.MediaWritesDisabled.Store(true)
+				}
+				slog.Error("legacy media cleanup failed; media writes disabled until reconciliation and restart", "error", err)
+			}
+		}
+	}()
 	for i := 0; ; i++ {
 		p, e := reader.NextPart()
 		if e == io.EOF {
@@ -237,11 +275,24 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		paths[kind] = path
+		if !managed {
+			respond(w, 503, map[string]any{"error": map[string]string{"code": "unavailable", "message": "媒体预算服务暂不可用，请稍后重试。"}})
+			return
+		}
+		size, e := files.MediaSize(actor(r), path)
+		if e == nil {
+			e = s.Core.AdoptMedia(r.Context(), actor(r), path, size)
+		}
+		if e != nil {
+			uploadFail(w, e)
+			return
+		}
 	}
 	if paths["video"] == "" {
 		fail(w, fmt.Errorf("%w: video file required", domain.ErrInvalid))
 		return
 	}
+	complete = true
 	respond(w, 201, map[string]string{"media_path": paths["video"], "cover_path": paths["cover"]})
 }
 func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +301,7 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		Description string `json:"description"`
 		MediaPath   string `json:"media_path"`
 		CoverPath   string `json:"cover_path"`
+		RequestID   string `json:"request_id"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		fail(w, err)
@@ -259,7 +311,14 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, fmt.Errorf("%w: upload owned media before publishing", domain.ErrInvalid))
 		return
 	}
-	v, err := s.Core.PublishVideo(r.Context(), actor(r), domain.Video{Title: in.Title, Description: in.Description, MediaPath: in.MediaPath, CoverPath: in.CoverPath})
+	input := domain.Video{Title: in.Title, Description: in.Description, MediaPath: in.MediaPath, CoverPath: in.CoverPath}
+	var v domain.Video
+	var err error
+	if in.RequestID != "" {
+		v, err = s.Core.PublishVideoOnce(r.Context(), actor(r), input, in.RequestID)
+	} else {
+		v, err = s.Core.PublishVideo(r.Context(), actor(r), input)
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -304,7 +363,8 @@ func (s *Server) react(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Active *bool `json:"active"`
+		Active    *bool  `json:"active"`
+		RequestID string `json:"request_id"`
 	}
 	if err = decode(w, r, &in); err != nil {
 		fail(w, err)
@@ -314,13 +374,22 @@ func (s *Server) react(w http.ResponseWriter, r *http.Request) {
 		fail(w, domain.ErrInvalid)
 		return
 	}
-	changed, err := s.Core.React(r.Context(), actor(r), vid, r.PathValue("kind"), *in.Active)
+	command, err := s.Core.SubmitReaction(r.Context(), actor(r), vid, r.PathValue("kind"), *in.Active, in.RequestID)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	_ = s.Feed.Invalidate(r.Context(), vid)
-	respond(w, 200, map[string]bool{"changed": changed, "active": *in.Active})
+	w.Header().Set("Location", "/api/v1/reaction-commands/"+command.ID)
+	respond(w, http.StatusAccepted, map[string]any{"accepted": true, "command": command})
+}
+
+func (s *Server) reactionCommand(w http.ResponseWriter, r *http.Request) {
+	command, err := s.Core.ReactionCommand(r.Context(), actor(r), r.PathValue("command"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	respond(w, http.StatusOK, command)
 }
 func (s *Server) comments(w http.ResponseWriter, r *http.Request) {
 	vid, err := id(r)
@@ -356,7 +425,27 @@ func (s *Server) comments(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(domain.Cursor{Time: last.CreatedAt, ID: last.ID})
 		next = base64.RawURLEncoding.EncodeToString(b)
 	}
-	respond(w, 200, map[string]any{"items": rows, "has_more": more, "next_cursor": next})
+	authorIDs := make([]int64, 0, len(rows))
+	seen := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		if !seen[row.AuthorID] {
+			seen[row.AuthorID] = true
+			authorIDs = append(authorIDs, row.AuthorID)
+		}
+	}
+	authors := map[int64]domain.User{}
+	if len(authorIDs) > 0 {
+		authors, err = s.Repo.Users(r.Context(), authorIDs)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		for uid, author := range authors {
+			author.PasswordHash = ""
+			authors[uid] = author
+		}
+	}
+	respond(w, 200, map[string]any{"items": rows, "authors": authors, "has_more": more, "next_cursor": next})
 }
 func (s *Server) comment(w http.ResponseWriter, r *http.Request) {
 	vid, err := id(r)

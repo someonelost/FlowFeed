@@ -1,0 +1,2 @@
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	outbox	NULL	range	ix_outbox_due	ix_outbox_due	26	NULL	8	12.50	Using index condition; Using where; Using filesort

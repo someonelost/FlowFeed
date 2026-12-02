@@ -81,6 +81,9 @@ func (s *Store) FollowerCount(ctx context.Context, author int64) (int64, error) 
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM follows WHERE author_id=? AND active=TRUE`, author).Scan(&n)
 	return n, err
 }
+
+// SetReaction is the original synchronous test baseline. Production HTTP writes
+// use AcceptReaction; only ApplyReactionCommand materializes accepted intents.
 func (s *Store) SetReaction(ctx context.Context, kind string, actor, videoID int64, active bool) (bool, error) {
 	if (kind != "like" && kind != "favorite") || actor <= 0 || videoID <= 0 {
 		return false, domain.ErrInvalid
@@ -131,9 +134,12 @@ func (s *Store) Reactions(ctx context.Context, user int64, ids []int64) (map[int
 	if len(ids) == 0 || user <= 0 {
 		return result, nil
 	}
-	args := []any{user}
+	args := append([]any{user}, idArgs(ids)...)
+	args = append(args, user)
 	args = append(args, idArgs(ids)...)
-	rows, err := s.db.QueryContext(ctx, `SELECT video_id,kind FROM reactions WHERE user_id=? AND active=TRUE AND video_id IN (`+placeholders(len(ids))+`)`, args...)
+	// One MVCC statement prevents a worker commit between fact and intent reads
+	// from briefly hiding the caller's own accepted state.
+	rows, err := s.db.QueryContext(ctx, `SELECT video_id,kind,active,0 AS priority FROM reactions WHERE user_id=? AND video_id IN (`+placeholders(len(ids))+`) UNION ALL SELECT i.video_id,i.kind,i.active,1 AS priority FROM reaction_intents i JOIN reaction_commands c ON c.id=i.command_id AND c.status='pending' WHERE i.user_id=? AND i.video_id IN (`+placeholders(len(ids))+`) ORDER BY priority`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -141,14 +147,16 @@ func (s *Store) Reactions(ctx context.Context, user int64, ids []int64) (map[int
 	for rows.Next() {
 		var id int64
 		var kind string
-		if err = rows.Scan(&id, &kind); err != nil {
+		var active bool
+		var priority int
+		if err = rows.Scan(&id, &kind, &active, &priority); err != nil {
 			return nil, err
 		}
 		r := result[id]
 		if kind == "like" {
-			r.Liked = true
+			r.Liked = active
 		} else if kind == "favorite" {
-			r.Favorited = true
+			r.Favorited = active
 		}
 		result[id] = r
 	}

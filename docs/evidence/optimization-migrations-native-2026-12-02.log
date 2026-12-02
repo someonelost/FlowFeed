@@ -1,0 +1,56 @@
+=== RUN   TestMigrationCommentSemicolonDoesNotBecomeSQL
+--- PASS: TestMigrationCommentSemicolonDoesNotBecomeSQL (0.00s)
+=== RUN   TestMigrationLedgerIntegrationAdoptsExistingBootstrap
+--- PASS: TestMigrationLedgerIntegrationAdoptsExistingBootstrap (1.66s)
+=== RUN   TestMigrationLedgerIntegrationFreshEmbeddedBootstrap
+--- PASS: TestMigrationLedgerIntegrationFreshEmbeddedBootstrap (1.47s)
+=== RUN   TestMigrationLedgerIntegrationFreshHistoryAndDrift
+=== RUN   TestMigrationLedgerIntegrationFreshHistoryAndDrift/checksum
+=== RUN   TestMigrationLedgerIntegrationFreshHistoryAndDrift/missing
+=== RUN   TestMigrationLedgerIntegrationFreshHistoryAndDrift/retroactive
+--- PASS: TestMigrationLedgerIntegrationFreshHistoryAndDrift (0.47s)
+    --- PASS: TestMigrationLedgerIntegrationFreshHistoryAndDrift/checksum (0.01s)
+    --- PASS: TestMigrationLedgerIntegrationFreshHistoryAndDrift/missing (0.01s)
+    --- PASS: TestMigrationLedgerIntegrationFreshHistoryAndDrift/retroactive (0.01s)
+=== RUN   TestMigrationLedgerIntegrationDirtyBootstrapRecovery
+--- PASS: TestMigrationLedgerIntegrationDirtyBootstrapRecovery (0.16s)
+=== RUN   TestMigrationLedgerIntegrationRejectsUncertainDMLReplay
+--- PASS: TestMigrationLedgerIntegrationRejectsUncertainDMLReplay (0.15s)
+=== RUN   TestMigrationLedgerIntegrationSerializesConcurrentRuns
+--- PASS: TestMigrationLedgerIntegrationSerializesConcurrentRuns (0.19s)
+=== RUN   TestMigrationLedgerIntegrationCancellationDoesNotLeakLock
+--- PASS: TestMigrationLedgerIntegrationCancellationDoesNotLeakLock (0.19s)
+=== RUN   TestMigrationFilesCanonicalIdentityAndNumericOrder
+--- PASS: TestMigrationFilesCanonicalIdentityAndNumericOrder (0.00s)
+=== RUN   TestMigrationFilesRejectAmbiguousAndEmptySources
+=== RUN   TestMigrationFilesRejectAmbiguousAndEmptySources/empty_bundle
+=== RUN   TestMigrationFilesRejectAmbiguousAndEmptySources/zero_version
+=== RUN   TestMigrationFilesRejectAmbiguousAndEmptySources/bad_name
+=== RUN   TestMigrationFilesRejectAmbiguousAndEmptySources/comments_only
+=== RUN   TestMigrationFilesRejectAmbiguousAndEmptySources/duplicate_numeric
+--- PASS: TestMigrationFilesRejectAmbiguousAndEmptySources (0.00s)
+    --- PASS: TestMigrationFilesRejectAmbiguousAndEmptySources/empty_bundle (0.00s)
+    --- PASS: TestMigrationFilesRejectAmbiguousAndEmptySources/zero_version (0.00s)
+    --- PASS: TestMigrationFilesRejectAmbiguousAndEmptySources/bad_name (0.00s)
+    --- PASS: TestMigrationFilesRejectAmbiguousAndEmptySources/comments_only (0.00s)
+    --- PASS: TestMigrationFilesRejectAmbiguousAndEmptySources/duplicate_numeric (0.00s)
+=== RUN   TestMigrationHistoryValidatesBeforePendingExecution
+=== RUN   TestMigrationHistoryValidatesBeforePendingExecution/missing_recorded_source
+=== RUN   TestMigrationHistoryValidatesBeforePendingExecution/changed_checksum
+=== RUN   TestMigrationHistoryValidatesBeforePendingExecution/renamed_source
+=== RUN   TestMigrationHistoryValidatesBeforePendingExecution/truncated_progress
+=== RUN   TestMigrationHistoryValidatesBeforePendingExecution/missing_applied_timestamp
+=== RUN   TestMigrationHistoryValidatesBeforePendingExecution/insert_older_version
+--- PASS: TestMigrationHistoryValidatesBeforePendingExecution (0.00s)
+    --- PASS: TestMigrationHistoryValidatesBeforePendingExecution/missing_recorded_source (0.00s)
+    --- PASS: TestMigrationHistoryValidatesBeforePendingExecution/changed_checksum (0.00s)
+    --- PASS: TestMigrationHistoryValidatesBeforePendingExecution/renamed_source (0.00s)
+    --- PASS: TestMigrationHistoryValidatesBeforePendingExecution/truncated_progress (0.00s)
+    --- PASS: TestMigrationHistoryValidatesBeforePendingExecution/missing_applied_timestamp (0.00s)
+    --- PASS: TestMigrationHistoryValidatesBeforePendingExecution/insert_older_version (0.00s)
+=== RUN   TestMigrationRecoveryRequiresExplicitSafeCurrentStatement
+--- PASS: TestMigrationRecoveryRequiresExplicitSafeCurrentStatement (0.00s)
+=== RUN   TestMigrationReplayWhitelistAndLockNamespace
+--- PASS: TestMigrationReplayWhitelistAndLockNamespace (0.00s)
+PASS
+ok  	flowfeed/internal/platform	5.186s

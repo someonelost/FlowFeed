@@ -1,0 +1,85 @@
+# 本地监控与播放质量
+
+日期：2026-12-02。监控读取真实进程指标，面向本地开发、演示与故障定位；没有样本时保留“无数据”，不制造成功数据或生产 SLA。
+
+## 运行与配置
+
+Compose 的 `observability` profile 固定 **Prometheus `prom/prometheus:v3.16.0`** 与 **Grafana `grafana/grafana:13.3.2`**。镜像已经存在且应用镜像构建完成后，在项目根目录运行：
+
+```powershell
+docker compose --profile app --profile observability up -d --no-build --pull never
+```
+
+Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Grafana 用户为 `admin`，密码读取 `.env` 的 `FLOWFEED_GRAFANA_PASSWORD`；示例默认值仅用于本地开发。已有 Grafana 数据卷初始化后，修改此变量不等于重置已有账号密码。不要为了改密码删除数据卷；对外部署前须明确配置凭据、TLS、访问控制和备份。
+
+两者各设 512MiB 内存限额。Prometheus 保留 7 天或 1GB 的时序数据，使用独立持久卷；配置为只读挂载。Grafana 使用持久卷，关闭自行注册、分析/更新检查及插件预安装。配置入口：
+
+- [Compose](../compose.yaml)：镜像、端口、环境变量和卷。
+- [prometheus.yml](../deploy/observability/prometheus.yml)：5 秒抓取、15 秒规则评估。
+- [alerts.yml](../deploy/observability/alerts.yml)：9 条告警规则。
+- [看板 JSON](../deploy/observability/grafana/dashboards/flowfeed.json)：31 个面板。
+- [数据源](../deploy/observability/grafana/provisioning/datasources/prometheus.yml) 与 [看板 provisioning](../deploy/observability/grafana/provisioning/dashboards/flowfeed.yml)：固定 Prometheus 数据源，文件维护看板；不在 UI 编辑。
+
+## 抓取与真实验收
+
+| Prometheus job | 容器内 target | 内容 |
+|---|---|---|
+| `api` | `api:8080` | HTTP、播放 QoS、SSE、媒体写入、Outbox、SQL 池、缓存与 Feed 实际回源 |
+| `dispatcher` | `dispatcher:9093` | 按目标投递、SQL 池、真实 Rabbit 队列深度与 Kafka offset lag |
+| `worker` | `worker:9091` | Rabbit 任务处理与错误、SQL 池、缓存与 Feed 实际回源 |
+| `behavior-consumer` | `consumer:9094` | Kafka 行为处理与错误、SQL 池和缓存投影 |
+
+本轮已实际部署并验收：四个应用抓取目标全部 up，31 个看板查询均成功，9 条规则加载，Rabbit/Kafka 采样及 /statusz 正常。逐项响应见 [运行查询证据](evidence/optimization-monitoring-live-2026-12-02.json)，完整范围见 [优化主验收](optimization-2026-12-02.md)。升级前 3 targets / 18 面板 / 6 规则的实测保留为历史，见 [首次首页修复证据](evidence/grafana-home-2026-12-02.json)，不冒充本轮部署结果。
+
+## 看板内容
+
+看板名 **FlowFeed · 用户体验与可靠性**，UID `flowfeed-overview`，默认近 30 分钟、5 秒刷新。
+
+登录后首页直接显示这份项目看板，Compose 通过 `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH` 指向同一份只读 JSON，没有复制第二套看板。也可使用 `/d/flowfeed-overview` 直达，或在 Dashboards → FlowFeed 中打开。个人若主动设置其他首页，可在个人首选项中恢复；不能把 Grafana 通用欢迎页当成项目监控页。
+
+2026-12-02 的早期首页排查中，采集和原有 18 个查询正常，但登录入口仍是通用欢迎页；随后已修正默认首页。积压/错误/卡顿为 0 时，曲线贴近横轴通常是正常状态；没有播放事件时，播放耗时分位数可能没有有效样本，不能补造数据。浏览作品、互动后可观察最近几分钟的变化。
+
+图例显示所选时间范围内最近一个有效值，并使用明确的指标/进程名称。错误比例、丢帧比例的坐标为 0～100%，进程抓取/媒体可用状态为 0～1，避免空闲时自动坐标把 0 显得像缺失数据。该显示不会补零或生成模拟业务；最近有效值也不代表当前时刻一定发生了播放事件。
+
+| 类别 | 面板 |
+|---|---|
+| 在线接口 | API 请求速率、API P95 延迟、API 服务端错误率 |
+| 可靠投递 | Outbox 待投递、Outbox 最老等待、Outbox 终态失败、Outbox 采样新鲜度 |
+| 后台处理 | 后台任务处理速率、Kafka 行为处理速率、后台处理错误 |
+| 播放体验 | 播放启动 P95、播放卡顿时长、视频丢帧比例、播放失败速率 |
+| 运行边界 | 进程抓取状态、SSE 活跃连接、SSE 断开速率、媒体写入可用 |
+| 投递诊断 | Dispatcher 成功/失败、按目标发布 P95、在途发布 |
+| 数据库与缓存 | 四进程 SQL 池使用/等待、固定类别缓存命中/错误、Feed 合并后实际回源 |
+| 代理积压 | Rabbit work/retry/dead 的 ready/unacked、Kafka lag/未提交分区、采样状态与新鲜度 |
+
+这是 **31 个面板的一套看板**。后台处理速率与真实积压分别展示；broker 数据通过已有驱动与管理 API 采样，没有新增 exporter 镜像。Feed 回源指标只覆盖实际接入的读取批次，不是整个应用 SQL QPS；尚未接入全量 SQL 追踪或分布式链路追踪。
+
+## 告警规则
+
+| 规则 | 条件 | 持续时间 |
+|---|---|---|
+| `FlowFeedProcessDown` | `up == 0` | 1 分钟 |
+| `FlowFeedHTTPFailures` | API 5xx 比例超过 2%，5 分钟窗口，排除 SSE 与 QoS | 2 分钟 |
+| `FlowFeedOutboxDelayed` | 最老待投递事件超过 60 秒 | 2 分钟 |
+| `FlowFeedTerminalEvents` | Outbox 终态失败数大于 0 | 1 分钟 |
+| `FlowFeedBacklogSampleStale` | Outbox 成功采样距今超过 30 秒 | 1 分钟 |
+| `FlowFeedMediaWritesPaused` | API 媒体写入可用值为 0 | 15 秒 |
+| `FlowFeedBrokerSamplingFailed` | Dispatcher 观测的 broker 样本持续失败 | 1 分钟 |
+| `FlowFeedBrokerSamplingStale` | Dispatcher 的 broker 最近成功采样超过 60 秒 | 1 分钟 |
+| `FlowFeedRabbitDeadLetters` | 真实 Rabbit dead 队列 ready 大于 0 | 1 分钟 |
+
+规则可在 Prometheus 中观察 pending/firing；**没有部署 Alertmanager，也未配置邮件、短信、Webhook 或其他外部通知**。这些是本地起始阈值，尚无生产告警噪声和故障响应验证。
+
+## 读取指标时的边界
+
+- HTTP 使用静态路由模式与状态类别作为标签，不使用用户 ID、视频 ID 或查询字符串。共享延迟桶为 5/10/25/50/100/250/500/1000/2500/5000/10000/30000ms 和 `+Inf`；直方图 P95 是桶估计，不能与短样本客户端排序分位数混为一谈。
+- API 请求速率与错误率排除长连接 `GET /api/v1/events` 和 QoS 自上报接口，避免其影响普通业务接口的含义。
+- Outbox 每 5 秒采样，SQL 超时 2 秒；失败时保留上次值，同时暴露最后成功时间与失败次数。先看采样新鲜度，再解读 backlog 为零。
+- Rabbit/Kafka 在 Dispatcher 每 15 秒、API 每 30 秒后台采样，两代理独立运行，单次总预算 5 秒；看板固定选择 Dispatcher，不能把两份样本求和。首次成功前不输出伪造的深度或 lag；失败保留旧值并标明失败及成功时间。Kafka 无提交 offset 依照本消费者 FirstOffset 策略计算，并额外暴露 missing_commits。
+- `/statusz` 只读缓存，HTTP 200 表示报告生成成功，组件和能力须读 JSON；SQL/Redis 探测与 broker 样本分别有时间与语义边界，90 秒过期转 unknown。它不替代 `/readyz` 的关键 SQL 检查，详见 [能力诊断](optimization-health.md)。
+- 播放 QoS 仅接收枚举事件及有界数值，匿名也有速率限制；没有视频/用户维度。它只用于观测，**不写权威行为或热度**。没有真实播放样本时图表可为空；冒烟合成上报只能验证链路，不构成用户体验 SLO。
+- 指标保存在各进程内，重启会归零；短时间窗口可能样本不足。Prometheus 负责历史时序，不会使应用内计数变成耐久业务事实。
+- SSE 断开不全是错误，切页、退出或浏览器休眠也会断开。媒体写入值为 0 表示清理失败后的保护状态，应查看 API 日志并处理存储原因。
+- 本部署是单机监控，尚未提供高可用、远程存储、备份恢复或外部告警闭环。
+
+可直接在 Prometheus 查询 `up`、`flowfeed_outbox_oldest_seconds`、`time() - flowfeed_backlog_last_success_seconds` 与 `flowfeed_media_writes_available`；复杂速率和分位数表达式以已提交看板及告警文件为准，避免文档维护第二套相近公式。

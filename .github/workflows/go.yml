@@ -1,16 +1,126 @@
-name: Go verification
-on: [push, pull_request]
+name: Full-stack verification
+on:
+  push:
+    paths-ignore: ["docs/**", "**/*.md"]
+  pull_request:
+    paths-ignore: ["docs/**", "**/*.md"]
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GOPROXY: https://proxy.golang.org,direct
+      MYSQL_DSN: flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed?charset=utf8mb4&parseTime=true
+      FLOWFEED_TEST_DSN: flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed_test?charset=utf8mb4&parseTime=true
+      FLOWFEED_MIGRATION_TEST_DSN: flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed_migration_ci_test?charset=utf8mb4&parseTime=true
+      FLOWFEED_RETENTION_TEST_DSN: flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed_retention_ci_test?charset=utf8mb4&parseTime=true
+      REDIS_ADDR: 127.0.0.1:6379
+      FLOWFEED_TEST_REDIS: 127.0.0.1:6379
+      RABBIT_URL: amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/
+      RABBIT_MANAGEMENT_URL: http://127.0.0.1:15672
+      FLOWFEED_TEST_RABBIT: amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/
+      KAFKA_BROKERS: 127.0.0.1:9092
+      FLOWFEED_TEST_KAFKA: 127.0.0.1:9092
+      HTTP_ADDR: 127.0.0.1:8080
+      MEDIA_DIR: /tmp/flowfeed-ci-media
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: flowfeed
+          MYSQL_USER: flowfeed
+          MYSQL_PASSWORD: flowfeed_dev
+          MYSQL_ROOT_PASSWORD: root_dev_change_me
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot_dev_change_me --silent"
+          --health-interval=5s --health-timeout=3s --health-retries=30
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+        options: --health-cmd="redis-cli ping" --health-interval=5s --health-timeout=3s --health-retries=20
+      rabbit:
+        image: rabbitmq:4-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: flowfeed
+          RABBITMQ_DEFAULT_PASS: flowfeed_dev
+        ports: ['5672:5672', '15672:15672']
+        options: --health-cmd="rabbitmq-diagnostics -q ping" --health-interval=5s --health-timeout=5s --health-retries=30
+      kafka:
+        image: apache/kafka:4.1.1
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+          KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+        ports: ['9092:9092']
+        options: >-
+          --health-cmd="/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"
+          --health-interval=5s --health-timeout=10s --health-retries=30
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.x'
           cache: true
-      - run: go test -race ./...
-      - run: go vet ./...
-      - run: go build ./cmd/...
+      - name: Install declared frontend dependencies
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Cache declared Go modules for the offline build
+        run: go mod download
+      - name: Prepare isolated SQL test database
+        run: |
+          docker exec -e MYSQL_PWD=root_dev_change_me ${{ job.services.mysql.id }} mysql -uroot -e "CREATE DATABASE flowfeed_test; GRANT ALL ON flowfeed_test.* TO 'flowfeed'@'%'; CREATE DATABASE flowfeed_migration_ci_test; GRANT ALL ON flowfeed_migration_ci_test.* TO 'flowfeed'@'%'; CREATE DATABASE flowfeed_retention_ci_test; GRANT ALL ON flowfeed_retention_ci_test.* TO 'flowfeed'@'%';"
+      - name: Verified frontend and real-service Go race build
+        run: |
+          node scripts/build.mjs --race
+      - name: Run all application processes and real HTTP acceptance
+        shell: bash
+        run: |
+          binary_dir="bin/$(go env GOHOSTOS)-$(go env GOHOSTARCH)"
+          "$binary_dir/migrate"
+          pids=()
+          for app in api dispatcher worker consumer; do
+            "$binary_dir/$app" >"$RUNNER_TEMP/flowfeed-$app.log" 2>&1 &
+            pids+=("$!")
+          done
+          cleanup() { kill "${pids[@]}" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=false
+          for attempt in {1..40}; do
+            if curl -fsS http://127.0.0.1:8080/readyz >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+          "$binary_dir/smoke"
+      - name: Preserve application diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flowfeed-process-logs
+          path: |
+            ${{ runner.temp }}/flowfeed-*.log
+            web/dist/build-manifest.json
+            bin/*/build-manifest.json
+          if-no-files-found: ignore

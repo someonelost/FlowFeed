@@ -1,0 +1,78 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { api, ApiError } from '../api'
+import { useAuthStore } from '../stores/auth'
+import MessagesView from './MessagesView.vue'
+import type { DirectMessage } from '../types'
+
+vi.mock('../api', async importOriginal => ({ ...await importOriginal<typeof import('../api')>(), api: vi.fn() }))
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }) }))
+const route = reactive({ params: { id: '8' } })
+let pinia: ReturnType<typeof createPinia>
+const receipt: DirectMessage = { id: 42, sender_id: 7, recipient_id: 8, body: '你好，分享一段新灵感。', created_at: 1, read: false }
+beforeEach(() => {
+  pinia = createPinia(); setActivePinia(pinia)
+  useAuthStore().setUser({ id: 7, username: 'owner', display_name: '本人', bio: '', role: 'user', created_at: 1 })
+  route.params.id = '8'; vi.mocked(api).mockReset()
+})
+function response(path: string): unknown {
+  if (path.endsWith('/profile')) return { user: { id: Number(path.split('/')[2]), username: 'peer', display_name: '对方', bio: '', role: 'user', created_at: 1 } }
+  if (path.includes('conversations')) return { items: [], has_more: false, total_unread: 0 }
+  return { items: [], has_more: false, next_before_id: 0 }
+}
+const render = () => mount(MessagesView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
+
+it('retries an uncertain send with the original request identity and inserts the receipt once', async () => {
+  let attempts = 0
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path === '/users/8/messages' && options?.method === 'POST') {
+      if (++attempts === 1) throw new ApiError('网络连接失败，请重试。', 0)
+      return receipt as never
+    }
+    return response(path) as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.find('#message-draft').setValue(receipt.body)
+  await wrapper.find('form').trigger('submit'); await flushPromises()
+  expect((wrapper.find('#message-draft').element as HTMLTextAreaElement).value).toBe(receipt.body)
+  await wrapper.find('form').trigger('submit'); await flushPromises()
+  const sends = vi.mocked(api).mock.calls.filter(([path, options]) => path === '/users/8/messages' && options?.method === 'POST')
+  expect(sends).toHaveLength(2)
+  expect(sends[0]![1]?.body).toEqual(sends[1]![1]?.body)
+  expect(wrapper.findAll('.message-bubble')).toHaveLength(1)
+  expect((wrapper.find('#message-draft').element as HTMLTextAreaElement).value).toBe('')
+  wrapper.unmount()
+})
+
+it('a previous peer send cannot clear the next conversation draft', async () => {
+  let finish!: (value: unknown) => void
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path === '/users/8/messages' && options?.method === 'POST') return new Promise(yes => { finish = yes })
+    return response(path) as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.find('#message-draft').setValue(receipt.body)
+  await wrapper.find('form').trigger('submit')
+  route.params.id = '9'; await flushPromises()
+  expect(wrapper.find('#message-draft').attributes('disabled')).toBeUndefined()
+  await wrapper.find('#message-draft').setValue('这是给新对方的草稿')
+  finish(receipt); await flushPromises()
+  expect((wrapper.find('#message-draft').element as HTMLTextAreaElement).value).toBe('这是给新对方的草稿')
+  expect(wrapper.find('.message-bubble').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('explains mutual-follow requirements on a forbidden send without discarding the draft', async () => {
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path.endsWith('/messages') && options?.method === 'POST') throw new ApiError('无权执行此操作', 403)
+    return response(path) as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.find('#message-draft').setValue('这条消息尚不能发送')
+  await wrapper.find('form').trigger('submit'); await flushPromises()
+  expect(wrapper.text()).toContain('双方互相关注后才能发送私信')
+  expect((wrapper.find('#message-draft').element as HTMLTextAreaElement).value).toBe('这条消息尚不能发送')
+  wrapper.unmount()
+})

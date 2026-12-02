@@ -1,0 +1,97 @@
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { api, errorMessage, isAbort } from '../api'
+import { useAuthStore } from '../stores/auth'
+import type { Card, Page } from '../types'
+
+export function appendUnique(existing: Card[], incoming: Card[]): Card[] {
+  const seen = new Set(existing.map(item => item.video.id))
+  return [...existing, ...incoming.filter(item => {
+    if (seen.has(item.video.id) || item.video.status !== 'published') return false
+    seen.add(item.video.id)
+    return true
+  })]
+}
+
+export function useFeed() {
+  const route = useRoute()
+  const auth = useAuthStore()
+  const items = ref<Card[]>([])
+  const index = ref(0)
+  const loading = ref(false)
+  const switching = ref(false)
+  const error = ref('')
+  const hasMore = ref(true)
+  const current = computed(() => items.value[index.value])
+  const mode = computed(() => String(route.name || 'feed'))
+  let cursor = '', generation = 0
+  let controller: AbortController | undefined
+
+  async function loadMore(): Promise<void> {
+    if (loading.value || !hasMore.value) return
+    const version = generation, epoch = auth.epoch
+    loading.value = true
+    error.value = ''
+    controller = new AbortController()
+    try {
+      const query = new URLSearchParams({ limit: '12' })
+      if (cursor) query.set('cursor', cursor)
+      if (mode.value === 'following') query.set('mode', 'following')
+      const path = mode.value === 'hot' ? '/hot' : mode.value === 'favorites' ? '/me/favorites' : mode.value === 'following' ? '/feed' : '/recommendations'
+      const page = await api<Page>(path + '?' + query, { signal: controller.signal })
+      if (generation !== version || auth.epoch !== epoch) return
+      if (page.has_more && (!page.next_cursor || page.next_cursor === cursor)) throw new Error('翻页信息未前进，请刷新后重试。')
+      items.value = appendUnique(items.value, page.items)
+      cursor = page.next_cursor || ''
+      hasMore.value = page.has_more
+      // Only the active/adjacent players are mounted; retain a bounded history.
+      const discard = Math.min(Math.max(0, items.value.length - 200), Math.max(0, index.value - 40))
+      if (discard) { items.value.splice(0, discard); index.value -= discard }
+    } catch (cause) {
+      if (generation === version && auth.epoch === epoch && !isAbort(cause)) error.value = errorMessage(cause)
+    } finally {
+      if (generation === version) loading.value = false
+    }
+  }
+
+  async function reset(): Promise<void> {
+    controller?.abort()
+    const version = ++generation, epoch = auth.epoch
+    items.value = []; index.value = 0; cursor = ''; hasMore.value = true; loading.value = false; switching.value = false; error.value = ''
+    if ((mode.value === 'following' || mode.value === 'favorites') && !auth.user) { hasMore.value = false; return }
+    const sharedID = Number(route.query.video)
+    if (route.query.video !== undefined && (!Number.isSafeInteger(sharedID) || sharedID <= 0)) {
+      error.value = '作品链接无效，请检查链接或重新浏览。'; hasMore.value = false; return
+    }
+    if (sharedID > 0) {
+      controller = new AbortController(); loading.value = true
+      try {
+        const item = await api<Card>('/videos/' + sharedID + '/card', { signal: controller.signal })
+        if (generation !== version || auth.epoch !== epoch) return
+        items.value = [item]
+      } catch (cause) {
+        if (generation !== version || auth.epoch !== epoch) return
+        if (!isAbort(cause)) { error.value = errorMessage(cause, '此作品暂时无法打开。'); hasMore.value = false }
+        return
+      } finally { if (generation === version) loading.value = false }
+    }
+    if (generation === version) await loadMore()
+  }
+
+  async function advance(direction: -1 | 1): Promise<void> {
+    if (switching.value) return
+    if (direction < 0) { index.value = Math.max(0, index.value - 1); return }
+    const version = generation
+    switching.value = true
+    try {
+      if (index.value + 1 >= items.value.length && hasMore.value) await loadMore()
+      if (generation !== version) return
+      if (index.value + 1 < items.value.length) index.value++
+      if (items.value.length - index.value <= 3 && hasMore.value) void loadMore()
+    } finally { if (generation === version) switching.value = false }
+  }
+
+  watch([mode, () => route.query.video, () => auth.epoch], () => { void reset() }, { immediate: true })
+  onScopeDispose(() => { generation++; controller?.abort() })
+  return { items, index, current, mode, loading, switching, error, hasMore, advance, reset, loadMore }
+}

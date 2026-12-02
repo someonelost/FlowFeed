@@ -1,0 +1,78 @@
+{
+  "time": "2026-12-02T10:24:10Z",
+  "go": "go1.27.4",
+  "os": "windows",
+  "logical_cpus": 24,
+  "targets": [
+    {
+      "url": "http://127.0.0.1:8080/api/v1/feed?limit=12",
+      "requests": 60,
+      "failed": 0,
+      "http_statuses": {
+        "200": 60
+      },
+      "p50_ms": 4.1508,
+      "p95_ms": 7.9593,
+      "p99_ms": 10.3082
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/recommendations?limit=12",
+      "requests": 60,
+      "failed": 0,
+      "http_statuses": {
+        "200": 60
+      },
+      "p50_ms": 5.771,
+      "p95_ms": 16.2287,
+      "p99_ms": 17.5222
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/hot?limit=12",
+      "requests": 60,
+      "failed": 0,
+      "http_statuses": {
+        "200": 60
+      },
+      "p50_ms": 1.9267,
+      "p95_ms": 5.6961,
+      "p99_ms": 10.0315
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/search?limit=12\u0026q=Vue",
+      "requests": 60,
+      "failed": 0,
+      "http_statuses": {
+        "200": 60
+      },
+      "p50_ms": 3.2153,
+      "p95_ms": 4.4121,
+      "p99_ms": 4.8594
+    }
+  ],
+  "request_limit": 100000,
+  "requests": 240,
+  "concurrency": 4,
+  "failed": 0,
+  "http_statuses": {
+    "200": 240
+  },
+  "errors": {},
+  "warmup": {
+    "requested": 4,
+    "completed": 4,
+    "failed": 0
+  },
+  "requested_duration_seconds": 60,
+  "scheduling_elapsed_seconds": 60.0002887,
+  "elapsed_seconds": 60.0008055,
+  "configured_requests_per_second": 4,
+  "requests_per_second": 3.999946300720913,
+  "termination_reason": "duration_elapsed",
+  "early_stop": false,
+  "duration_completed": true,
+  "max_response_body_bytes": 2097152,
+  "p50_ms": 3.6447,
+  "p95_ms": 8.8445,
+  "p99_ms": 16.6963,
+  "note": "Local GET sample; record data scale, cache state and co-located services. Elapsed includes bounded in-flight drain; scheduling duration excludes warmup. Percentiles include failed attempts. No capacity or distributed-failure guarantee."
+}

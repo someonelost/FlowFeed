@@ -1,0 +1,7 @@
+--- FAIL: TestEveryProductionArtifactIsEmbeddedAndServed (0.04s)
+    handler_test.go:25: production artifact assets/_plugin-vue_export-helper-BDNMzG2s.js not embedded intact: open assets/_plugin-vue_export-helper-BDNMzG2s.js: file does not exist
+    handler_test.go:34: production artifact assets/_plugin-vue_export-helper-BDNMzG2s.js: status 404 or content mismatch
+    handler_test.go:37: production script assets/_plugin-vue_export-helper-BDNMzG2s.js has wrong MIME: text/plain; charset=utf-8
+FAIL
+FAIL	flowfeed/web	1.012s
+FAIL

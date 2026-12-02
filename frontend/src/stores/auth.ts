@@ -1,0 +1,72 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { api, ApiError, setSessionHooks } from '../api'
+import type { User } from '../types'
+import { useUIStore } from './ui'
+
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref<User | null>(null)
+  const epoch = ref(0)
+  const ready = ref(false)
+  const ui = useUIStore()
+  let initializing: Promise<void> | null = null
+
+  function setUser(next: User | null): void {
+    if (user.value?.id !== next?.id) epoch.value++
+    user.value = next
+    ready.value = true
+  }
+  setSessionHooks({
+    epoch: () => epoch.value,
+    unauthorized(version) {
+      if (epoch.value !== version || !user.value) return
+      setUser(null)
+      ui.toast('登录状态已失效，请重新登录。')
+      ui.authOpen = true
+    },
+  })
+
+  async function ensure(): Promise<void> {
+    if (ready.value) return
+    if (initializing) return initializing
+    const version = epoch.value
+    initializing = (async () => {
+      try {
+        const current = await api<User>('/me')
+        if (epoch.value === version) setUser(current)
+      } catch (error) {
+        if (epoch.value !== version) return
+        if (error instanceof ApiError && error.status === 401) setUser(null)
+        else { ready.value = true; ui.toast('暂时无法读取登录状态，可以稍后重试。') }
+      } finally { initializing = null }
+    })()
+    return initializing
+  }
+
+  async function login(username: string, password: string, displayName?: string): Promise<void> {
+    const version = epoch.value
+    if (displayName !== undefined) await api('/auth/register', { method: 'POST', body: { username, password, display_name: displayName || username } })
+    let result: { user: User }
+    try { result = await api<{ user: User }>('/auth/login', { method: 'POST', body: { username, password } }) }
+    catch (cause) {
+      if (displayName !== undefined) throw new ApiError('账号已创建，登录暂未完成，请直接重试登录。', cause instanceof ApiError ? cause.status : 0, 'registered_login_failed')
+      throw cause
+    }
+    if (epoch.value !== version) return
+    setUser(result.user)
+    ui.authOpen = false
+  }
+
+  async function logout(): Promise<void> {
+    const version = epoch.value
+    await api('/auth/logout', { method: 'POST' })
+    if (epoch.value === version) setUser(null)
+  }
+
+  function requireUser(): boolean {
+    if (user.value) return true
+    ui.authOpen = true
+    return false
+  }
+  return { user, epoch, ready, ensure, login, logout, setUser, requireUser }
+})

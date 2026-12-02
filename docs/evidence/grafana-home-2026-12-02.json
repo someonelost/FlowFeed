@@ -1,0 +1,139 @@
+{
+  "date": "2026-12-02",
+  "before": "Grafana unified welcome page; no custom home dashboard",
+  "change": "GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH points to existing provisioned JSON",
+  "homeRedirect": "/d/default-home-dashboard/a9cfba7",
+  "dashboardTitle": "FlowFeed · 用户体验与可靠性",
+  "grafanaDatasourceQueries": [
+    {
+      "id": 1,
+      "title": "API 请求速率",
+      "status": 200,
+      "frames": 1,
+      "points": 134
+    },
+    {
+      "id": 2,
+      "title": "API P95 延迟",
+      "status": 200,
+      "frames": 1,
+      "points": 134
+    },
+    {
+      "id": 3,
+      "title": "API 服务端错误率",
+      "status": 200,
+      "frames": 1,
+      "points": 63
+    },
+    {
+      "id": 4,
+      "title": "Outbox 待投递",
+      "status": 200,
+      "frames": 1,
+      "points": 135
+    },
+    {
+      "id": 5,
+      "title": "Outbox 最老等待",
+      "status": 200,
+      "frames": 1,
+      "points": 135
+    },
+    {
+      "id": 6,
+      "title": "Outbox 终态失败",
+      "status": 200,
+      "frames": 1,
+      "points": 135
+    },
+    {
+      "id": 7,
+      "title": "后台任务处理速率",
+      "status": 200,
+      "frames": 1,
+      "points": 135
+    },
+    {
+      "id": 8,
+      "title": "Kafka 行为处理速率",
+      "status": 200,
+      "frames": 1,
+      "points": 134
+    },
+    {
+      "id": 9,
+      "title": "后台处理错误",
+      "status": 200,
+      "frames": 3,
+      "points": 134
+    },
+    {
+      "id": 10,
+      "title": "播放启动 P95",
+      "status": 200,
+      "frames": 1,
+      "points": 134
+    },
+    {
+      "id": 11,
+      "title": "播放卡顿时长",
+      "status": 200,
+      "frames": 1,
+      "points": 134
+    },
+    {
+      "id": 12,
+      "title": "视频丢帧比例",
+      "status": 200,
+      "frames": 1,
+      "points": 134
+    },
+    {
+      "id": 13,
+      "title": "播放失败速率",
+      "status": 200,
+      "frames": 1,
+      "points": 134
+    },
+    {
+      "id": 14,
+      "title": "进程抓取状态",
+      "status": 200,
+      "frames": 3,
+      "points": 135
+    },
+    {
+      "id": 15,
+      "title": "Outbox 采样新鲜度",
+      "status": 200,
+      "frames": 1,
+      "points": 135
+    },
+    {
+      "id": 16,
+      "title": "SSE 活跃连接",
+      "status": 200,
+      "frames": 1,
+      "points": 135
+    },
+    {
+      "id": 17,
+      "title": "SSE 断开速率",
+      "status": 200,
+      "frames": 1,
+      "points": 134
+    },
+    {
+      "id": 18,
+      "title": "媒体写入可用",
+      "status": 200,
+      "frames": 1,
+      "points": 135
+    }
+  ],
+  "browser": "PASS: logged in, reproduced unified welcome page; after configuration root redirects to FlowFeed dashboard. Observed real API request-rate and P95 curves, explicit legend values (0 req/s, 4.75 ms and 0% at inspection), percentage axis 0–100%. No browser console errors since final navigation. Other panel queries verified through Grafana datasource API; not claiming all 18 panels were visually inspected.",
+  "noBusinessDataGenerated": true,
+  "dashboardVersion": 3,
+  "readability": "Live dashboard confirms last non-null legend calculations and explicit labels on all 18 panels; ratio/state axes 0–1; no synthetic data or zero-filling"
+}

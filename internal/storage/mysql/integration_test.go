@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"flowfeed/internal/domain"
+	"flowfeed/internal/platform"
 	driver "github.com/go-sql-driver/mysql"
 )
 
@@ -43,25 +43,21 @@ func integrationStore(t *testing.T) *Store {
 	if err = db.PingContext(ctx); err != nil {
 		t.Fatalf("test MySQL unavailable: %v", err)
 	}
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "001_init.sql"))
-	if err != nil {
+	// Use the same version/checksum/locking contract as deployment. Replaying
+	// raw DDL per test is not safe once migrations include CREATE INDEX or ALTER.
+	if err := platform.Migrate(ctx, db); err != nil {
+		t.Fatalf("test schema migration: %v", err)
+	}
+	for _, table := range []string{"upload_parts", "upload_sessions", "media_assets", "media_usage", "realtime_events", "realtime_heads", "direct_messages", "publish_requests", "consumer_inbox", "outbox", "reaction_commands", "reaction_intents", "behavior_events", "behavior_requests", "heat_buckets", "notifications", "feed_inbox", "comments", "reactions", "follows", "author_delivery", "video_counts", "videos", "sessions", "users"} {
+		if _, err = db.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE media_budget SET used_bytes=0,object_count=0 WHERE singleton=1`); err != nil {
 		t.Fatal(err)
 	}
-	var lines []string
-	for _, line := range strings.Split(string(raw), "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
-			lines = append(lines, line)
-		}
-	}
-	for _, stmt := range strings.Split(strings.Join(lines, "\n"), ";") {
-		if strings.TrimSpace(stmt) != "" {
-			if _, err = db.ExecContext(ctx, stmt); err != nil {
-				t.Fatalf("migration failed: %v", err)
-			}
-		}
-	}
-	for _, table := range []string{"consumer_inbox", "outbox", "behavior_events", "behavior_requests", "heat_buckets", "notifications", "feed_inbox", "comments", "reactions", "follows", "author_delivery", "video_counts", "videos", "sessions", "users"} {
-		if _, err = db.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+	if rowsCount(t, New(db), `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='heat_projection'`) > 0 {
+		if _, err = db.ExecContext(ctx, `UPDATE heat_projection SET version=0 WHERE singleton=1`); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -78,12 +74,20 @@ func fixtureUsersVideo(t *testing.T, s *Store) (domain.User, domain.User, domain
 	if err != nil {
 		t.Fatal(err)
 	}
+	fixtureMedia(t, s, u.ID, fmt.Sprintf("/media/%d/x.mp4", u.ID))
 	v, err := s.CreateVideo(ctx, domain.Video{AuthorID: u.ID, Title: "sample", MediaPath: fmt.Sprintf("/media/%d/x.mp4", u.ID), PublishedAt: domain.NowMS(), CreatedAt: domain.NowMS()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return u, a, v
 }
+func fixtureMedia(t *testing.T, s *Store, owner int64, path string) {
+	t.Helper()
+	if err := s.AdoptMedia(context.Background(), domain.MediaAsset{Path: path, UserID: owner, Size: 24, CreatedAt: domain.NowMS()}, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func rowsCount(t *testing.T, s *Store, query string, args ...any) int64 {
 	t.Helper()
 	var n int64

@@ -1,0 +1,10 @@
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	outbox	NULL	range	ix_outbox_target_due	ix_outbox_target_due	36	NULL	8	33.33	Using index condition
+version	file_name	dirty	completed_statements	statement_count
+1	001_init.sql	0	15	15
+2	002_reaction_commands.sql	0	2	2
+3	003_heat_projection.sql	0	2	2
+5	005_publish_requests.sql	0	1	1
+6	006_upload_sessions.sql	0	6	6
+7	007_discovery_social.sql	0	3	3
+8	008_outbox_target_index.sql	0	1	1

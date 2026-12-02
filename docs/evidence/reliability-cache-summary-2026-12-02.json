@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-02",
+  "original_baseline": "7b20402",
+  "source_state": "local working tree; Git author identity not configured",
+  "downloads_performed": false,
+  "image": "sha256:3c6bb15a07e9ed3db0863596a2af6d52d250ea493331c0b55bfb991fff0d011b",
+  "race": {
+    "command": "go test -race -p=2 ./... -count=1 -v",
+    "real_service_tests_passed": 24,
+    "skipped": 0,
+    "exit_code": 0,
+    "source_log": "reliability-cache-race-2026-12-02.log",
+    "subsequent_targeted_checks": [
+      "corrected same-minute hot expiry regression: Linux race PASS",
+      "migration parser and API/worker/consumer entry tests: Linux race PASS"
+    ]
+  },
+  "unit_build_checks": [
+    "go test ./... -count=1",
+    "go vet ./...",
+    "go build ./cmd/...",
+    "go mod verify",
+    "node --check web/app.js",
+    "node --test web/app_test.js: 6 PASS",
+    "docker compose config --quiet",
+    "git diff --check"
+  ],
+  "migration": {
+    "users_before": 9,
+    "users_after": 9,
+    "videos_before": 5,
+    "videos_after": 5,
+    "outbox_before": 56,
+    "outbox_after": 56,
+    "new_tables": [
+      "reaction_intents",
+      "reaction_commands",
+      "heat_projection"
+    ],
+    "parser_issue": "comment semicolon split defect found and fixed before successful retry"
+  },
+  "smoke": {
+    "exit_code": 0,
+    "video_id": 6,
+    "source_log": "reliability-cache-smoke-2026-12-02.log",
+    "includes": [
+      "202 durable receipts and retry identity",
+      "owner favorite intent overlay",
+      "applied command statuses",
+      "Rabbit counters/fanout",
+      "Kafka duplicate view and durable heat",
+      "hot rank and deletion/ownership"
+    ]
+  },
+  "live_projection_recovery": {
+    "sql_version": 6,
+    "redis_version_before_rebuild": 4,
+    "dirty_before": "1",
+    "redis_version_after_hot_read": 6,
+    "dirty_after": "0"
+  },
+  "boundaries": [
+    "not production capacity validation",
+    "not exhaustive distributed fault proof",
+    "no remote GitHub Actions execution"
+  ]
+}
