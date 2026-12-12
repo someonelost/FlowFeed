@@ -35,7 +35,6 @@ onBeforeUnmount(() => { generation++; controller?.abort() })
   <section class="page-panel search-page">
     <div class="page-heading">
       <div>
-        <p class="eyebrow">EXPLORE / FIND YOUR MOMENT</p>
         <h1>{{ query ? '“' + query + '” 的搜索结果' : '发现更多内容' }}</h1>
         <p class="muted">搜索作品标题与介绍，最多 80 个字符。</p>
       </div>

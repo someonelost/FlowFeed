@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
+import Icon from '../components/Icon.vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { errorMessage, isAbort } from '../api'
 import { useAuthStore } from '../stores/auth'
@@ -10,6 +11,15 @@ const auth = useAuthStore(), ui = useUIStore(), router = useRouter(), task = use
 const title = ref(''), description = ref(''), video = ref<File>(), cover = ref<File>(), inputError = ref('')
 const videoInput = ref<HTMLInputElement>(), coverInput = ref<HTMLInputElement>()
 const removing = ref('')
+const preview = ref(''), poster = ref('')
+watch([video, cover], ([clip, image], _, onCleanup) => {
+  preview.value = clip ? URL.createObjectURL(clip) : ''
+  poster.value = image ? URL.createObjectURL(image) : ''
+  onCleanup(() => {
+    if (preview.value) URL.revokeObjectURL(preview.value)
+    if (poster.value) URL.revokeObjectURL(poster.value)
+  })
+})
 onMounted(() => { void task.refreshActive() })
 watch(() => auth.epoch, () => { video.value = undefined; cover.value = undefined; title.value = ''; description.value = ''; inputError.value = ''; removing.value = ''; if (videoInput.value) videoInput.value.value = ''; if (coverInput.value) coverInput.value.value = ''; void task.refreshActive() })
 onBeforeRouteLeave(() => {
@@ -57,9 +67,7 @@ async function discard(id: string): Promise<void> {
 <template>
   <section class="upload-page page-section">
     <header>
-      <p class="eyebrow">CREATE / SHARE</p>
-      <h1>发布一个新视角</h1>
-      <p class="muted">分片校验、可靠续传。让每一份创作完整抵达。</p>
+      <h1>发布作品</h1>
     </header>
 
     <div v-if="!auth.user" class="upload-login">
@@ -70,7 +78,7 @@ async function discard(id: string): Promise<void> {
     <form v-else class="upload-layout" novalidate @submit.prevent="submit">
       <fieldset :disabled="task.busy.value" class="upload-fields">
         <label class="file-drop">
-          选择视频 <span class="muted">MP4 / WebM · 最大 128 MB</span>
+          <Icon name="ImagePlay" />选择视频 <span class="muted">MP4 / WebM · 最大 128 MB</span>
           <input ref="videoInput" type="file" accept="video/mp4,video/webm" @change="choose($event, 'video')">
           <strong v-if="video">{{ video.name }} · {{ (video.size / 1024 / 1024).toFixed(1) }} MB</strong>
         </label>
@@ -90,11 +98,11 @@ async function discard(id: string): Promise<void> {
       </fieldset>
 
       <aside class="upload-progress-panel">
-        <p class="eyebrow">UPLOAD STATUS</p>
+        <video v-if="preview" class="local-preview" :src="preview" :poster="poster || undefined" preload="metadata" muted controls playsinline aria-label="发布前预览"></video>
         <h2>{{ task.phaseText.value }}</h2>
-        <p class="muted">{{ task.fileLabel.value || '每个分片最大 4 MB，服务端逐片确认。' }}</p>
+        <p class="muted">{{ task.fileLabel.value || '请先选择视频。' }}</p>
         <progress :value="task.percent.value" max="100" aria-label="已确认媒体分片比例"></progress>
-        <strong>{{ task.percent.value }}% <span class="muted">媒体已确认</span></strong>
+        <strong>{{ task.percent.value }}% <span class="muted">已上传</span></strong>
         <p v-if="inputError || task.error.value" class="form-error" role="alert">{{ inputError || task.error.value }}</p>
         <div class="upload-actions">
           <button class="button primary" :disabled="task.busy.value" type="submit">
@@ -102,7 +110,7 @@ async function discard(id: string): Promise<void> {
           </button>
           <button v-if="task.canPause.value" class="button ghost" type="button" @click="task.pause">暂停上传</button>
         </div>
-        <p class="upload-note">刷新或离开后，请重新选择同一个原文件。浏览器不会替你保存文件权限；已确认分片会保留 24 小时。发布重试使用同一操作编号，避免重复作品。</p>
+        <p class="upload-note">已上传的进度保留 24 小时。离开后重新选择原文件即可续传。</p>
       </aside>
     </form>
 
@@ -133,15 +141,18 @@ async function discard(id: string): Promise<void> {
 
 <style scoped>
 .upload-page { max-width: 1160px; margin: 0 auto; padding: 32px 24px 64px; }
-.upload-page h1 { font-size: clamp(26px, 4vw, 38px); margin: 8px 0; }
+.upload-page h1 { font-size: 28px; margin: 8px 0; }
 .upload-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, .8fr); gap: 24px; margin-top: 28px; align-items: start; }
-.upload-fields { display: grid; gap: 20px; padding: 24px; margin: 0; border: 1px solid #ffffff15; border-radius: 18px; background: var(--surface); min-width: 0; }
+.upload-fields { display: grid; gap: 20px; padding: 24px; margin: 0; border: 1px solid #ffffff15; border-radius: 8px; background: var(--surface); min-width: 0; }
 .upload-fields label { display: grid; gap: 8px; font-size: 14px; }
 .upload-fields input:not([type=file]), .upload-fields textarea { padding: 12px; border: 1px solid #ffffff20; border-radius: 10px; background: #ffffff06; color: var(--text); font: inherit; resize: vertical; }
-.file-drop { padding: 28px 20px; border: 1px dashed #ffffff30; border-radius: 12px; background: #ffffff04; }
+.file-drop { padding: 28px 20px; border: 1px dashed #60eadb77; border-radius: 8px; background: #68f1e109; }
+.file-drop svg { color: var(--accent); font-size: 28px; }
+.local-preview { display: block; width: 100%; max-height: 32dvh; background: #06080a; margin-bottom: 14px; }
+.file-drop input::file-selector-button { background: var(--accent-soft); color: var(--accent); padding: 8px 12px; margin-right: 12px; border: 0; cursor: pointer; }
 .file-drop input { max-width: 100%; font-size: 12px; color: var(--muted); }
 .file-drop strong { font-size: 13px; overflow-wrap: anywhere; }
-.upload-progress-panel { padding: 24px; border-radius: 18px; background: var(--surface); border: 1px solid #ffffff15; }
+.upload-progress-panel { padding: 24px; border-radius: 8px; background: var(--surface); border: 1px solid #ffffff15; }
 .upload-progress-panel h2 { margin: 10px 0; font-size: 21px; }
 .upload-progress-panel progress { width: 100%; height: 8px; accent-color: var(--accent); margin: 20px 0 8px; }
 .upload-progress-panel strong { font-size: 22px; }
@@ -155,9 +166,8 @@ async function discard(id: string): Promise<void> {
 .upload-pending-row > div { min-width: 0; overflow-wrap: anywhere; }
 .upload-pending-row p { font-size: 12px; margin: 5px 0 0; }
 .upload-pending-row button { flex-shrink: 0; }
-.upload-login { padding: 28px; margin-top: 28px; border: 1px solid #ffffff15; border-radius: 18px; background: var(--surface); }
+.upload-login { padding: 28px; margin-top: 28px; border: 1px solid #ffffff15; border-radius: 8px; background: var(--surface); }
 .muted { color: var(--muted); font-size: 13px; }
-.eyebrow { color: var(--accent); font-size: 11px; letter-spacing: .18em; }
 .form-error { color: #ff9984; font-size: 13px; line-height: 1.7; }
 @media (max-width: 760px) { .upload-page { padding: 20px 16px 80px; } .upload-layout { grid-template-columns: 1fr; } .upload-fields, .upload-progress-panel { padding: 18px; } }
 </style>

@@ -64,7 +64,6 @@ onBeforeUnmount(() => { mounted = false; sequence++; controller?.abort() })
   <section class="page-panel notification-page">
     <div class="page-heading">
       <div>
-        <p class="eyebrow">STAY CONNECTED</p>
         <h1>消息通知<span v-if="unread" class="heading-count">{{ unread }} 条未读</span>
         </h1>
         <p class="muted">每一次互动，都是一次新的连接。</p>
@@ -93,7 +92,6 @@ onBeforeUnmount(() => { mounted = false; sequence++; controller?.abort() })
       </article>
     </div>
     <div v-if="!busy && !error && !items.length" class="empty-state surface">
-      <p class="eyebrow">NOTHING YET</p>
       <h2>这里暂时很安静</h2>
       <p class="muted">有人关注或与你互动后，通知会显示在这里。</p>
       <RouterLink class="button ghost" to="/">去发现新的创作者</RouterLink>

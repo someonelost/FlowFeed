@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { errorMessage } from './api'
 import Icon from './components/Icon.vue'
@@ -22,15 +22,19 @@ const navigation = [
   { path: '/hot', name: 'hot', icon: 'Flame', label: '一小时热榜', short: '热榜' },
   { path: '/favorites', name: 'favorites', icon: 'Bookmark', label: '我的收藏', short: '收藏' },
 ] as const
-const pageLabels: Record<string, string> = { profile: '创作者主页', publish: '发布作品', settings: '账号与安全', notifications: '消息通知', messages: '私信', search: '搜索发现' }
-const currentLabel = computed(() => navigation.find(item => item.name === route.name)?.label || pageLabels[String(route.name)] || '继续探索')
 watch(() => auth.epoch, () => {
   menuOpen.value = false; activity.start()
   if (!auth.user && route.meta.auth) void router.replace('/')
 })
 watch(() => route.query.q, value => { if (typeof value === 'string') search.value = value }, { immediate: true })
 watch(() => route.fullPath, () => { menuOpen.value = false })
-function submitSearch(): void { const q = search.value.trim(); if (q) void router.push({ name: 'search', query: { q } }) }
+const searchInput = ref<HTMLInputElement>()
+function submitSearch(): void {
+  const q = search.value.trim()
+  if (!q) return
+  searchInput.value?.blur()
+  void router.push({ name: 'search', query: { q } })
+}
 function outside(event: PointerEvent): void { if (!accountControl.value?.contains(event.target as Node)) menuOpen.value = false }
 function visibility(): void { if (document.hidden) activity.stop(); else activity.start() }
 async function openMenu(last = false): Promise<void> {
@@ -68,64 +72,55 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app-shell">
-    <aside class="sidebar">
-      <RouterLink class="brand" to="/" aria-label="FlowFeed 首页">
-        <span class="brand-mark">F</span>
-        <span>FlowFeed<span class="brand-dot">.</span>
-        </span>
+    <header class="app-header">
+      <RouterLink class="brand" to="/" aria-label="STRATA 叠境首页">
+        <img src="./assets/strata.svg" alt="STRATA" width="153" height="29">
+        <strong>叠境</strong>
       </RouterLink>
       <nav class="primary-nav" aria-label="主要导航">
-        <RouterLink v-for="item in navigation" :key="item.name" class="nav-item" :class="{ 'is-active': route.name === item.name }" :to="item.path">
+        <RouterLink v-for="item in navigation" :key="item.name" class="nav-item" :class="{ 'is-active': route.name === item.name }" :to="item.path" :title="item.label">
           <Icon class="nav-icon" :name="item.icon" />
-          <span class="full-label">{{ item.label }}</span><span class="short-label">{{ item.short }}</span>
+          {{ item.short }}
         </RouterLink>
       </nav>
-      <div v-if="auth.user" class="sidebar-divider">
-      </div>
-      <nav v-if="auth.user" class="secondary-nav" aria-label="个人导航">
-        <RouterLink class="nav-item" :class="{ 'is-active': route.name === 'notifications' }" to="/notifications">
-          <Icon class="nav-icon" name="Bell" />通知<span v-if="activity.notificationsUnread" class="badge">{{ Math.min(activity.notificationsUnread, 99) }}{{ activity.notificationsUnread > 99 ? '+' : '' }}</span>
-        </RouterLink>
-        <RouterLink class="nav-item" :class="{ 'is-active': route.name === 'messages' }" to="/messages">
-          <Icon class="nav-icon" name="Mail" />私信<span v-if="activity.messagesUnread" class="badge">{{ Math.min(activity.messagesUnread, 99) }}</span>
-        </RouterLink>
-        <RouterLink class="nav-item" :to="'/users/' + auth.user.id">
-          <Icon class="nav-icon" name="UserRound" />我的主页</RouterLink>
-      </nav>
-    </aside>
-    <div class="app-main">
-      <header class="app-header">
-        <p class="header-location">{{ currentLabel }}</p>
+      <div class="header-actions">
         <form class="search-form" role="search" @submit.prevent="submitSearch">
           <label class="sr-only" for="global-search">搜索作品</label>
-          <input id="global-search" v-model="search" type="search" placeholder="搜索作品" maxlength="80">
-          <button type="submit" aria-label="搜索"><Icon name="Search" /></button>
+          <input id="global-search" ref="searchInput" @keydown.esc="searchInput?.blur()" v-model="search" type="search" placeholder="搜索作品" maxlength="80">
+          <button type="submit" aria-label="搜索" title="搜索" @click="!search.trim() && searchInput?.focus()"><Icon name="Search" /></button>
         </form>
-        <div class="header-actions">
-          <RouterLink class="button primary header-publish" to="/publish">
-            <Icon name="Plus" /> 发布作品</RouterLink>
-          <div v-if="auth.user" ref="accountControl" class="account-control" @keydown="menuKey" @focusout="focusOut">
-            <button ref="trigger" class="account-trigger" :aria-label="'用户菜单：' + (auth.user.display_name || auth.user.username)" aria-haspopup="menu" :aria-expanded="menuOpen" aria-controls="account-menu" @click="toggleMenu" @keydown.down.prevent="openMenu()" @keydown.up.prevent="openMenu(true)">
-              <span class="avatar avatar-small">{{ (auth.user.display_name || auth.user.username).slice(0, 1) }}</span>
-              <span class="account-name">{{ auth.user.display_name || auth.user.username }}</span>
-              <Icon name="ChevronDown" />
-            </button>
-            <div v-if="menuOpen" id="account-menu" ref="menu" class="account-menu" role="menu">
-              <RouterLink role="menuitem" :to="'/users/' + auth.user.id">我的主页</RouterLink>
-              <RouterLink role="menuitem" to="/settings">资料与安全</RouterLink>
-              <RouterLink role="menuitem" to="/notifications">通知中心<span v-if="activity.notificationsUnread" class="badge">{{ Math.min(activity.notificationsUnread, 99) }}{{ activity.notificationsUnread > 99 ? '+' : '' }}</span></RouterLink>
-              <RouterLink role="menuitem" to="/messages">私信<span v-if="activity.messagesUnread" class="badge">{{ Math.min(activity.messagesUnread, 99) }}{{ activity.messagesUnread > 99 ? '+' : '' }}</span></RouterLink>
-              <button role="menuitem" :disabled="loggingOut" @click="logout">{{ loggingOut ? '正在退出…' : '退出登录' }}</button>
-            </div>
+        <RouterLink class="header-publish" to="/publish" aria-label="发布作品" title="发布作品">
+          <Icon name="Plus" /><span>发布</span>
+        </RouterLink>
+        <nav v-if="auth.user" class="secondary-nav" aria-label="个人导航">
+          <RouterLink to="/notifications" aria-label="通知" title="通知">
+            <Icon name="Bell" /><span v-if="activity.notificationsUnread" class="badge">{{ activity.notificationsUnread > 99 ? '99+' : activity.notificationsUnread }}</span>
+          </RouterLink>
+          <RouterLink to="/messages" aria-label="私信" title="私信">
+            <Icon name="Mail" /><span v-if="activity.messagesUnread" class="badge">{{ activity.messagesUnread > 99 ? '99+' : activity.messagesUnread }}</span>
+          </RouterLink>
+        </nav>
+        <div v-if="auth.user" ref="accountControl" class="account-control" @keydown="menuKey" @focusout="focusOut">
+          <button ref="trigger" class="account-trigger" :aria-label="'用户菜单：' + (auth.user.display_name || auth.user.username)" aria-haspopup="menu" :aria-expanded="menuOpen" aria-controls="account-menu" @click="toggleMenu" @keydown.down.prevent="openMenu()" @keydown.up.prevent="openMenu(true)">
+            <span class="avatar avatar-small">{{ (auth.user.display_name || auth.user.username).slice(0, 1) }}</span>
+            <span class="account-name">{{ auth.user.display_name || auth.user.username }}</span>
+            <Icon name="ChevronDown" />
+          </button>
+          <div v-if="menuOpen" id="account-menu" ref="menu" class="account-menu" role="menu">
+            <RouterLink role="menuitem" :to="'/users/' + auth.user.id">我的主页</RouterLink>
+            <RouterLink role="menuitem" to="/settings">资料与安全</RouterLink>
+            <RouterLink role="menuitem" to="/notifications">通知中心<span v-if="activity.notificationsUnread" class="badge">{{ Math.min(activity.notificationsUnread, 99) }}{{ activity.notificationsUnread > 99 ? '+' : '' }}</span></RouterLink>
+            <RouterLink role="menuitem" to="/messages">私信<span v-if="activity.messagesUnread" class="badge">{{ Math.min(activity.messagesUnread, 99) }}{{ activity.messagesUnread > 99 ? '+' : '' }}</span></RouterLink>
+            <button role="menuitem" :disabled="loggingOut" @click="logout">{{ loggingOut ? '正在退出…' : '退出登录' }}</button>
           </div>
-          <button v-else class="button ghost" @click="ui.authOpen = true">登录 / 注册</button>
         </div>
-      </header>
-      <PageRecoveryNotice />
-      <main id="main-content" class="route-content">
-        <RouterView />
-      </main>
-    </div>
+        <button v-else class="button primary login" @click="ui.authOpen = true">登录<span> / 注册</span></button>
+      </div>
+    </header>
+    <PageRecoveryNotice />
+    <main id="main-content" class="route-content">
+      <RouterView />
+    </main>
     <Transition name="toast">
       <div v-if="ui.message" class="toast-message" role="status" aria-live="polite">{{ ui.message }}</div>
     </Transition>

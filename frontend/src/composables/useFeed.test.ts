@@ -117,3 +117,20 @@ it('opens latest as a public chronological feed and keeps follow state across a 
   await loading
   expect(feed.items.value.map(item => item.reaction.following)).toEqual([true, true])
 })
+
+it('jumping to a gallery preview prefetches once and preserves the selected video', async () => {
+  const { feed } = await fixture()
+  respond(0, { items: [1, 2, 3, 4].map(id => makeCard(id)), has_more: true, next_cursor: 'next' })
+  await flushPromises()
+  feed.select(2)
+  expect(feed.current.value?.video.id).toBe(3)
+  expect(pending[1]!.path).toContain('cursor=next')
+  feed.select(3)
+  feed.select(-1)
+  expect(pending).toHaveLength(2)
+  respond(1, { items: [makeCard(4), makeCard(5)], has_more: false })
+  await flushPromises()
+  expect(feed.current.value?.video.id).toBe(4)
+  await feed.advance(1)
+  expect(feed.current.value?.video.id).toBe(5)
+})

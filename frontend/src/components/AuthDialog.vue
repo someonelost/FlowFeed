@@ -37,9 +37,9 @@ onBeforeUnmount(() => { password.value = '' })
 <template>
   <dialog ref="dialog" class="auth-dialog" aria-labelledby="auth-title" @close="close" @cancel="close">
     <button class="icon-button dialog-close" type="button" aria-label="关闭登录" @click="close">×</button>
-    <p class="eyebrow">FLOWFEED / YOUR NEXT MOMENT</p>
-    <h2 id="auth-title">{{ registering ? '开启你的新视角' : '欢迎回来' }}</h2>
-    <p class="muted">{{ registering ? '记录、分享，与值得停留的瞬间相遇。' : '登录后收藏作品、关注创作者，继续你的发现。' }}</p>
+    <img src="../assets/strata.svg" width="137" alt="STRATA 叠境">
+    <h2 id="auth-title">{{ registering ? '创建账号' : '欢迎回来' }}</h2>
+    <p class="muted">{{ registering ? '注册后即可发布作品。' : '登录后收藏作品、关注创作者，继续你的发现。' }}</p>
     <form class="form-stack" novalidate @submit.prevent="submit">
       <label>用户名<input v-model="username" autocomplete="username" required maxlength="32" placeholder="3–32 位小写字母、数字或下划线">
       </label>

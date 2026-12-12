@@ -1,11 +1,33 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import Icon from './Icon.vue'
 import { api } from '../api'
 import { useAuthStore } from '../stores/auth'
 import type { Card } from '../types'
 
 const props = defineProps<{ card: Card; active: boolean; muted: boolean }>()
-const emit = defineEmits<{ muted: [value: boolean] }>()
+const emit = defineEmits<{ muted: [value: boolean]; frame: [ratio: number, tint: string] }>()
+function reportFrame(sample: boolean): void {
+  const video = player.value
+  if (!video?.videoHeight || disposed) return
+  if (!sample) {
+    emit('frame', video.videoWidth / video.videoHeight, '')
+    return
+  }
+  // Sample once per video. A static tint needs no second player or per-frame rendering.
+  let tint = ''
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.drawImage(video, 0, 0, 1, 1)
+      const pixel = ctx.getImageData(0, 0, 1, 1).data
+      tint = 'rgb(' + pixel.slice(0, 3).join(' ') + ')'
+    }
+  } catch { /* Cross-origin media can still play without an ambient tint. */ }
+  emit('frame', video.videoWidth / video.videoHeight, tint)
+}
 const auth = useAuthStore()
 const player = ref<HTMLVideoElement>()
 const paused = ref(true), failure = ref('')
@@ -119,15 +141,15 @@ defineExpose({ toggle, fullscreen })
 
 <template>
   <div class="video-player">
-    <video ref="player" :src="card.video.media_path" :poster="card.video.cover_path || undefined" :muted="muted" controls playsinline preload="auto" :aria-label="card.video.title" @playing="onPlaying" @pause="onPause" @waiting="onWaiting" @timeupdate="onTime" @volumechange="emit('muted', player?.muted ?? muted)" @ended="onPause" @error="onError"></video>
-    <button v-if="active && !failure && paused" class="center-play" aria-label="播放当前视频" @click="play">▶</button>
+    <video ref="player" :src="card.video.media_path" :poster="card.video.cover_path || undefined" :muted="muted" controls playsinline preload="auto" :aria-label="card.video.title" @loadedmetadata="reportFrame(false)" @loadeddata="reportFrame(true)" @playing="onPlaying" @pause="onPause" @waiting="onWaiting" @timeupdate="onTime" @volumechange="emit('muted', player?.muted ?? muted)" @ended="onPause" @error="onError"></video>
+    <button v-if="active && !failure && paused" class="center-play" aria-label="播放当前视频" @click="play"><Icon name="Play" /></button>
     <div v-if="failure" class="player-error" role="alert"><p>{{ failure }}</p><button class="button ghost" @click="retry">重试播放</button></div>
   </div>
 </template>
 
 <style scoped>
-.video-player { position: absolute; inset: 0; overflow: hidden; background: #090a0d; }
+.video-player { position: absolute; inset: 0; overflow: hidden; background: transparent; }
 video { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-.center-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 76px; height: 76px; border: 1px solid #ffffff60; border-radius: 50%; background: #14151875; color: white; font-size: 28px; padding-left: 7px; backdrop-filter: blur(8px); }
-.player-error { position: absolute; inset: 25% 12%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; color: #e4e7ee; background: #14151bd9; border-radius: 14px; padding: 20px; }
+.center-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 76px; height: 76px; border: 1px solid #ffffff60; border-radius: 50%; background: #14151875; color: white; font-size: 28px; padding: 0; backdrop-filter: blur(8px); }
+.player-error { position: absolute; inset: 25% 12%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; color: #e4e7ee; background: #14151bd9; border-radius: 8px; padding: 20px; }
 </style>

@@ -95,6 +95,12 @@ export function useFeed() {
     if (generation === version) await loadMore()
   }
 
+  function select(position: number): void {
+    if (!items.value[position] || switching.value) return
+    index.value = position
+    if (!error.value && items.value.length - position <= 3 && hasMore.value) void loadMore()
+  }
+
   async function advance(direction: -1 | 1): Promise<void> {
     if (switching.value) return
     if (direction < 0) { index.value = Math.max(0, index.value - 1); return }
@@ -129,5 +135,5 @@ export function useFeed() {
     if (!items.value.length) void loadMore()
   }
 
-  return { items, index, current, mode, loading, switching, error, expired, hasMore, advance, reset, loadMore, retry, followed, unfavorited }
+  return { items, index, current, mode, loading, switching, error, expired, hasMore, select, advance, reset, loadMore, retry, followed, unfavorited }
 }

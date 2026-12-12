@@ -77,7 +77,6 @@ onBeforeUnmount(() => { mounted = false; sequence++; controller?.abort(); oldPas
   <section class="page-panel settings-page">
     <div class="page-heading">
       <div>
-        <p class="eyebrow">YOUR SPACE / SETTINGS</p>
         <h1>资料与安全</h1>
         <p class="muted">管理你的公开资料、密码和登录会话。</p>
       </div>

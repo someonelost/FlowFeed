@@ -86,9 +86,7 @@ onBeforeUnmount(cancel)
   <section class="page-panel profile-page">
     <template v-if="profile">
       <div class="profile-banner">
-        <span class="eyebrow">CREATOR / 每个人都有自己的视角</span>
-        <div class="profile-banner-orb" aria-hidden="true">
-        </div>
+        <img src="../assets/mark.svg" alt="">
       </div>
       <div class="profile-overview">
         <span class="avatar profile-avatar">{{ (profile.user.display_name || profile.user.username).slice(0, 1) }}</span>

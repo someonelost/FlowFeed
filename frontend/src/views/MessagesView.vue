@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from '../components/Icon.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, errorMessage, isAbort } from '../api'
@@ -128,7 +129,6 @@ onBeforeUnmount(() => { mounted = false; contactsSequence++; messageSequence++; 
   <section class="page-panel messages-page">
     <div class="page-heading">
       <div>
-        <p class="eyebrow">A LITTLE CLOSER</p>
         <h1>私信</h1>
         <p class="muted">互相关注，开启一段对话。</p>
       </div>
@@ -155,7 +155,7 @@ onBeforeUnmount(() => { mounted = false; contactsSequence++; messageSequence++; 
         <button v-if="contactsMore" class="button ghost small load-more" :disabled="contactsBusy" @click="loadContacts()">更多会话</button>
       </aside>
       <div v-if="!selected" class="message-placeholder">
-        <span class="message-placeholder-icon" aria-hidden="true">▱</span>
+        <Icon class="message-placeholder-icon" name="Mail" />
         <h2>让灵感继续交流</h2>
         <p class="muted">选择一个会话，或到创作者主页发起私信。</p>
         <RouterLink class="button ghost" to="/">去发现</RouterLink>

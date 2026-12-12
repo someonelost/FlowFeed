@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import Icon from './Icon.vue'
 import { RouterLink } from 'vue-router'
 import { api, errorMessage, isAbort } from '../api'
 import { useAuthStore } from '../stores/auth'
@@ -71,10 +72,10 @@ onBeforeUnmount(cancel)
 
 <template>
   <aside v-if="open" class="comments-panel" aria-labelledby="comments-heading" data-scroll-region @keydown.esc.stop="emit('close')">
-    <header><div><p class="eyebrow">CONVERSATION</p><h2 id="comments-heading">一起聊聊</h2></div><button ref="closeButton" class="icon-button" aria-label="关闭评论" @click="emit('close')">×</button></header>
+    <header><h2 id="comments-heading">评论</h2><button ref="closeButton" class="icon-button" aria-label="关闭评论" @click="emit('close')"><Icon name="X" /></button></header>
     <div class="comments-list">
       <p v-if="loading && !items.length" class="status-text" role="status">正在加载评论…</p>
-      <div v-else-if="!items.length && !error" class="comment-empty"><span aria-hidden="true">☷</span><h3>留下第一条评论</h3><p>分享感受，也让交流从这里开始。</p></div>
+      <div v-else-if="!items.length && !error" class="comment-empty"><Icon name="MessageCircle" /><h3>留下第一条评论</h3><p>分享感受，也让交流从这里开始。</p></div>
       <article v-for="comment in items" :key="comment.id" class="comment-row">
         <RouterLink :to="'/users/' + comment.author_id" class="comment-avatar">{{ (authors[comment.author_id]?.display_name || '用').slice(0, 1) }}</RouterLink>
         <div><RouterLink :to="'/users/' + comment.author_id" class="comment-author">{{ authors[comment.author_id]?.display_name || '用户 ' + comment.author_id }}</RouterLink><p>{{ comment.body }}</p><footer><time :datetime="new Date(comment.created_at).toISOString()">{{ new Date(comment.created_at).toLocaleString('zh-CN') }}</time><button v-if="auth.user?.id === comment.author_id" class="text-button" :disabled="deleting.includes(comment.id)" @click="remove(comment)">删除</button></footer></div>
@@ -82,21 +83,27 @@ onBeforeUnmount(cancel)
       <button v-if="hasMore" class="button ghost small comment-more" :disabled="loading" @click="load()">{{ loading ? '正在加载…' : '更多评论' }}</button>
       <p v-if="error" class="error-text" role="alert">{{ error }} <button class="text-button" :disabled="loading" @click="load()">重试加载</button></p>
     </div>
-    <form class="comment-form" @submit.prevent="submit"><label class="sr-only" for="comment-draft">评论内容</label><textarea id="comment-draft" v-model="draft" maxlength="1000" rows="2" placeholder="友善交流，分享你的想法…" :disabled="posting"></textarea><div><small>{{ [...draft].length }} / 1000</small><button class="button primary small" :disabled="posting || !draft.trim()">{{ posting ? '正在发布…' : '发布评论' }}</button></div></form>
+    <form class="comment-form" @submit.prevent="submit"><label class="sr-only" for="comment-draft">评论内容</label><textarea id="comment-draft" v-model="draft" maxlength="1000" rows="2" placeholder="写下评论…" :disabled="posting"></textarea><div><small>{{ [...draft].length }} / 1000</small><button class="button primary small" :disabled="posting || !draft.trim()"><Icon name="Send" />{{ posting ? '正在发布…' : '发布评论' }}</button></div></form>
   </aside>
 </template>
 
 <style scoped>
-.comments-panel { display: flex; flex-direction: column; width: 350px; min-width: 280px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface); }
+.comments-panel { display: flex; flex-direction: column; width: min(360px, 32vw); flex-shrink: 0; border-left: 1px solid var(--line); animation: reveal .25s ease-out; overflow: hidden; background: var(--surface); }
 header { display: flex; justify-content: space-between; align-items: center; padding: 20px; border-bottom: 1px solid var(--line); }
-header p { margin: 0 0 7px; } header h2 { margin: 0; font-size: 20px; }
-.comments-list { flex: 1; min-height: 120px; overflow-y: auto; padding: 0 20px 15px; overscroll-behavior: contain; }
-.comment-empty { padding: 60px 4px; text-align: center; color: var(--muted); font-size: 12px; }.comment-empty > span { font-size: 40px; }.comment-empty h3 { color: #d2d6df; font-size: 15px; }
+header h2 { margin: 0; font-size: 20px; }
+.comments-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 15px; overscroll-behavior: contain; }
+.comment-empty { padding: 60px 4px; text-align: center; color: var(--muted); font-size: 12px; }.comment-empty > svg { font-size: 40px; }.comment-empty h3 { color: #d2d6df; font-size: 15px; }
 .comment-row { display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 10px; margin-top: 22px; }
-.comment-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #3e3431; color: #dbb49f; font-size: 12px; }
+.comment-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
 .comment-author { color: #9fa8b8; font-size: 12px; }.comment-row p { margin: 7px 0 8px; white-space: pre-wrap; font-size: 13px; line-height: 1.7; }
-.comment-row footer { display: flex; gap: 12px; flex-wrap: wrap; color: #717b8d; font-size: 10px; }
+.comment-row footer { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
 .comment-form { padding: 16px; border-top: 1px solid var(--line); }.comment-form textarea { padding: 11px; font-size: 12px; }.comment-form > div { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }.comment-form small { color: var(--muted); font-size: 11px; }
 .comment-more { margin: 20px auto 0; display: flex; }
-@media(max-width: 1100px) { .comments-panel { position: absolute; z-index: 12; right: 16px; bottom: 16px; top: 16px; width: min(360px,calc(100% - 32px)); box-shadow: 0 15px 90px #000b; } }
+@keyframes reveal { from { transform: translateX(32px); opacity: .3; } }
+@media(max-width: 920px), (max-height: 600px) {
+  .comments-panel { position: absolute; z-index: 12; inset: auto 0 0 auto; width: min(450px,100%); height: min(100%, max(390px, 64dvh)); box-shadow: 0 -18px 72px #0008; border-top: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+  header { padding: 10px 16px; }
+  .comment-form { padding: 10px 16px; }
+  @keyframes reveal { from { transform: translateY(32px); opacity: .3; } }
+}
 </style>
