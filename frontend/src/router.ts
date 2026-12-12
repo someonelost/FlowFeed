@@ -7,6 +7,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'feed', component: feed },
+    { path: '/latest', name: 'latest', component: feed },
     { path: '/following', name: 'following', component: feed, meta: { auth: true } },
     { path: '/hot', name: 'hot', component: feed },
     { path: '/favorites', name: 'favorites', component: feed, meta: { auth: true } },

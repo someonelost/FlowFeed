@@ -1,5 +1,4 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -17,12 +16,6 @@ const card: Card = {
   counts: { likes: 0, favorites: 0, comments: 0, views: 0 },
   reaction: { liked: false, favorited: false },
 }
-const InteractionRailStub = defineComponent({
-  name: 'InteractionRail',
-  props: { card: Object, following: Boolean },
-  emits: ['followed', 'comments'],
-  template: '<button class="follow-test" @click="$emit(\'followed\', true)">{{ following ? "已关注" : "关注" }}</button>',
-})
 let pinia: ReturnType<typeof createPinia>
 
 beforeEach(() => {
@@ -32,18 +25,8 @@ beforeEach(() => {
   vi.mocked(api).mockReset()
 })
 
-it('keeps a successful follow when an earlier author read resolves with stale false', async () => {
-  let finishProfile!: (value: unknown) => void
-  let profileSignal: AbortSignal | undefined
-  vi.mocked(api).mockImplementation(async (path, options) => {
-    if (path === '/users/8/profile') {
-      profileSignal = options?.signal ?? undefined
-      // Deliberately ignore abort so the component must reject a late stale response.
-      return new Promise(resolve => { finishProfile = resolve })
-    }
-    if (path.startsWith('/recommendations?')) return { items: [card], has_more: false } as never
-    throw new Error('Unexpected API path: ' + path)
-  })
+it('uses the private card state without fetching the profile for each author', async () => {
+  vi.mocked(api).mockResolvedValue({ items: [{ ...card, reaction: { ...card.reaction, following: true } }], has_more: false })
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/', name: 'feed', component: FeedView },
     { path: '/users/:id', component: { template: '<div />' } },
@@ -52,17 +35,10 @@ it('keeps a successful follow when an earlier author read resolves with stale fa
   await router.isReady()
   const wrapper = mount(FeedView, { global: {
     plugins: [pinia, router],
-    stubs: { VideoPlayer: true, CommentsPanel: true, InteractionRail: InteractionRailStub },
+    stubs: { VideoPlayer: true, CommentsPanel: true },
   } })
   await flushPromises()
-  expect(profileSignal).toBeDefined()
-  expect(wrapper.find('.follow-test').text()).toBe('关注')
-
-  await wrapper.find('.follow-test').trigger('click')
-  expect(profileSignal?.aborted).toBe(true)
-  expect(wrapper.find('.follow-test').text()).toBe('已关注')
-  finishProfile({ is_following: false })
-  await flushPromises()
-  expect(wrapper.find('.follow-test').text()).toBe('已关注')
+  expect(wrapper.find('[aria-label="取消关注作者"]').exists()).toBe(true)
+  expect(api).toHaveBeenCalledTimes(1)
   wrapper.unmount()
 })

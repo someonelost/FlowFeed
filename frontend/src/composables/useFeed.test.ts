@@ -20,7 +20,7 @@ async function fixture(path = '/') {
   const pinia = createPinia(); setActivePinia(pinia)
   const auth = useAuthStore(); auth.setUser(makeUser(7))
   const component = { render: () => null }
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'feed', component }, { path: '/hot', name: 'hot', component }, { path: '/favorites', name: 'favorites', component }, { path: '/following', name: 'following', component }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'feed', component }, { path: '/latest', name: 'latest', component }, { path: '/hot', name: 'hot', component }, { path: '/favorites', name: 'favorites', component }, { path: '/following', name: 'following', component }] })
   await router.push(path)
   let feed!: ReturnType<typeof useFeed>
   wrapper = mount(defineComponent({ setup() { feed = useFeed(); return () => h('div') } }), { global: { plugins: [pinia, router] } })
@@ -62,7 +62,7 @@ it('unfollowing discards loaded items and a late response from before the change
   const { feed } = await fixture('/following')
   respond(0, { items: [makeCard(1), makeCard(2)], has_more: true, next_cursor: 'previous' }); await flushPromises()
   const inFlight = feed.loadMore()
-  feed.unfollowed()
+  feed.followed(1, false)
   expect(feed.items.value).toHaveLength(0)
   expect(pending[1]!.options.signal?.aborted).toBe(true)
   respond(1, { items: [makeCard(3)], has_more: false }); await inFlight
@@ -102,4 +102,18 @@ it('removes an unfavorited card locally and ignores it in a late page', async ()
   expect(feed.current.value?.video.id).toBe(2)
   respond(1, { items: [makeCard(1), makeCard(3)], has_more: false }); await next
   expect(feed.items.value.map(item => item.video.id)).toEqual([2, 3])
+})
+
+it('opens latest as a public chronological feed and keeps follow state across a late page', async () => {
+  const { feed } = await fixture('/latest')
+  expect(pending[0]!.path).toMatch(/\/feed\?.*mode=discover/)
+  const first = makeCard(1), next = makeCard(2)
+  next.author = first.author
+  respond(0, { items: [first], has_more: true, next_cursor: 'page-two' })
+  await flushPromises()
+  const loading = feed.loadMore()
+  feed.followed(first.author.id, true)
+  respond(1, { items: [next], has_more: false })
+  await loading
+  expect(feed.items.value.map(item => item.reaction.following)).toEqual([true, true])
 })

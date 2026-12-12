@@ -16,8 +16,10 @@ beforeEach(() => {
   setActivePinia(createPinia()); useAuthStore().setUser({ ...card.author, id: 7 })
   now = 100; requests.length = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
-  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  const playing = new WeakSet<HTMLMediaElement>()
+  vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(function (this: HTMLMediaElement) { return !playing.has(this) })
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: HTMLMediaElement) { playing.add(this) })
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) { playing.delete(this) })
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn(async (path: string, options: RequestInit) => {
     requests.push({ path, body: JSON.parse(String(options.body)) })
@@ -25,6 +27,68 @@ beforeEach(() => {
   }))
 })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+describe('playback intent', () => {
+  function setHidden(hidden: boolean) {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden)
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  it.each(['native', 'shortcut', 'ended'])('does not restart after %s pause', async action => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
+    const video = wrapper.get('video')
+    await video.trigger('playing')
+    if (action === 'shortcut') wrapper.vm.toggle()
+    else video.element.pause()
+    await video.trigger(action === 'ended' ? 'ended' : 'pause')
+    await wrapper.setProps({ active: false })
+    await wrapper.setProps({ active: true })
+    setHidden(true)
+    setHidden(false)
+    expect(video.element.play).toHaveBeenCalledTimes(1)
+    await wrapper.get('.center-play').trigger('click')
+    expect(video.element.paused).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('resumes only once after both interruptions and excludes the entire pause from watch time', async () => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
+    const video = wrapper.get('video')
+    await video.trigger('playing')
+    now = 1200
+    setHidden(true)
+    await wrapper.setProps({ active: false })
+    now = 31000
+    await video.trigger('pause')
+    setHidden(false)
+    expect(video.element.play).toHaveBeenCalledTimes(1)
+    expect(requests.find(item => item.body.kind === 'watch')?.body.duration_ms).toBe(1100)
+    await wrapper.setProps({ active: true })
+    await video.trigger('playing')
+    setHidden(false)
+    expect(video.element.play).toHaveBeenCalledTimes(2)
+    expect(requests.filter(item => item.body.kind === 'impression')).toHaveLength(1)
+    expect(requests.some(item => item.body.kind === 'view')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('waits for first visibility and requires an explicit retry after a media error', async () => {
+    setHidden(true)
+    const wrapper = mount(VideoPlayer, { props: { card, active: false, muted: true } })
+    const video = wrapper.get('video')
+    await wrapper.setProps({ active: true })
+    expect(video.element.play).not.toHaveBeenCalled()
+    setHidden(false)
+    await video.trigger('error')
+    setHidden(true)
+    setHidden(false)
+    expect(video.element.play).toHaveBeenCalledTimes(1)
+    await wrapper.get('.player-error button').trigger('click')
+    expect(video.element.load).toHaveBeenCalledTimes(1)
+    expect(video.element.play).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+})
 
 describe('real playback measurement', () => {
   it('a seek alone never records a view; actual visible playing time does', async () => {

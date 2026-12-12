@@ -27,6 +27,8 @@ export function useFeed() {
   const mode = computed(() => String(route.name || 'feed'))
   let cursor = '', generation = 0
   let controller: AbortController | undefined
+  // A page requested before a follow change may still carry the old state.
+  const changedFollows = new Map<number, boolean>()
   const removedFavorites = new Set<number>()
 
   async function loadMore(): Promise<void> {
@@ -39,11 +41,18 @@ export function useFeed() {
       const query = new URLSearchParams({ limit: '12' })
       if (cursor) query.set('cursor', cursor)
       if (mode.value === 'following') query.set('mode', 'following')
-      const path = mode.value === 'hot' ? '/hot' : mode.value === 'favorites' ? '/me/favorites' : mode.value === 'following' ? '/feed' : '/recommendations'
+      if (mode.value === 'latest') query.set('mode', 'discover')
+      const path = mode.value === 'hot' ? '/hot'
+        : mode.value === 'favorites' ? '/me/favorites'
+        : mode.value === 'following' || mode.value === 'latest' ? '/feed' : '/recommendations'
       const page = await api<Page>(path + '?' + query, { signal: controller.signal })
       if (generation !== version || auth.epoch !== epoch) return
       if (page.has_more && (!page.next_cursor || page.next_cursor === cursor)) throw new Error('翻页信息未前进，请刷新后重试。')
       const incoming = mode.value === 'favorites' ? page.items.filter(item => !removedFavorites.has(item.video.id)) : page.items
+      for (const item of incoming) {
+        const changed = changedFollows.get(item.author.id)
+        if (changed !== undefined) item.reaction.following = changed
+      }
       items.value = appendUnique(items.value, incoming)
       cursor = page.next_cursor || ''
       hasMore.value = page.has_more
@@ -61,6 +70,7 @@ export function useFeed() {
   }
 
   async function reset(): Promise<void> {
+    changedFollows.clear()
     removedFavorites.clear()
     controller?.abort()
     const version = ++generation, epoch = auth.epoch
@@ -101,7 +111,13 @@ export function useFeed() {
   watch([mode, () => route.query.video, () => auth.epoch], () => { void reset() }, { immediate: true })
   onScopeDispose(() => { generation++; controller?.abort() })
   function retry(): Promise<void> { return expired.value || !hasMore.value ? reset() : loadMore() }
-  function unfollowed(): void { if (mode.value === 'following') void reset() }
+  function followed(authorID: number, active: boolean): void {
+    if (!active && mode.value === 'following') { void reset(); return }
+    changedFollows.set(authorID, active)
+    for (const item of items.value) {
+      if (item.author.id === authorID) item.reaction.following = active
+    }
+  }
   function unfavorited(id: number): void {
     if (mode.value !== 'favorites') return
     removedFavorites.add(id)
@@ -113,5 +129,5 @@ export function useFeed() {
     if (!items.value.length) void loadMore()
   }
 
-  return { items, index, current, mode, loading, switching, error, expired, hasMore, advance, reset, loadMore, retry, unfollowed, unfavorited }
+  return { items, index, current, mode, loading, switching, error, expired, hasMore, advance, reset, loadMore, retry, followed, unfavorited }
 }

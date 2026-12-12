@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { errorMessage } from './api'
+import Icon from './components/Icon.vue'
 import AuthDialog from './components/AuthDialog.vue'
 import PageRecoveryNotice from './components/PageRecoveryNotice.vue'
 import { installRouteRecovery } from './routeRecovery'
@@ -15,11 +16,12 @@ const stopRouteRecovery = installRouteRecovery(router, ui)
 const search = ref(''), menuOpen = ref(false), loggingOut = ref(false)
 const accountControl = ref<HTMLElement>(), menu = ref<HTMLElement>(), trigger = ref<HTMLButtonElement>()
 const navigation = [
-  { path: '/', name: 'feed', icon: '◈', label: '为你推荐' },
-  { path: '/following', name: 'following', icon: '◎', label: '关注动态' },
-  { path: '/hot', name: 'hot', icon: '↗', label: '一小时热榜' },
-  { path: '/favorites', name: 'favorites', icon: '◇', label: '我的收藏' },
-]
+  { path: '/', name: 'feed', icon: 'Compass', label: '为你推荐', short: '推荐' },
+  { path: '/latest', name: 'latest', icon: 'Clock3', label: '最新发布', short: '最新' },
+  { path: '/following', name: 'following', icon: 'UsersRound', label: '关注动态', short: '关注' },
+  { path: '/hot', name: 'hot', icon: 'Flame', label: '一小时热榜', short: '热榜' },
+  { path: '/favorites', name: 'favorites', icon: 'Bookmark', label: '我的收藏', short: '收藏' },
+] as const
 const pageLabels: Record<string, string> = { profile: '创作者主页', publish: '发布作品', settings: '账号与安全', notifications: '消息通知', messages: '私信', search: '搜索发现' }
 const currentLabel = computed(() => navigation.find(item => item.name === route.name)?.label || pageLabels[String(route.name)] || '继续探索')
 watch(() => auth.epoch, () => {
@@ -72,49 +74,41 @@ onBeforeUnmount(() => {
         <span>FlowFeed<span class="brand-dot">.</span>
         </span>
       </RouterLink>
-      <p class="sidebar-caption">发现值得停留的瞬间</p>
       <nav class="primary-nav" aria-label="主要导航">
         <RouterLink v-for="item in navigation" :key="item.name" class="nav-item" :class="{ 'is-active': route.name === item.name }" :to="item.path">
-          <span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>
-          <span>{{ item.label }}</span>
+          <Icon class="nav-icon" :name="item.icon" />
+          <span class="full-label">{{ item.label }}</span><span class="short-label">{{ item.short }}</span>
         </RouterLink>
       </nav>
       <div v-if="auth.user" class="sidebar-divider">
       </div>
       <nav v-if="auth.user" class="secondary-nav" aria-label="个人导航">
         <RouterLink class="nav-item" :class="{ 'is-active': route.name === 'notifications' }" to="/notifications">
-          <span class="nav-icon" aria-hidden="true">◉</span>通知<span v-if="activity.notificationsUnread" class="badge">{{ Math.min(activity.notificationsUnread, 99) }}{{ activity.notificationsUnread > 99 ? '+' : '' }}</span>
+          <Icon class="nav-icon" name="Bell" />通知<span v-if="activity.notificationsUnread" class="badge">{{ Math.min(activity.notificationsUnread, 99) }}{{ activity.notificationsUnread > 99 ? '+' : '' }}</span>
         </RouterLink>
         <RouterLink class="nav-item" :class="{ 'is-active': route.name === 'messages' }" to="/messages">
-          <span class="nav-icon" aria-hidden="true">▱</span>私信<span v-if="activity.messagesUnread" class="badge">{{ Math.min(activity.messagesUnread, 99) }}</span>
+          <Icon class="nav-icon" name="Mail" />私信<span v-if="activity.messagesUnread" class="badge">{{ Math.min(activity.messagesUnread, 99) }}</span>
         </RouterLink>
         <RouterLink class="nav-item" :to="'/users/' + auth.user.id">
-          <span class="nav-icon" aria-hidden="true">◌</span>我的主页</RouterLink>
+          <Icon class="nav-icon" name="UserRound" />我的主页</RouterLink>
       </nav>
-      <div class="sidebar-footer">
-        <span class="live-dot">
-        </span> 独立实现 · 持续探索<p>Go · Vue 3 · TypeScript</p>
-        <small>把喜欢的瞬间，留在这里。</small>
-      </div>
     </aside>
     <div class="app-main">
       <header class="app-header">
-        <p class="header-location">
-          <span class="live-dot">
-          </span>{{ currentLabel }}</p>
+        <p class="header-location">{{ currentLabel }}</p>
         <form class="search-form" role="search" @submit.prevent="submitSearch">
           <label class="sr-only" for="global-search">搜索作品</label>
           <input id="global-search" v-model="search" type="search" placeholder="搜索作品" maxlength="80">
-          <button type="submit" aria-label="搜索">⌕</button>
+          <button type="submit" aria-label="搜索"><Icon name="Search" /></button>
         </form>
         <div class="header-actions">
           <RouterLink class="button primary header-publish" to="/publish">
-            <span aria-hidden="true">＋</span> 发布作品</RouterLink>
+            <Icon name="Plus" /> 发布作品</RouterLink>
           <div v-if="auth.user" ref="accountControl" class="account-control" @keydown="menuKey" @focusout="focusOut">
             <button ref="trigger" class="account-trigger" :aria-label="'用户菜单：' + (auth.user.display_name || auth.user.username)" aria-haspopup="menu" :aria-expanded="menuOpen" aria-controls="account-menu" @click="toggleMenu" @keydown.down.prevent="openMenu()" @keydown.up.prevent="openMenu(true)">
               <span class="avatar avatar-small">{{ (auth.user.display_name || auth.user.username).slice(0, 1) }}</span>
               <span class="account-name">{{ auth.user.display_name || auth.user.username }}</span>
-              <span aria-hidden="true">⌄</span>
+              <Icon name="ChevronDown" />
             </button>
             <div v-if="menuOpen" id="account-menu" ref="menu" class="account-menu" role="menu">
               <RouterLink role="menuitem" :to="'/users/' + auth.user.id">我的主页</RouterLink>
