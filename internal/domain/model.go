@@ -62,6 +62,7 @@ type Counts struct {
 type Reaction struct {
 	Liked     bool `json:"liked"`
 	Favorited bool `json:"favorited"`
+	Following bool `json:"following"`
 }
 type Card struct {
 	Video    Video    `json:"video"`

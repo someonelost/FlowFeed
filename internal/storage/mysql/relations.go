@@ -134,12 +134,24 @@ func (s *Store) Reactions(ctx context.Context, user int64, ids []int64) (map[int
 	if len(ids) == 0 || user <= 0 {
 		return result, nil
 	}
-	args := append([]any{user}, idArgs(ids)...)
-	args = append(args, user)
-	args = append(args, idArgs(ids)...)
+	in := placeholders(len(ids))
+	batch := append([]any{user}, idArgs(ids)...)
+	args := append(append(batch, batch...), batch...)
 	// One MVCC statement prevents a worker commit between fact and intent reads
-	// from briefly hiding the caller's own accepted state.
-	rows, err := s.db.QueryContext(ctx, `SELECT video_id,kind,active,0 AS priority FROM reactions WHERE user_id=? AND video_id IN (`+placeholders(len(ids))+`) UNION ALL SELECT i.video_id,i.kind,i.active,1 AS priority FROM reaction_intents i JOIN reaction_commands c ON c.id=i.command_id AND c.status='pending' WHERE i.user_id=? AND i.video_id IN (`+placeholders(len(ids))+`) ORDER BY priority`, args...)
+	// from briefly hiding the caller's own accepted state. A follow can exist
+	// even when the viewer has never reacted to this particular video.
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT video_id,kind,active,0 AS priority FROM reactions
+		WHERE user_id=? AND video_id IN (`+in+`)
+		UNION ALL
+		SELECT i.video_id,i.kind,i.active,1 FROM reaction_intents i
+		JOIN reaction_commands c ON c.id=i.command_id AND c.status='pending'
+		WHERE i.user_id=? AND i.video_id IN (`+in+`)
+		UNION ALL
+		SELECT v.id,'follow',f.active,0 FROM videos v
+		JOIN follows f ON f.author_id=v.author_id AND f.active=TRUE
+		WHERE f.follower_id=? AND v.id IN (`+in+`) AND f.follower_id<>v.author_id
+		ORDER BY priority`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -153,10 +165,13 @@ func (s *Store) Reactions(ctx context.Context, user int64, ids []int64) (map[int
 			return nil, err
 		}
 		r := result[id]
-		if kind == "like" {
+		switch kind {
+		case "like":
 			r.Liked = active
-		} else if kind == "favorite" {
+		case "favorite":
 			r.Favorited = active
+		case "follow":
+			r.Following = active
 		}
 		result[id] = r
 	}

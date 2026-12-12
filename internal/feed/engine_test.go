@@ -89,7 +89,7 @@ func (r *testRepo) Counts(context.Context, []int64) (map[int64]domain.Counts, er
 func (r *testRepo) Reactions(_ context.Context, viewer int64, ids []int64) (map[int64]domain.Reaction, error) {
 	out := map[int64]domain.Reaction{}
 	for _, id := range ids {
-		out[id] = domain.Reaction{Liked: viewer == 9}
+		out[id] = domain.Reaction{Liked: viewer == 9, Following: viewer == 9}
 	}
 	return out, nil
 }

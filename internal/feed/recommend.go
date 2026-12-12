@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,7 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -34,32 +35,41 @@ type recommendationSnapshot struct {
 // diversify preserves score preference while avoiding adjacent copies from one
 // author whenever another candidate exists. It never duplicates a video.
 func diversify(items []domain.RecommendationCandidate) []int64 {
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Score == items[j].Score {
-			return items[i].Video.ID > items[j].Video.ID
+	ranked := make([]*domain.RecommendationCandidate, len(items))
+	for i := range items {
+		ranked[i] = &items[i]
+	}
+	slices.SortFunc(ranked, func(a, b *domain.RecommendationCandidate) int {
+		if a.Score == b.Score {
+			return cmp.Compare(b.Video.ID, a.Video.ID)
 		}
-		return items[i].Score > items[j].Score
+		return cmp.Compare(b.Score, a.Score)
 	})
 	result := make([]int64, 0, len(items))
-	seen := map[int64]bool{}
-	var author int64
-	for len(items) > 0 {
-		choice := 0
-		for i, item := range items {
-			if item.Video.AuthorID != author {
-				choice = i
-				break
-			}
+	seen := make(map[int64]bool, len(items))
+	var lastAuthor int64
+	var pending []int64
+	for _, item := range ranked {
+		id, author := item.Video.ID, item.Video.AuthorID
+		if seen[id] {
+			continue
 		}
-		item := items[choice]
-		items = append(items[:choice], items[choice+1:]...)
-		if !seen[item.Video.ID] {
-			seen[item.Video.ID] = true
-			result = append(result, item.Video.ID)
-			author = item.Video.AuthorID
+		seen[id] = true
+		if author == lastAuthor {
+			pending = append(pending, id)
+			continue
+		}
+		result = append(result, id)
+		// All deferred videos are by lastAuthor and outrank the remaining
+		// candidates. After a different author, the oldest is eligible again.
+		if len(pending) > 0 {
+			result = append(result, pending[0])
+			pending = pending[1:]
+		} else {
+			lastAuthor = author
 		}
 	}
-	return result
+	return append(result, pending...)
 }
 
 func (e *Engine) Recommendations(ctx context.Context, viewer int64, raw string, limit int) (domain.Page, error) {

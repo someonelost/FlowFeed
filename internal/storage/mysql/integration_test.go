@@ -97,6 +97,27 @@ func rowsCount(t *testing.T, s *Store, query string, args ...any) int64 {
 	return n
 }
 
+func TestIntegrationCardFollowingWithoutVideoReaction(t *testing.T) {
+	s := integrationStore(t)
+	ctx := context.Background()
+	author, viewer, v := fixtureUsersVideo(t, s)
+	path := fmt.Sprintf("/media/%d/self.mp4", viewer.ID)
+	fixtureMedia(t, s, viewer.ID, path)
+	own, err := s.CreateVideo(ctx, domain.Video{AuthorID: viewer.ID, Title: "self", MediaPath: path, PublishedAt: domain.NowMS(), CreatedAt: domain.NowMS()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, active := range []bool{true, false} {
+		if _, err := s.SetFollow(ctx, viewer.ID, author.ID, active); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Reactions(ctx, viewer.ID, []int64{v.ID, own.ID})
+		if err != nil || got[v.ID] != (domain.Reaction{Following: active}) || got[own.ID].Following {
+			t.Fatalf("follow=%t: reactions=%+v err=%v", active, got, err)
+		}
+	}
+}
+
 func TestIntegrationTransitionsAreAtomicAndIdempotent(t *testing.T) {
 	s := integrationStore(t)
 	ctx := context.Background()
