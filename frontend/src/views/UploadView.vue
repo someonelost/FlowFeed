@@ -99,10 +99,16 @@ async function discard(id: string): Promise<void> {
 
       <aside class="upload-progress-panel">
         <video v-if="preview" class="local-preview" :src="preview" :poster="poster || undefined" preload="metadata" muted controls playsinline aria-label="发布前预览"></video>
-        <h2>{{ task.phaseText.value }}</h2>
-        <p class="muted">{{ task.fileLabel.value || '请先选择视频。' }}</p>
-        <progress :value="task.percent.value" max="100" aria-label="已确认媒体分片比例"></progress>
-        <strong>{{ task.percent.value }}% <span class="muted">已上传</span></strong>
+        <template v-if="task.phase.value === 'idle'">
+          <h2>{{ video ? '发布前预览' : task.phaseText.value }}</h2>
+          <p v-if="video" class="muted">{{ video.name }}</p>
+        </template>
+        <template v-else>
+          <h2>{{ task.phaseText.value }}</h2>
+          <p class="muted">{{ task.fileLabel.value }}</p>
+          <progress :value="task.percent.value" max="100" aria-label="已确认媒体分片比例"></progress>
+          <strong>{{ task.percent.value }}% <span class="muted">已上传</span></strong>
+        </template>
         <p v-if="inputError || task.error.value" class="form-error" role="alert">{{ inputError || task.error.value }}</p>
         <div class="upload-actions">
           <button class="button primary" :disabled="task.busy.value" type="submit">
