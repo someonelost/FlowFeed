@@ -50,14 +50,21 @@ func uploadPartSize(u domain.Upload, number int) (int64, error) {
 	return u.ChunkSize, nil
 }
 
-func (l *Local) uploadDirectory(u domain.Upload, create bool) (string, error) {
+func validUploadLocation(u domain.Upload) bool {
 	if u.UserID < 1 || len(u.ID) != 32 {
-		return "", uploadInvalid("upload id")
+		return false
 	}
 	for _, c := range u.ID {
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return "", uploadInvalid("upload id")
+			return false
 		}
+	}
+	return true
+}
+
+func (l *Local) uploadDirectory(u domain.Upload, create bool) (string, error) {
+	if !validUploadLocation(u) {
+		return "", uploadInvalid("upload id")
 	}
 	dir := l.Root
 	for _, part := range []string{".uploads", strconv.FormatInt(u.UserID, 10), u.ID} {
@@ -160,10 +167,21 @@ func (l *Local) WriteUploadPart(ctx context.Context, u domain.Upload, number int
 	return part, nil
 }
 
-func (l *Local) CompleteUpload(ctx context.Context, u domain.Upload) (string, error) {
+func (l *Local) UploadResultPath(u domain.Upload) (string, error) {
+	if !validUploadLocation(u) {
+		return "", uploadInvalid("upload id")
+	}
 	ext, err := mediaExtension(u.Kind, u.MIME)
 	if err != nil {
 		return "", uploadInvalid("upload mime")
+	}
+	return "/media/" + strconv.FormatInt(u.UserID, 10) + "/upload-" + u.ID + ext, nil
+}
+
+func (l *Local) CompleteUpload(ctx context.Context, u domain.Upload) (string, error) {
+	url, err := l.UploadResultPath(u)
+	if err != nil {
+		return "", err
 	}
 	dir, err := l.uploadDirectory(u, true)
 	if err != nil {
@@ -181,9 +199,7 @@ func (l *Local) CompleteUpload(ctx context.Context, u domain.Upload) (string, er
 	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 		return "", uploadInvalid("upload directory")
 	}
-	name := "upload-" + u.ID + ext
-	destination := filepath.Join(publicDir, name)
-	url := "/media/" + owner + "/" + name
+	destination := filepath.Join(publicDir, filepath.Base(url))
 	previous, size, err := fileSHA256(ctx, destination, u.Size)
 	if err == nil {
 		if size != u.Size || previous != u.SHA256 {

@@ -87,6 +87,7 @@ func TestIntegrationMaintenancePreviewAndRetentionBoundaries(t *testing.T) {
 	}
 	for _, minute := range []int64{old, cutoff, now.UnixMilli()} {
 		retentionExec(t, s, `INSERT INTO heat_buckets(minute_ms,video_id,score) VALUES (?,?,1)`, minute, video.ID)
+		retentionExec(t, s, `INSERT INTO behavior_contribution_windows(window_start,actor_id,video_id,kind) VALUES (?,?,?,'view')`, minute, author.ID, video.ID)
 	}
 	retentionExec(t, s, `INSERT INTO realtime_heads(user_id,last_id) VALUES (?,3)`, author.ID)
 	for index, at := range []int64{old, cutoff, now.UnixMilli()} {
@@ -115,6 +116,9 @@ func TestIntegrationMaintenancePreviewAndRetentionBoundaries(t *testing.T) {
 		if area.Changed != 1 {
 			t.Fatalf("apply %s %+v", name, area)
 		}
+	}
+	if rowsCount(t, s, `SELECT COUNT(*) FROM behavior_contribution_windows WHERE window_start>=?`, cutoff) != 2 {
+		t.Fatal("maintenance removed current or boundary contribution windows")
 	}
 	if _, ok := compactedEventDigest(retentionPayload(t, s, "old")); !ok {
 		t.Fatal("old delivered event not compacted")
@@ -164,8 +168,8 @@ func TestIntegrationMaintenanceBatchLimitAndSkipsUnverifiablePayload(t *testing.
 	}
 	report, err = s.Maintain(t.Context(), MaintenanceOptions{Now: now, Apply: true, BatchSize: 1, MaxBatches: 2})
 	area = report.Areas["outbox_payloads"]
-	if err != nil || area.Skipped != 1 || area.Changed != 1 || area.Batches != 2 || !area.MayRemain {
-		t.Fatalf("keyset scan did not make progress past unknown payload %+v: %v", area, err)
+	if err != nil || area.Skipped != 0 || area.Changed != 1 || area.Batches != 1 || area.MayRemain {
+		t.Fatalf("second invocation did not advance past the review row %+v: %v", area, err)
 	}
 	if _, ok := compactedEventDigest(retentionPayload(t, s, "b-valid")); !ok {
 		t.Fatal("unverifiable first row starved a valid later event")

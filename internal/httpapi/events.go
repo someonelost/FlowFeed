@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -10,6 +11,13 @@ import (
 )
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	if s.StreamContext != nil {
+		ctx, cancel := context.WithCancel(r.Context())
+		stop := context.AfterFunc(s.StreamContext, cancel)
+		defer stop()
+		defer cancel()
+		r = r.WithContext(ctx)
+	}
 	if r.URL.RawQuery != "" {
 		fail(w, domain.ErrInvalid)
 		return

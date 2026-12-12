@@ -4,43 +4,60 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"flowfeed/internal/domain"
 )
 
 func (l *Local) MediaSize(owner int64, path string) (int64, error) {
-	p, ok := l.path(owner, path)
-	if !ok {
-		return 0, uploadInvalid("media path")
-	}
-	info, err := os.Lstat(filepath.Dir(p))
+	root, _, info, err := l.mediaFile(owner, path)
 	if err != nil {
 		return 0, err
 	}
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return 0, uploadInvalid("media path")
-	}
-	info, err = os.Lstat(p)
-	if err != nil {
-		return 0, err
-	}
-	if !info.Mode().IsRegular() {
-		return 0, uploadInvalid("media path")
-	}
+	defer root.Close()
 	return info.Size(), nil
 }
 
+func (l *Local) mediaFile(owner int64, path string) (_ *os.Root, _ string, _ os.FileInfo, err error) {
+	p, ok := mediaRelativePath(owner, path)
+	if !ok {
+		return nil, "", nil, uploadInvalid("media path")
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = root.Close()
+		}
+	}()
+	info, err := root.Lstat(filepath.Dir(p))
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, "", nil, uploadInvalid("media path")
+	}
+	info, err = root.Lstat(p)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, "", nil, uploadInvalid("media path")
+	}
+	return root, p, info, nil
+}
+
 func (l *Local) RemoveMedia(owner int64, path string) error {
-	_, err := l.MediaSize(owner, path)
+	root, p, _, err := l.mediaFile(owner, path)
 	if os.IsNotExist(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	p, _ := l.path(owner, path)
-	return os.Remove(p)
+	defer root.Close()
+	return root.Remove(p)
 }
 
 func (l *Local) ExistingMedia() ([]domain.MediaAsset, error) {
@@ -63,22 +80,7 @@ func (l *Local) ExistingMedia() ([]domain.MediaAsset, error) {
 		}
 		for _, file := range entries {
 			name := file.Name()
-			if file.IsDir() || file.Type()&os.ModeSymlink != 0 || len(name) > 128 || strings.HasPrefix(name, ".") || strings.Contains(name, "..") {
-				continue
-			}
-			safe := true
-			for _, c := range name {
-				if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
-					safe = false
-					break
-				}
-			}
-			if !safe {
-				continue
-			}
-			switch strings.ToLower(filepath.Ext(name)) {
-			case ".mp4", ".webm", ".jpg", ".jpeg", ".png", ".webp":
-			default:
+			if file.IsDir() || file.Type()&os.ModeSymlink != 0 || !validMediaName(name) {
 				continue
 			}
 			info, err := file.Info()

@@ -13,6 +13,7 @@ const draft = ref(''), error = ref(''), loading = ref(false), posting = ref(fals
 const closeButton = ref<HTMLButtonElement>()
 const deleting = ref<number[]>([])
 let cursor = '', generation = 0, target = 0
+let pending: { video: number; epoch: number; body: string; id: string } | undefined
 let reading: AbortController | undefined, writing: AbortController | undefined
 function cancel(): void { generation++; reading?.abort(); writing?.abort(); loading.value = false; posting.value = false; deleting.value = [] }
 async function load(reset = false): Promise<void> {
@@ -34,12 +35,16 @@ async function submit(): Promise<void> {
   if (!auth.requireUser() || posting.value) return
   const body = draft.value.trim(); if (!body) { error.value = '评论不能只包含空白。'; return }
   const version = generation, epoch = auth.epoch
+  if (!pending || pending.video !== props.videoId || pending.epoch !== epoch || pending.body !== body) {
+    pending = { video: props.videoId, epoch, body, id: crypto.randomUUID() }
+  }
   posting.value = true; error.value = ''; writing = new AbortController()
   try {
-    const comment = await api<Comment>('/videos/' + props.videoId + '/comments', { method: 'POST', body: { body }, signal: writing.signal })
+    const comment = await api<Comment>('/videos/' + props.videoId + '/comments', { method: 'POST', body: { body, request_id: pending.id }, signal: writing.signal })
     if (version !== generation || epoch !== auth.epoch) return
     if (auth.user) authors.value[auth.user.id] = auth.user
-    items.value.unshift(comment); draft.value = ''; emit('changed', 1)
+    pending = undefined; draft.value = ''
+    if (!items.value.some(item => item.id === comment.id)) { items.value.unshift(comment); emit('changed', 1) }
   } catch (cause) { if (version === generation && epoch === auth.epoch && !isAbort(cause)) error.value = errorMessage(cause) }
   finally { if (version === generation) posting.value = false }
 }

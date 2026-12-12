@@ -91,6 +91,13 @@ func (r *httpRepository) Video(_ context.Context, id int64) (domain.Video, error
 	return v, nil
 }
 func (r *httpRepository) DeleteVideo(_ context.Context, video, actor int64) error {
+	v, ok := r.videos[video]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	if v.AuthorID != actor {
+		return domain.ErrForbidden
+	}
 	r.deletedVideo = [2]int64{video, actor}
 	return nil
 }
@@ -109,7 +116,8 @@ func (*httpRepository) ReleaseMedia(_ context.Context, _ int64, _ string, remove
 func (*httpRepository) CollectMedia(_ context.Context, _ int64, _ string, _ int64, remove func() error) error {
 	return remove()
 }
-func (*httpRepository) ExpiredMedia(context.Context, int64, int) ([]domain.MediaAsset, error) {
+func (*httpRepository) DeferMediaCleanup(context.Context, string, int64, int64) error { return nil }
+func (*httpRepository) ExpiredMedia(context.Context, int64, int64, int) ([]domain.MediaAsset, error) {
 	return nil, nil
 }
 

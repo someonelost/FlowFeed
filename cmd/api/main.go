@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -38,6 +39,12 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	schemaCtx, cancelSchema := context.WithTimeout(ctx, 5*time.Second)
+	err = platform.CheckSchema(schemaCtx, db)
+	cancelSchema()
+	if err != nil {
+		return err
+	}
 	redis := platform.Redis(cfg)
 	defer redis.Close()
 	repo := store.New(db)
@@ -65,13 +72,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	service := core.New(repo, core.Config{SessionTTL: cfg.SessionTTL})
-	importCtx, importCancel := context.WithTimeout(ctx, 30*time.Second)
-	_, err = service.ImportExistingMedia(importCtx, files)
-	importCancel()
-	if err != nil {
-		return err
-	}
+	service := core.New(repo, core.Config{SessionTTL: cfg.SessionTTL, OnCleanupFailure: func(kind string) {
+		if kind == "upload" {
+			metrics.CleanupUploadFailures.Add(1)
+		} else {
+			metrics.CleanupAssetFailures.Add(1)
+		}
+	}})
+	repo.SetPublicationFileCheck(files.Exists)
 	go func() {
 		ticker := time.NewTicker(10 * time.Minute)
 		defer ticker.Stop()
@@ -88,6 +96,18 @@ func run() error {
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("unpublished media cleanup", "error", err)
 			}
+			now := time.Now()
+			probe, stop := context.WithTimeout(ctx, 2*time.Second)
+			used, objects, oldest, err := repo.MediaCleanupStats(probe, now.UnixMilli(), now.Add(-24*time.Hour).UnixMilli())
+			stop()
+			if err == nil {
+				metrics.MediaBudgetBytes.Store(used)
+				metrics.MediaBudgetObjects.Store(objects)
+				metrics.CleanupOldestSeconds.Store(oldest)
+				metrics.CleanupSampleUnix.Store(now.Unix())
+			} else if ctx.Err() == nil {
+				slog.Warn("media cleanup metrics sample", "error", err)
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -95,18 +115,32 @@ func run() error {
 			}
 		}
 	}()
-	app := &httpapi.Server{Repo: repo, Core: service, Feed: engine, Media: files, Metrics: metrics, Stream: stream, SecureCookie: cfg.SecureCookie, Diagnostics: diagnostics.Report}
+	app := &httpapi.Server{Repo: repo, Core: service, Feed: engine, Media: files, Metrics: metrics, Stream: stream, SecureCookie: cfg.SecureCookie, PublicOrigin: cfg.PublicOrigin, TrustedProxies: cfg.TrustedProxies, StreamContext: ctx, Diagnostics: diagnostics.Report}
 	server := &http.Server{Addr: cfg.Addr, Handler: app.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = server.Shutdown(shutdown)
-	}()
-	slog.Info("api listening", "addr", cfg.Addr)
-	err = server.ListenAndServe()
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
+	listener, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return err
 	}
-	return err
+	slog.Info("api listening", "addr", cfg.Addr)
+	return serve(ctx, server, listener, 10*time.Second)
+}
+
+func serve(ctx context.Context, server *http.Server, listener net.Listener, grace time.Duration) error {
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), grace)
+		defer cancel()
+		err := server.Shutdown(shutdown)
+		if err != nil {
+			_ = server.Close()
+		}
+		if listenErr := <-done; !errors.Is(listenErr, http.ErrServerClosed) {
+			return listenErr
+		}
+		return err
+	}
 }

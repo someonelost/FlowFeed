@@ -132,7 +132,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, map[string]any{"items": rows, "has_more": more, "next_before_id": next})
 }
 func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
-	if !s.allow(r, "message-send:"+strconv.FormatInt(actor(r), 10), 2, 8) {
+	if !s.allow(r, "message-send", 2, 8) {
 		rateLimited(w)
 		return
 	}

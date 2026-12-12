@@ -200,9 +200,7 @@ func TestPublishUsesServerActorStateAndCanonicalMedia(t *testing.T) {
 }
 
 func TestDeleteVideoRejectsOtherOwnerAndPassesActorToRepository(t *testing.T) {
-	r := &stubRepo{video: func(context.Context, int64) (domain.Video, error) {
-		return domain.Video{ID: 11, AuthorID: 9, Status: "published"}, nil
-	}}
+	r := &stubRepo{deleteVideo: func(context.Context, int64, int64) error { return domain.ErrForbidden }}
 	s := testService(r)
 	if err := s.DeleteVideo(context.Background(), 7, 11); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal(err)
@@ -246,7 +244,7 @@ func TestReactionsAndCommentsRequirePublishedVideo(t *testing.T) {
 	if _, err := s.React(context.Background(), 7, 11, "like", true); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateComment(context.Background(), 7, 11, "hello"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := s.CreateComment(context.Background(), 7, 11, "hello", ""); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal(err)
 	}
 	if _, err := s.React(context.Background(), 7, 11, "views", true); !errors.Is(err, domain.ErrInvalid) {
@@ -271,10 +269,10 @@ func TestReactionsAndCommentsRequirePublishedVideo(t *testing.T) {
 		c.ID = 9
 		return c, nil
 	}
-	if c, err := s.CreateComment(context.Background(), 7, 11, " hello "); err != nil || c.ID != 9 {
+	if c, err := s.CreateComment(context.Background(), 7, 11, " hello ", ""); err != nil || c.ID != 9 {
 		t.Fatal(c, err)
 	}
-	if _, err := s.CreateComment(context.Background(), 7, 11, "  "); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := s.CreateComment(context.Background(), 7, 11, "  ", ""); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -359,7 +357,7 @@ func TestEveryMutationRequiresAuthenticatedActor(t *testing.T) {
 		{"delete_video", func() error { return s.DeleteVideo(ctx, 0, 1) }},
 		{"follow", func() error { _, err := s.Follow(ctx, 0, 1, true); return err }},
 		{"react", func() error { _, err := s.React(ctx, 0, 1, "like", true); return err }},
-		{"comment", func() error { _, err := s.CreateComment(ctx, 0, 1, "hello"); return err }},
+		{"comment", func() error { _, err := s.CreateComment(ctx, 0, 1, "hello", ""); return err }},
 		{"delete_comment", func() error { return s.DeleteComment(ctx, 0, 1) }},
 		{"behavior", func() error { return s.RecordBehavior(ctx, 0, domain.Behavior{}) }},
 	}

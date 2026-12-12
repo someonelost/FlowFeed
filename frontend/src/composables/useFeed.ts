@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, errorMessage, isAbort } from '../api'
+import { api, ApiError, errorMessage, isAbort } from '../api'
 import { useAuthStore } from '../stores/auth'
 import type { Card, Page } from '../types'
 
@@ -21,14 +21,16 @@ export function useFeed() {
   const loading = ref(false)
   const switching = ref(false)
   const error = ref('')
+  const expired = ref(false)
   const hasMore = ref(true)
   const current = computed(() => items.value[index.value])
   const mode = computed(() => String(route.name || 'feed'))
   let cursor = '', generation = 0
   let controller: AbortController | undefined
+  const removedFavorites = new Set<number>()
 
   async function loadMore(): Promise<void> {
-    if (loading.value || !hasMore.value) return
+    if (loading.value || !hasMore.value || expired.value) return
     const version = generation, epoch = auth.epoch
     loading.value = true
     error.value = ''
@@ -41,23 +43,28 @@ export function useFeed() {
       const page = await api<Page>(path + '?' + query, { signal: controller.signal })
       if (generation !== version || auth.epoch !== epoch) return
       if (page.has_more && (!page.next_cursor || page.next_cursor === cursor)) throw new Error('翻页信息未前进，请刷新后重试。')
-      items.value = appendUnique(items.value, page.items)
+      const incoming = mode.value === 'favorites' ? page.items.filter(item => !removedFavorites.has(item.video.id)) : page.items
+      items.value = appendUnique(items.value, incoming)
       cursor = page.next_cursor || ''
       hasMore.value = page.has_more
       // Only the active/adjacent players are mounted; retain a bounded history.
       const discard = Math.min(Math.max(0, items.value.length - 200), Math.max(0, index.value - 40))
       if (discard) { items.value.splice(0, discard); index.value -= discard }
     } catch (cause) {
-      if (generation === version && auth.epoch === epoch && !isAbort(cause)) error.value = errorMessage(cause)
+      if (generation === version && auth.epoch === epoch && !isAbort(cause)) {
+        expired.value = cause instanceof ApiError && cause.status === 410 && cause.code === 'expired_cursor'
+        error.value = errorMessage(cause)
+      }
     } finally {
       if (generation === version) loading.value = false
     }
   }
 
   async function reset(): Promise<void> {
+    removedFavorites.clear()
     controller?.abort()
     const version = ++generation, epoch = auth.epoch
-    items.value = []; index.value = 0; cursor = ''; hasMore.value = true; loading.value = false; switching.value = false; error.value = ''
+    items.value = []; index.value = 0; cursor = ''; hasMore.value = true; loading.value = false; switching.value = false; error.value = ''; expired.value = false
     if ((mode.value === 'following' || mode.value === 'favorites') && !auth.user) { hasMore.value = false; return }
     const sharedID = Number(route.query.video)
     if (route.query.video !== undefined && (!Number.isSafeInteger(sharedID) || sharedID <= 0)) {
@@ -87,11 +94,24 @@ export function useFeed() {
       if (index.value + 1 >= items.value.length && hasMore.value) await loadMore()
       if (generation !== version) return
       if (index.value + 1 < items.value.length) index.value++
-      if (items.value.length - index.value <= 3 && hasMore.value) void loadMore()
+      if (!error.value && items.value.length - index.value <= 3 && hasMore.value) void loadMore()
     } finally { if (generation === version) switching.value = false }
   }
 
   watch([mode, () => route.query.video, () => auth.epoch], () => { void reset() }, { immediate: true })
   onScopeDispose(() => { generation++; controller?.abort() })
-  return { items, index, current, mode, loading, switching, error, hasMore, advance, reset, loadMore }
+  function retry(): Promise<void> { return expired.value || !hasMore.value ? reset() : loadMore() }
+  function unfollowed(): void { if (mode.value === 'following') void reset() }
+  function unfavorited(id: number): void {
+    if (mode.value !== 'favorites') return
+    removedFavorites.add(id)
+    const removedAt = items.value.findIndex(card => card.video.id === id)
+    if (removedAt >= 0) {
+      items.value.splice(removedAt, 1)
+      index.value = Math.max(0, Math.min(index.value - Number(removedAt < index.value), items.value.length - 1))
+    }
+    if (!items.value.length) void loadMore()
+  }
+
+  return { items, index, current, mode, loading, switching, error, expired, hasMore, advance, reset, loadMore, retry, unfollowed, unfavorited }
 }

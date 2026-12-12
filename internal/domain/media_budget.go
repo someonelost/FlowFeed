@@ -27,5 +27,6 @@ type MediaBudgetRepository interface {
 	AdoptMedia(context.Context, MediaAsset, bool) error
 	ReleaseMedia(context.Context, int64, string, func() error) error
 	CollectMedia(context.Context, int64, string, int64, func() error) error
-	ExpiredMedia(context.Context, int64, int) ([]MediaAsset, error)
+	ExpiredMedia(context.Context, int64, int64, int) ([]MediaAsset, error)
+	DeferMediaCleanup(context.Context, string, int64, int64) error
 }

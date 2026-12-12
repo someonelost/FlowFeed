@@ -13,13 +13,15 @@ type Config struct {
 	SessionTTL         time.Duration
 	PasswordIterations int
 	Now                func() time.Time
+	OnCleanupFailure   func(kind string)
 }
 
 type Service struct {
-	repo       domain.Repository
-	now        func() time.Time
-	ttl        time.Duration
-	iterations int
+	repo             domain.Repository
+	now              func() time.Time
+	ttl              time.Duration
+	iterations       int
+	onCleanupFailure func(string)
 }
 
 func New(repo domain.Repository, cfg Config) *Service {
@@ -32,7 +34,13 @@ func New(repo domain.Repository, cfg Config) *Service {
 	if cfg.PasswordIterations < minPasswordIterations || cfg.PasswordIterations > maxPasswordIterations {
 		cfg.PasswordIterations = defaultPasswordIterations
 	}
-	return &Service{repo: repo, now: cfg.Now, ttl: cfg.SessionTTL, iterations: cfg.PasswordIterations}
+	return &Service{repo: repo, now: cfg.Now, ttl: cfg.SessionTTL, iterations: cfg.PasswordIterations, onCleanupFailure: cfg.OnCleanupFailure}
+}
+
+func (s *Service) cleanupFailed(kind string) {
+	if s.onCleanupFailure != nil {
+		s.onCleanupFailure(kind)
+	}
 }
 
 func invalid(field string) error { return fmt.Errorf("%w: %s", domain.ErrInvalid, field) }

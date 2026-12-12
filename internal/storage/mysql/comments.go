@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Store) CreateComment(ctx context.Context, c domain.Comment) (domain.Comment, error) {
-	if c.AuthorID <= 0 || c.VideoID <= 0 {
+	if c.AuthorID <= 0 || c.VideoID <= 0 || (c.RequestID != "" && !validRequestID(c.RequestID)) {
 		return domain.Comment{}, domain.ErrInvalid
 	}
 	if c.CreatedAt == 0 {
@@ -21,7 +21,25 @@ func (s *Store) CreateComment(ctx context.Context, c domain.Comment) (domain.Com
 		if v.Status != "published" {
 			return domain.ErrNotFound
 		}
-		r, err := tx.ExecContext(ctx, `INSERT INTO comments (video_id,author_id,body,created_at) VALUES (?,?,?,?)`, c.VideoID, c.AuthorID, c.Body, c.CreatedAt)
+		var request any
+		if c.RequestID != "" {
+			request = c.RequestID
+		}
+		r, err := tx.ExecContext(ctx, `INSERT INTO comments (video_id,author_id,body,created_at,request_id) VALUES (?,?,?,?,?)`, c.VideoID, c.AuthorID, c.Body, c.CreatedAt, request)
+		if c.RequestID != "" && isDuplicate(err) {
+			var old domain.Comment
+			var deleted bool
+			err = tx.QueryRowContext(ctx, `SELECT id,video_id,author_id,body,created_at,deleted FROM comments WHERE author_id=? AND request_id=?`, c.AuthorID, c.RequestID).
+				Scan(&old.ID, &old.VideoID, &old.AuthorID, &old.Body, &old.CreatedAt, &deleted)
+			if err != nil {
+				return err
+			}
+			if deleted || old.VideoID != c.VideoID || old.Body != c.Body {
+				return domain.ErrConflict
+			}
+			c = old
+			return nil
+		}
 		if err != nil {
 			return err
 		}

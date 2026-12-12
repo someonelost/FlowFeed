@@ -32,7 +32,7 @@ go run ./cmd/maintenance -apply -retain 168h -batch 100 -batches 5 -timeout 2m
 
 JSON 报告的 `examined` 是已检查行数，`eligible` 是本批可以安全处理的行数，`changed` 是已提交改变，`skipped_payloads` 是不改动的未知/不值得压缩的载荷。`may_remain` 表示还有未扫描候选，或保留了需检查的载荷；它不是全库清理完成证明。执行使用 `SKIP LOCKED`，繁忙行可能留待后续运行，数据库扫描成本也受索引与数据量影响。
 
-Outbox 在单次执行内使用 `(delivered_at,id)` keyset 推进扫描，无法验证的最旧行不会让后面有效行在多批预算内一直饥饿。游标不另存永久状态；下一次运行重新检查仍保留的行，所有变化仍受原主键和事务保护。达到扫描预算会保守报告 `may_remain`。
+测评修复后，Outbox 在单次执行内用 (delivered_at,id) 推进扫描，同时在实际执行中将不压缩的行标为待复核（compaction_state=2）。载荷原样保留，这些行不会在后续短批次中反复消耗预算。预览不写标记；运维可按 compaction_state 查询被保留的行。达到扫描预算会保守报告 may_remain。
 
 ## Outbox 压缩为何保持幂等
 

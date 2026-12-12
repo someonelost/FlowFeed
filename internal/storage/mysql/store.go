@@ -15,11 +15,18 @@ import (
 )
 
 type Store struct {
-	db               *sql.DB
-	realtimeNotifier func(context.Context, int64)
+	db                    *sql.DB
+	realtimeNotifier      func(context.Context, int64)
+	publicationFileExists func(int64, string) bool
 }
 
 func New(db *sql.DB) *Store { return &Store{db: db} }
+
+// SetPublicationFileCheck is called before serving, with the API's media store.
+// Run the physical check under the same lock as asset collection.
+func (s *Store) SetPublicationFileCheck(exists func(int64, string) bool) {
+	s.publicationFileExists = exists
+}
 
 var _ domain.Repository = (*Store)(nil)
 

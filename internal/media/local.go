@@ -92,24 +92,38 @@ func (l *Local) Save(actor int64, kind string, src io.Reader) (string, error) {
 	success = true
 	return "/media/" + owner + "/" + name, nil
 }
-func (l *Local) path(actor int64, url string) (string, bool) {
+func mediaRelativePath(actor int64, url string) (string, bool) {
+	if actor <= 0 {
+		return "", false
+	}
 	prefix := "/media/" + strconv.FormatInt(actor, 10) + "/"
 	if !strings.HasPrefix(url, prefix) {
 		return "", false
 	}
 	name := strings.TrimPrefix(url, prefix)
-	if strings.ContainsAny(name, "/\\") || name == "" || strings.Contains(name, "..") {
+	if !validMediaName(name) {
 		return "", false
 	}
-	return filepath.Join(l.Root, strconv.FormatInt(actor, 10), name), true
+	return filepath.Join(strconv.FormatInt(actor, 10), name), true
 }
-func (l *Local) Exists(actor int64, url string) bool {
-	p, ok := l.path(actor, url)
-	if !ok {
+func validMediaName(name string) bool {
+	if name == "" || len(name) > 128 || strings.HasPrefix(name, ".") || strings.Contains(name, "..") {
 		return false
 	}
-	st, err := os.Lstat(p)
-	return err == nil && st.Mode().IsRegular()
+	for _, ch := range name {
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_' || ch == '.') {
+			return false
+		}
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".mp4", ".webm", ".ogg", ".mov", ".jpg", ".jpeg", ".png", ".webp":
+		return true
+	}
+	return false
+}
+func (l *Local) Exists(actor int64, url string) bool {
+	_, err := l.MediaSize(actor, url)
+	return err == nil
 }
 func (l *Local) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/media/"), "/")
@@ -122,12 +136,24 @@ func (l *Local) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	p, ok := l.path(actor, r.URL.Path)
-	if !ok || !l.Exists(actor, r.URL.Path) {
+	root, p, before, err := l.mediaFile(actor, r.URL.Path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer root.Close()
+	f, err := root.Open(p)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || !os.SameFile(before, info) {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public,max-age=86400")
-	http.ServeFile(w, r, p)
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }

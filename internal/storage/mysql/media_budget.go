@@ -109,12 +109,11 @@ func commitUploadAsset(ctx context.Context, tx *sql.Tx, u domain.Upload) error {
 	return err
 }
 
-// Called by insertPublishedVideo inside its own transaction, before INSERT.
-// This shares the cleanup lock, making visibility checks and file collection
-// atomic with publication. Every published path must have a committed asset.
-func protectPublicationMedia(ctx context.Context, tx *sql.Tx, v domain.Video) error {
-	if err := lockMediaBudget(ctx, tx); err != nil {
-		return err
+// The caller holds the budget lock, in the same order as collection. An
+// already-successful request returns its receipt without rechecking media.
+func (s *Store) protectPublicationMedia(ctx context.Context, tx *sql.Tx, v domain.Video) error {
+	if v.MediaPath == "" {
+		return domain.ErrInvalid
 	}
 	for _, path := range []string{v.MediaPath, v.CoverPath} {
 		if path == "" {
@@ -132,6 +131,9 @@ func protectPublicationMedia(ctx context.Context, tx *sql.Tx, v domain.Video) er
 			return domain.ErrForbidden
 		}
 		if released != 0 {
+			return domain.ErrNotFound
+		}
+		if s.publicationFileExists != nil && !s.publicationFileExists(v.AuthorID, path) {
 			return domain.ErrNotFound
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE media_assets SET protected=TRUE WHERE path=?`, path); err != nil {
@@ -169,13 +171,19 @@ func (s *Store) CollectMedia(ctx context.Context, owner int64, path string, befo
 	return s.releaseMedia(ctx, owner, path, before, remove)
 }
 
+func mediaIsReferenced(ctx context.Context, tx *sql.Tx, path string) (bool, error) {
+	var referenced bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM videos WHERE media_path=?) OR EXISTS(SELECT 1 FROM videos WHERE cover_path=?)`, path, path).Scan(&referenced)
+	return referenced, err
+}
+
 func (s *Store) releaseMedia(ctx context.Context, owner int64, path string, before int64, remove func() error) error {
 	return s.transact(ctx, func(tx *sql.Tx) error {
 		if err := lockMediaBudget(ctx, tx); err != nil {
 			return err
 		}
-		var referenced bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM videos WHERE media_path=? OR cover_path=?)`, path, path).Scan(&referenced); err != nil {
+		referenced, err := mediaIsReferenced(ctx, tx, path)
+		if err != nil {
 			return err
 		}
 		if referenced {
@@ -183,7 +191,7 @@ func (s *Store) releaseMedia(ctx context.Context, owner int64, path string, befo
 		}
 		var storedOwner, size, released, created int64
 		var protected bool
-		err := tx.QueryRowContext(ctx, `SELECT user_id,size,released_at,created_at,protected FROM media_assets WHERE path=? FOR UPDATE`, path).Scan(&storedOwner, &size, &released, &created, &protected)
+		err = tx.QueryRowContext(ctx, `SELECT user_id,size,released_at,created_at,protected FROM media_assets WHERE path=? FOR UPDATE`, path).Scan(&storedOwner, &size, &released, &created, &protected)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -211,11 +219,11 @@ func (s *Store) releaseMedia(ctx context.Context, owner int64, path string, befo
 	})
 }
 
-func (s *Store) ExpiredMedia(ctx context.Context, before int64, limit int) ([]domain.MediaAsset, error) {
+func (s *Store) ExpiredMedia(ctx context.Context, before, now int64, limit int) ([]domain.MediaAsset, error) {
 	if limit < 1 || limit > 100 {
 		return nil, domain.ErrInvalid
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT path,user_id,size,created_at FROM media_assets a WHERE a.protected=FALSE AND a.released_at=0 AND a.created_at<=? AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.media_path=a.path OR v.cover_path=a.path) ORDER BY created_at,path LIMIT ?`, before, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT path,user_id,size,created_at FROM media_assets a WHERE a.protected=FALSE AND a.released_at=0 AND a.created_at<=? AND a.cleanup_retry_at<=? AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.media_path=a.path) AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.cover_path=a.path) ORDER BY created_at,path LIMIT ?`, before, now, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -229,4 +237,22 @@ func (s *Store) ExpiredMedia(ctx context.Context, before int64, limit int) ([]do
 		items = append(items, a)
 	}
 	return items, rows.Err()
+}
+
+func (s *Store) DeferMediaCleanup(ctx context.Context, path string, created, until int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media_assets SET cleanup_retry_at=? WHERE path=? AND created_at=? AND released_at=0 AND protected=FALSE`, until, path, created)
+	return err
+}
+
+func (s *Store) MediaCleanupStats(ctx context.Context, now, cutoff int64) (int64, int64, int64, error) {
+	var bytes, objects, ageMS int64
+	err := s.db.QueryRowContext(ctx, `SELECT used_bytes,object_count,GREATEST(
+		COALESCE(?-(SELECT MIN(expires_at) FROM upload_sessions
+			WHERE (status='receiving' AND expires_at<=?) OR status IN ('cancelling','expiring')),0),
+		COALESCE(?-(SELECT MIN(created_at) FROM media_assets a
+			WHERE a.released_at=0 AND a.protected=FALSE AND a.created_at<=?
+				AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.media_path=a.path)
+				AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.cover_path=a.path)),0),0)
+		FROM media_budget WHERE singleton=1`, now, now, cutoff, cutoff).Scan(&bytes, &objects, &ageMS)
+	return bytes, objects, ageMS / 1000, err
 }

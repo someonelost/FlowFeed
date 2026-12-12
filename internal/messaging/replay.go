@@ -3,6 +3,7 @@ package messaging
 import (
 	"context"
 	"fmt"
+	"net"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -15,17 +16,26 @@ func ReplayDead(ctx context.Context, url string, limit int) (int, error) {
 	if limit < 1 || limit > 100 {
 		return 0, fmt.Errorf("replay limit must be 1..100")
 	}
-	c, ch, err := dialRabbit(url)
+	setup, cancelSetup := context.WithTimeout(ctx, 5*time.Second)
+	_, ch, raw, err := openRabbit(setup, url, defaultRabbitTopology(), (&net.Dialer{}).DialContext)
+	cancelSetup()
 	if err != nil {
 		return 0, err
 	}
-	defer c.Close()
-	defer ch.Close()
+	defer raw.Close()
 	confirms := ch.NotifyPublish(make(chan amqp.Confirmation, 1))
 	returns := ch.NotifyReturn(make(chan amqp.Return, 1))
 	for i := 0; i < limit; i++ {
 		one, cancel := context.WithTimeout(ctx, 5*time.Second)
-		ok, err := replayOne(one, ch, DeadQueue, TaskQueue, confirms, returns)
+		var ok bool
+		err := rabbitOperation(one, raw, func() error {
+			var err error
+			ok, err = replayOne(one, ch, DeadQueue, TaskQueue, confirms, returns)
+			return err
+		})
+		if err != nil {
+			err = rabbitFailure(one, "replay (outcome unconfirmed)", err)
+		}
 		cancel()
 		if err != nil {
 			return i, err

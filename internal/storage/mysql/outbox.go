@@ -3,9 +3,8 @@ package mysql
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"flowfeed/internal/domain"
-	"fmt"
+	"log/slog"
 	"unicode/utf8"
 )
 
@@ -36,6 +35,8 @@ func (s *Store) claimOutbox(ctx context.Context, owner, target string, limit int
 		return nil, domain.ErrInvalid
 	}
 	result := make([]domain.Event, 0, limit)
+	type skippedEvent struct{ id, target string }
+	var skipped []skippedEvent
 	err := s.transact(ctx, func(tx *sql.Tx) error {
 		query, args := outboxClaimSQL(target, now, limit)
 		rows, err := tx.QueryContext(ctx, query, args...)
@@ -43,19 +44,19 @@ func (s *Store) claimOutbox(ctx context.Context, owner, target string, limit int
 			return err
 		}
 		for rows.Next() {
-			var id string
+			var id, rowTarget, kind string
 			var payload []byte
 			var attempts int
-			if err = rows.Scan(&id, &payload, &attempts); err != nil {
+			var at int64
+			if err = rows.Scan(&id, &rowTarget, &kind, &at, &payload, &attempts); err != nil {
 				rows.Close()
 				return err
 			}
-			var e domain.Event
-			if err = json.Unmarshal(payload, &e); err != nil {
-				rows.Close()
-				return fmt.Errorf("decode outbox %s: %w", id, err)
+			e, valid := decodeOutbox(payload, id, rowTarget, kind, at)
+			if !valid {
+				skipped = append(skipped, skippedEvent{id, rowTarget})
+				continue
 			}
-			e.ID = id
 			e.Attempts = attempts
 			result = append(result, e)
 		}
@@ -63,6 +64,11 @@ func (s *Store) claimOutbox(ctx context.Context, owner, target string, limit int
 		rows.Close()
 		if err != nil {
 			return err
+		}
+		for _, item := range skipped {
+			if _, err = tx.ExecContext(ctx, `UPDATE outbox SET terminal=TRUE,lease_owner='',lease_until=0,last_error='payload requires review: cannot decode or match outbox metadata' WHERE id=?`, item.id); err != nil {
+				return err
+			}
 		}
 		for _, e := range result {
 			if _, err = tx.ExecContext(ctx, `UPDATE outbox SET lease_owner=?,lease_until=? WHERE id=?`, owner, leaseUntil, e.ID); err != nil {
@@ -74,11 +80,14 @@ func (s *Store) claimOutbox(ctx context.Context, owner, target string, limit int
 	if err != nil {
 		return nil, err
 	}
+	for _, item := range skipped {
+		slog.Error("outbox payload quarantined for review", "event", item.id, "target", item.target)
+	}
 	return result, nil
 }
 
 func outboxClaimSQL(target string, now int64, limit int) (string, []any) {
-	query := `SELECT id,payload,attempts FROM outbox`
+	query := `SELECT id,target,event_type,created_at,payload,attempts FROM outbox`
 	if target != "" {
 		// The claim's lock footprint depends on reading in next_at/id order.
 		// Cost-based selection of the legacy due index can add a filesort that

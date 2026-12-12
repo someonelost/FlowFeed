@@ -36,7 +36,7 @@ func (s *Server) recommendations(w http.ResponseWriter, r *http.Request) {
 		fail(w, domain.ErrInvalid)
 		return
 	}
-	if !s.allow(r, "recommendations", 2, 15) {
+	if !s.allow(r, "recommendations-entry", 30, 150) {
 		rateLimited(w)
 		return
 	}
@@ -45,9 +45,13 @@ func (s *Server) recommendations(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	viewer, err := s.communityViewer(r)
+	viewer, err := s.viewer(r)
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if !s.allowDiscovery(r, viewer, "recommendations", 2, 15) {
+		rateLimited(w)
 		return
 	}
 	page, err := s.Feed.Recommendations(r.Context(), viewer, r.URL.Query().Get("cursor"), n)
@@ -66,7 +70,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		fail(w, domain.ErrInvalid)
 		return
 	}
-	if !s.allow(r, "search", 1, 10) {
+	if !s.allow(r, "search-entry", 30, 150) {
 		rateLimited(w)
 		return
 	}
@@ -75,9 +79,13 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	viewer, err := s.communityViewer(r)
+	viewer, err := s.viewer(r)
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if !s.allowDiscovery(r, viewer, "search", 1, 10) {
+		rateLimited(w)
 		return
 	}
 	page, err := s.Feed.Search(r.Context(), viewer, r.URL.Query().Get("q"), r.URL.Query().Get("cursor"), n)
@@ -90,4 +98,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, 200, page)
+}
+
+func (s *Server) allowDiscovery(r *http.Request, viewer int64, key string, rate, burst float64) bool {
+	if viewer > 0 {
+		return s.allowAccount(viewer, key, rate, burst)
+	}
+	return s.allow(r, key, rate, burst)
 }

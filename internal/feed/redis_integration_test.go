@@ -71,3 +71,36 @@ func TestRedisHeatIntegration(t *testing.T) {
 		t.Fatalf("old minute retained %+v %v", rows, err)
 	}
 }
+
+func TestRedisCardBatchWritesKeepValuesAndSeparateTTLIntegration(t *testing.T) {
+	address := os.Getenv("FLOWFEED_TEST_REDIS")
+	if address == "" {
+		t.Skip("set FLOWFEED_TEST_REDIS")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	client := redis.NewClient(&redis.Options{Addr: address})
+	defer client.Close()
+	c := NewRedisCache(client)
+	c.prefix = fmt.Sprintf("flowfeed:test:%d:", time.Now().UnixNano())
+	names := []string{"card:1", "count:1"}
+	defer c.Delete(context.Background(), names...)
+	totals := map[string]int{}
+	wrapped := ObserveCache(c, func(category, op, result string, n int) {
+		if op == "set" && result == "ok" {
+			totals[category] += n
+		}
+	})
+	if err := writeCacheBatch(ctx, wrapped, []cacheWrite{{names[0], []byte("author"), time.Minute}, {names[1], []byte("count"), 5 * time.Second}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := wrapped.GetMany(ctx, names)
+	if err != nil || string(got[names[0]]) != "author" || string(got[names[1]]) != "count" || totals["author"] != 1 || totals["count"] != 1 {
+		t.Fatalf("values=%v metrics=%v err=%v", got, totals, err)
+	}
+	cardTTL := client.PTTL(ctx, c.prefix+names[0]).Val()
+	countTTL := client.PTTL(ctx, c.prefix+names[1]).Val()
+	if cardTTL <= 50*time.Second || countTTL <= 0 || countTTL > 5*time.Second {
+		t.Fatalf("unexpected TTLs: %v and %v", cardTTL, countTTL)
+	}
+}

@@ -45,7 +45,7 @@ onBeforeUnmount(() => { generation++; controller?.abort() })
     </div>
     <div v-if="!busy && !error && !items.length" class="empty-state surface">
       <h2>{{ query ? '暂时没有匹配的作品' : '从一个关键词开始' }}</h2>
-      <p class="muted">{{ query ? '试试更短的词，或换个角度重新搜索。' : '在上方搜索框输入作品或创作者名称。' }}</p>
+      <p class="muted">{{ query ? '试试更短的词，或换个角度重新搜索。' : '在上方搜索框输入作品标题或简介中的关键词。' }}</p>
     </div>
     <p v-if="busy" class="status-text" role="status">正在搜索…</p>
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>

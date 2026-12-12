@@ -4,7 +4,7 @@ import { useAuthStore } from '../stores/auth'
 import type { Card, ReactionReceipt } from '../types'
 
 type Kind = 'like' | 'favorite'
-export function useReactions(getCard: () => Card | undefined) {
+export function useReactions(getCard: () => Card | undefined, unfavorited?: (id: number) => void) {
   const auth = useAuthStore()
   const busy = ref<Kind[]>([])
   const feedback = ref('')
@@ -35,11 +35,13 @@ export function useReactions(getCard: () => Card | undefined) {
         if (epoch !== auth.epoch || version !== generation) return
         card.reaction = fresh.reaction; card.counts = fresh.counts
         feedback.value = command.status === 'rejected' ? '操作未执行，内容状态可能已变化。' : '已同步最新互动状态。'
+        if (kind === 'favorite' && !fresh.reaction.favorited) unfavorited?.(card.video.id)
         return
       }
       if (card.reaction[selected] !== command.active) card.counts[count] = Math.max(0, card.counts[count] + (command.active ? 1 : -1))
       card.reaction[selected] = command.active
       feedback.value = command.status === 'pending' ? '已接收，公共计数将在后台更新。' : '已更新。'
+      if (kind === 'favorite' && !command.active) unfavorited?.(card.video.id)
     } catch (cause) {
       if (epoch === auth.epoch && version === generation) feedback.value = errorMessage(cause)
     } finally { if (version === generation) busy.value = busy.value.filter(value => value !== kind) }

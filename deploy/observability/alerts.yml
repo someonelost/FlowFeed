@@ -55,3 +55,9 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'Rabbit dead-letter queue has messages requiring review'
+      - alert: FlowFeedKafkaOffsetBlocked
+        expr: sum by (reason) (flowfeed_kafka_offset_blocked_partitions{job="behavior-consumer"}) > 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: 'Kafka partition blocked by an offset outside the retained range'

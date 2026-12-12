@@ -56,6 +56,16 @@ func (r *RedisCache) Set(ctx context.Context, key string, value []byte, ttl time
 	}
 	return r.client.Set(ctx, r.prefix+key, value, ttl).Err()
 }
+func (r *RedisCache) setMany(ctx context.Context, writes []cacheWrite) error {
+	p := r.client.Pipeline()
+	for _, w := range writes {
+		if w.ttl > 0 {
+			p.Set(ctx, r.prefix+w.key, w.value, w.ttl)
+		}
+	}
+	_, err := p.Exec(ctx)
+	return err
+}
 func (r *RedisCache) Delete(ctx context.Context, keys ...string) error {
 	if len(keys) == 0 {
 		return nil

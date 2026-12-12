@@ -14,22 +14,13 @@ func (s *Server) registerCommunityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/users/{id}/followers", s.communityFollowers)
 }
 
-func (s *Server) communityViewer(r *http.Request) (int64, error) {
-	_, cookieErr := r.Cookie("flowfeed_session")
-	if t := token(r); t != "" || cookieErr == nil || r.Header.Get("Authorization") != "" {
-		u, err := s.Core.Authenticate(r.Context(), t)
-		return u.ID, err
-	}
-	return 0, nil
-}
-
 func (s *Server) communityProfile(w http.ResponseWriter, r *http.Request) {
 	target, err := id(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	viewer, err := s.communityViewer(r)
+	viewer, err := s.viewer(r)
 	if err != nil {
 		fail(w, err)
 		return
@@ -72,7 +63,7 @@ func (s *Server) communityConnections(w http.ResponseWriter, r *http.Request, ki
 		fail(w, err)
 		return
 	}
-	viewer, err := s.communityViewer(r)
+	viewer, err := s.viewer(r)
 	if err != nil {
 		fail(w, err)
 		return

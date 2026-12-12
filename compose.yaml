@@ -84,6 +84,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment: &app_env
+      HTTP_ADDR: :8080
       MYSQL_DSN: flowfeed:${MYSQL_PASSWORD:-flowfeed_dev}@tcp(mysql:3306)/flowfeed?charset=utf8mb4&parseTime=true
       REDIS_ADDR: redis:6379
       RABBIT_URL: amqp://flowfeed:${RABBIT_PASSWORD:-flowfeed_dev}@rabbitmq:5672/

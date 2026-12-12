@@ -83,6 +83,30 @@ func (c *observedCache) Set(ctx context.Context, key string, value []byte, ttl t
 	c.observe(observedCategory(key), "set", outcome, 1)
 	return err
 }
+func (c *observedCache) setMany(ctx context.Context, writes []cacheWrite) error {
+	if _, ok := c.Cache.(batchCacheWriter); !ok {
+		var first error
+		for _, w := range writes {
+			if err := c.Set(ctx, w.key, w.value, w.ttl); err != nil && first == nil {
+				first = err
+			}
+		}
+		return first
+	}
+	err := writeCacheBatch(ctx, c.Cache, writes)
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	totals := map[string]int{}
+	for _, w := range writes {
+		totals[observedCategory(w.key)]++
+	}
+	for category, count := range totals {
+		c.observe(category, "set", outcome, count)
+	}
+	return err
+}
 func (c *observedCache) Delete(ctx context.Context, keys ...string) error {
 	err := c.Cache.Delete(ctx, keys...)
 	outcome := "ok"

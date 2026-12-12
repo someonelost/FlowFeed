@@ -20,7 +20,7 @@ async function fixture(path = '/') {
   const pinia = createPinia(); setActivePinia(pinia)
   const auth = useAuthStore(); auth.setUser(makeUser(7))
   const component = { render: () => null }
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'feed', component }, { path: '/hot', name: 'hot', component }, { path: '/favorites', name: 'favorites', component }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'feed', component }, { path: '/hot', name: 'hot', component }, { path: '/favorites', name: 'favorites', component }, { path: '/following', name: 'following', component }] })
   await router.push(path)
   let feed!: ReturnType<typeof useFeed>
   wrapper = mount(defineComponent({ setup() { feed = useFeed(); return () => h('div') } }), { global: { plugins: [pinia, router] } })
@@ -40,10 +40,44 @@ it('failed pagination retries the same cursor and appends each video once', asyn
   const { feed } = await fixture()
   respond(0, { items: [makeCard(1)], has_more: true, next_cursor: 'next-page' }); await flushPromises()
   const first = feed.loadMore(); pending[1]!.reject(new Error('network lost')); await first
-  const second = feed.loadMore()
+  const second = feed.retry()
   expect(pending[2]!.path).toBe(pending[1]!.path)
   respond(2, { items: [makeCard(1), makeCard(2)], has_more: false }); await second
   expect(feed.items.value.map(item => item.video.id)).toEqual([1, 2])
+})
+it.each(['/', '/hot'])('an expired cursor in %s refreshes the first page', async path => {
+  const { feed } = await fixture(path)
+  respond(0, { items: [makeCard(1)], has_more: true, next_cursor: 'expired' }); await flushPromises()
+  const attempt = feed.loadMore()
+  respond(1, { error: { code: 'expired_cursor' } }, 410); await attempt
+  expect(feed.expired.value).toBe(true)
+  await feed.loadMore()
+  expect(pending).toHaveLength(2)
+  const retry = feed.retry()
+  expect(pending[2]!.path).toBe(pending[0]!.path)
+  respond(2, { items: [makeCard(2)], has_more: false }); await retry
+  expect(feed.items.value.map(item => item.video.id)).toEqual([2])
+})
+it('unfollowing discards loaded items and a late response from before the change', async () => {
+  const { feed } = await fixture('/following')
+  respond(0, { items: [makeCard(1), makeCard(2)], has_more: true, next_cursor: 'previous' }); await flushPromises()
+  const inFlight = feed.loadMore()
+  feed.unfollowed()
+  expect(feed.items.value).toHaveLength(0)
+  expect(pending[1]!.options.signal?.aborted).toBe(true)
+  respond(1, { items: [makeCard(3)], has_more: false }); await inFlight
+  respond(2, { items: [makeCard(4)], has_more: false }); await flushPromises()
+  expect(feed.items.value.map(item => item.video.id)).toEqual([4])
+})
+it('can follow the cursor of an empty filtered page', async () => {
+  const { feed } = await fixture()
+  respond(0, { items: [], has_more: true, next_cursor: 'filtered' }); await flushPromises()
+  expect(feed.current.value).toBeUndefined()
+  expect(feed.hasMore.value).toBe(true)
+  const next = feed.loadMore()
+  expect(pending[1]!.path).toContain('cursor=filtered')
+  respond(1, { items: [makeCard(5)], has_more: false }); await next
+  expect(feed.current.value?.video.id).toBe(5)
 })
 it('a deleted shared video remains a visible error instead of playing unrelated content', async () => {
   const { feed } = await fixture('/?video=999')
@@ -58,4 +92,14 @@ it('a private page from an old account cannot be appended to the next account', 
   respond(1, { items: [makeCard(9)], has_more: false }); await flushPromises()
   respond(0, { items: [makeCard(7)], has_more: false }); await flushPromises()
   expect(feed.items.value.map(item => item.video.id)).toEqual([9])
+})
+
+it('removes an unfavorited card locally and ignores it in a late page', async () => {
+  const { feed } = await fixture('/favorites')
+  respond(0, { items: [makeCard(1), makeCard(2)], has_more: true, next_cursor: 'page-two' }); await flushPromises()
+  const next = feed.loadMore()
+  feed.unfavorited(1)
+  expect(feed.current.value?.video.id).toBe(2)
+  respond(1, { items: [makeCard(1), makeCard(3)], has_more: false }); await next
+  expect(feed.items.value.map(item => item.video.id)).toEqual([2, 3])
 })

@@ -77,6 +77,22 @@ func TestResumableOversizedBodyNeverOpensMutation(t *testing.T) {
 func (r *resumableRepository) MutateUploadBudget(ctx context.Context, actor int64, id string, fn func(*domain.Upload) error) (domain.Upload, error) {
 	return r.MutateUpload(ctx, actor, id, fn)
 }
+func (r *resumableRepository) FinishUploadCleanup(ctx context.Context, actor int64, id string, _ domain.UploadFiles) (bool, error) {
+	changed := false
+	_, err := r.MutateUpload(ctx, actor, id, func(u *domain.Upload) error {
+		switch u.Status {
+		case "cancelling":
+			u.Status, changed = "cancelled", true
+		case "expiring":
+			u.Status, changed = "expired", true
+		}
+		return nil
+	})
+	return changed && err == nil, err
+}
+func (*resumableRepository) DeferUploadCleanup(context.Context, string, int64, int64) error {
+	return nil
+}
 func (r *resumableRepository) ExpiredUploads(_ context.Context, now int64, limit int) ([]domain.Upload, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

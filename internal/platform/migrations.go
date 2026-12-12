@@ -207,6 +207,34 @@ func migrateFS(ctx context.Context, db *sql.DB, source fs.FS, options MigrationO
 	return nil
 }
 
+// CheckSchema is a read-only startup gate for the exact embedded migration set.
+func CheckSchema(ctx context.Context, db *sql.DB) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	files, err := loadMigrationFiles(migrations.FS)
+	if err != nil {
+		return err
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	records, err := readMigrationRecords(ctx, conn)
+	if err != nil {
+		return fmt.Errorf("read schema ledger (run migrate before API): %w", err)
+	}
+	if err = validateMigrationHistory(files, records, MigrationOptions{}); err != nil {
+		return err
+	}
+	for _, file := range files {
+		if _, ok := records[file.Version]; !ok {
+			return fmt.Errorf("migration %s not applied; run migrate before API", file.Name)
+		}
+	}
+	return nil
+}
+
 func readMigrationRecords(ctx context.Context, conn *sql.Conn) (map[int64]migrationRecord, error) {
 	rows, err := conn.QueryContext(ctx, `SELECT version,file_name,checksum_sha256,statement_count,completed_statements,dirty,started_at,applied_at FROM schema_migrations ORDER BY version`)
 	if err != nil {

@@ -37,6 +37,9 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	if err := platform.CheckSchema(ctx, db); err != nil {
+		return err
+	}
 	metrics.SetDBStats(db.Stats)
 	rc := platform.Redis(c)
 	defer rc.Close()

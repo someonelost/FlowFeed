@@ -3,8 +3,10 @@ package messaging
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"time"
 
 	"flowfeed/internal/domain"
@@ -29,110 +31,190 @@ func defaultRabbitTopology() rabbitTopology {
 	return rabbitTopology{TaskQueue, DeadQueue, RetryQueue, 5 * time.Second}
 }
 
-func dialRabbit(url string) (*amqp.Connection, *amqp.Channel, error) {
-	return dialRabbitTopology(url, defaultRabbitTopology())
+func dialRabbitTopology(url string, topology rabbitTopology) (*amqp.Connection, *amqp.Channel, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, ch, _, err := openRabbit(ctx, url, topology, (&net.Dialer{}).DialContext)
+	return conn, ch, err
 }
 
-func dialRabbitTopology(url string, topology rabbitTopology) (*amqp.Connection, *amqp.Channel, error) {
-	conn, err := amqp.DialConfig(url, amqp.Config{Heartbeat: 10 * time.Second, Dial: amqp.DefaultDial(5 * time.Second)})
+type rabbitDial func(context.Context, string, string) (net.Conn, error)
+
+// A socket close interrupts AMQP RPCs as well as synchronous writes. The
+// driver's PublishWithContext alone does not bound either operation.
+func openRabbit(ctx context.Context, url string, topology rabbitTopology, dial rabbitDial) (_ *amqp.Connection, _ *amqp.Channel, _ net.Conn, err error) {
+	if err := platform.ValidateRabbitURL(url); err != nil {
+		return nil, nil, nil, err
+	}
+	var raw net.Conn
+	var stop func() bool
+	defer func() {
+		if stop != nil {
+			stop()
+		}
+		if err != nil && raw != nil {
+			_ = raw.Close()
+		}
+	}()
+	conn, err := amqp.DialConfig(url, amqp.Config{Heartbeat: 10 * time.Second, Dial: func(network, address string) (net.Conn, error) {
+		socket, e := dial(ctx, network, address)
+		if e != nil {
+			return nil, e
+		}
+		raw = socket
+		stop = context.AfterFunc(ctx, func() { _ = socket.Close() })
+		return socket, nil
+	}})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, rabbitFailure(ctx, "connect or handshake", err)
 	}
 	ch, err := conn.Channel()
 	if err != nil {
-		conn.Close()
-		return nil, nil, err
+		return nil, nil, nil, rabbitFailure(ctx, "open channel", err)
 	}
 	for _, q := range []struct {
 		name string
 		args amqp.Table
 	}{{topology.dead, nil}, {topology.retry, amqp.Table{"x-message-ttl": int32(topology.retryTTL.Milliseconds()), "x-dead-letter-exchange": "", "x-dead-letter-routing-key": topology.task}}, {topology.task, nil}} {
 		if _, err = ch.QueueDeclare(q.name, true, false, false, false, q.args); err != nil {
-			ch.Close()
-			conn.Close()
-			return nil, nil, err
+			return nil, nil, nil, rabbitFailure(ctx, "declare topology", err)
 		}
 	}
 	if err = ch.Confirm(false); err != nil {
-		ch.Close()
-		conn.Close()
-		return nil, nil, err
+		return nil, nil, nil, rabbitFailure(ctx, "enable confirms", err)
 	}
-	return conn, ch, nil
+	if !stop() || ctx.Err() != nil {
+		return nil, nil, nil, rabbitFailure(ctx, "open channel", ctx.Err())
+	}
+	return conn, ch, raw, nil
+}
+
+// Categorize before the error reaches reconnect logs or Outbox persistence.
+// Broker-provided messages and config parse errors may contain credentials.
+func rabbitFailure(ctx context.Context, phase string, err error) error {
+	if cause := ctx.Err(); cause != nil {
+		return fmt.Errorf("rabbit %s: %w", phase, cause)
+	}
+	var broker *amqp.Error
+	var network net.Error
+	if errors.As(err, &broker) {
+		return fmt.Errorf("rabbit %s: broker code %d", phase, broker.Code)
+	}
+	if errors.As(err, &network) && network.Timeout() {
+		return fmt.Errorf("rabbit %s: %w", phase, context.DeadlineExceeded)
+	}
+	return fmt.Errorf("rabbit %s failed", phase)
+}
+
+func rabbitOperation(ctx context.Context, raw net.Conn, action func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+	err := action()
+	if !stop() || ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 type RabbitPublisher struct {
 	url      string
-	conn     *amqp.Connection
 	ch       *amqp.Channel
 	confirms <-chan amqp.Confirmation
 	returns  <-chan amqp.Return
 	topology rabbitTopology
+	raw      net.Conn
+	dial     rabbitDial
 }
 
 func NewRabbitPublisher(url string) *RabbitPublisher {
 	return &RabbitPublisher{url: url, topology: defaultRabbitTopology()}
 }
 func (p *RabbitPublisher) Close() {
-	if p.ch != nil {
-		_ = p.ch.Close()
+	if p.raw != nil {
+		_ = p.raw.Close()
 	}
-	if p.conn != nil {
-		_ = p.conn.Close()
-	}
+	p.raw = nil
 	p.ch = nil
-	p.conn = nil
 	p.confirms = nil
 	p.returns = nil
 }
 func (p *RabbitPublisher) open() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return p.openContext(ctx)
+}
+
+func (p *RabbitPublisher) openContext(ctx context.Context) error {
 	if p.ch != nil && !p.ch.IsClosed() {
 		return nil
 	}
 	p.Close()
-	c, ch, err := dialRabbitTopology(p.url, p.topology)
+	dial := p.dial
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	_, ch, raw, err := openRabbit(ctx, p.url, p.topology, dial)
 	if err != nil {
 		return err
 	}
-	p.conn, p.ch = c, ch
+	p.ch, p.raw = ch, raw
 	p.confirms = ch.NotifyPublish(make(chan amqp.Confirmation, 1))
 	p.returns = ch.NotifyReturn(make(chan amqp.Return, 1))
 	return nil
 }
 func (p *RabbitPublisher) Publish(ctx context.Context, e domain.Event) error {
-	if err := p.open(); err != nil {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := p.openContext(ctx); err != nil {
 		return err
 	}
 	b, err := json.Marshal(e)
 	if err != nil {
 		return err
 	}
-	if err = p.ch.PublishWithContext(ctx, "", p.topology.task, true, false, amqp.Publishing{ContentType: "application/json", DeliveryMode: amqp.Persistent, MessageId: e.ID, Timestamp: time.UnixMilli(e.OccurredAt), Body: b}); err != nil {
+	err = rabbitOperation(ctx, p.raw, func() error {
+		return publishRabbit(ctx, p.ch, p.topology.task, amqp.Publishing{ContentType: "application/json", DeliveryMode: amqp.Persistent, MessageId: e.ID, Timestamp: time.UnixMilli(e.OccurredAt), Body: b}, p.confirms, p.returns)
+	})
+	if err != nil {
 		p.Close()
+		if errors.Is(err, errRabbitUnroutable) {
+			return errRabbitUnroutable
+		}
+		return rabbitFailure(ctx, "publish (outcome unconfirmed)", err)
+	}
+	return nil
+}
+
+var errRabbitUnroutable = errors.New("rabbit unroutable")
+
+func publishRabbit(ctx context.Context, ch *amqp.Channel, queue string, msg amqp.Publishing, confirms <-chan amqp.Confirmation, returns <-chan amqp.Return) error {
+	if err := ch.Publish("", queue, true, false, msg); err != nil {
 		return err
 	}
 	select {
-	case c, ok := <-p.confirms:
+	case c, ok := <-confirms:
 		if !ok || !c.Ack {
-			p.Close()
 			return fmt.Errorf("rabbit publish unconfirmed")
 		}
 		// basic.return precedes its publisher confirmation on the channel. A
 		// broker can ACK an unroutable publication; it must not ACK the outbox.
 		select {
-		case returned := <-p.returns:
-			p.Close()
-			return fmt.Errorf("rabbit unroutable: %s", returned.ReplyText)
+		case <-returns:
+			return errRabbitUnroutable
 		default:
 		}
 		return nil
 	case <-ctx.Done():
-		p.Close()
 		return ctx.Err()
 	}
 }
 
 func RunWorker(ctx context.Context, url string, h Handler, m *platform.Metrics) error {
+	if err := platform.ValidateRabbitURL(url); err != nil {
+		return err
+	}
 	for ctx.Err() == nil {
 		if err := consume(ctx, url, h, m); err != nil && ctx.Err() == nil {
 			slog.Error("worker reconnect", "error", err)
@@ -151,20 +233,35 @@ func consumeTopology(ctx context.Context, url string, h Handler, m *platform.Met
 	if m == nil {
 		m = &platform.Metrics{}
 	}
-	c, ch, err := dialRabbitTopology(url, topology)
+	setup, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, ch, raw, err := openRabbit(setup, url, topology, (&net.Dialer{}).DialContext)
 	if err != nil {
 		return err
 	}
-	defer c.Close()
-	defer ch.Close()
-	if err = ch.Qos(16, 0, false); err != nil {
-		return err
-	}
+	defer raw.Close()
 	conf := ch.NotifyPublish(make(chan amqp.Confirmation, 1))
 	returned := ch.NotifyReturn(make(chan amqp.Return, 1))
-	messages, err := ch.Consume(topology.task, "", false, false, false, false, nil)
-	if err != nil {
+	var messages <-chan amqp.Delivery
+	err = rabbitOperation(setup, raw, func() error {
+		if err := ch.Qos(16, 0, false); err != nil {
+			return err
+		}
+		var err error
+		messages, err = ch.Consume(topology.task, "", false, false, false, false, nil)
 		return err
+	})
+	if err != nil {
+		return rabbitFailure(setup, "subscribe", err)
+	}
+	cancel()
+	ackDelivery := func(d amqp.Delivery) error {
+		ackCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if err := rabbitOperation(ackCtx, raw, func() error { return d.Ack(false) }); err != nil {
+			return rabbitFailure(ackCtx, "acknowledge delivery", err)
+		}
+		return nil
 	}
 	for {
 		select {
@@ -184,7 +281,7 @@ func consumeTopology(ctx context.Context, url string, h Handler, m *platform.Met
 			}
 			m.Tasks.Add(1)
 			if err == nil {
-				if err = d.Ack(false); err != nil {
+				if err = ackDelivery(d); err != nil {
 					return err
 				}
 				continue
@@ -197,28 +294,18 @@ func consumeTopology(ctx context.Context, url string, h Handler, m *platform.Met
 			}
 			slog.Error("task failed", "event", e.ID, "attempt", attempts, "target", queue, "error", err)
 			pubctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			err = ch.PublishWithContext(pubctx, "", queue, true, false, amqp.Publishing{ContentType: "application/json", DeliveryMode: amqp.Persistent, MessageId: d.MessageId, Headers: amqp.Table{"attempts": int32(attempts)}, Body: d.Body})
-			if err == nil {
-				select {
-				case ack, ok := <-conf:
-					if !ok || !ack.Ack {
-						err = fmt.Errorf("retry publish unconfirmed")
-					}
-					select {
-					case r := <-returned:
-						err = fmt.Errorf("retry unroutable: %s", r.ReplyText)
-					default:
-					}
-				case <-pubctx.Done():
-					err = pubctx.Err()
-				}
+			err = rabbitOperation(pubctx, raw, func() error {
+				return publishRabbit(pubctx, ch, queue, amqp.Publishing{ContentType: "application/json", DeliveryMode: amqp.Persistent, MessageId: d.MessageId, Headers: amqp.Table{"attempts": int32(attempts)}, Body: d.Body}, conf, returned)
+			})
+			if err != nil {
+				err = rabbitFailure(pubctx, "retry publish (outcome unconfirmed)", err)
 			}
 			cancel()
 			if err != nil {
-				_ = d.Nack(false, true)
+				// Closing the transport requeues the original unacked delivery.
 				return err
 			}
-			if err = d.Ack(false); err != nil {
+			if err = ackDelivery(d); err != nil {
 				return err
 			}
 		}

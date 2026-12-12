@@ -29,6 +29,9 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	if err := platform.CheckSchema(ctx, db); err != nil {
+		return err
+	}
 	metrics := &platform.Metrics{}
 	metrics.EnableDispatch()
 	metrics.SetDBStats(db.Stats)

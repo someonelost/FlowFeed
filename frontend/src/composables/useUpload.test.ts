@@ -32,7 +32,13 @@ function mockHappy(fields: Partial<UploadSession> = {}) {
 }
 
 beforeEach(() => {
-  mockedApi.mockReset(); localStorage.clear(); setActivePinia(createPinia())
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value) },
+    removeItem: (key: string) => { storage.delete(key) },
+  })
+  mockedApi.mockReset(); setActivePinia(createPinia())
   vi.stubGlobal('crypto', webcrypto); vi.stubGlobal('Blob', NodeBlob); vi.stubGlobal('File', NodeFile)
   useAuthStore().setUser(actor)
 })
@@ -98,7 +104,7 @@ describe('persistent resumable upload', () => {
 
   it('does not publish when the request identity cannot survive a refresh', async () => {
     mockHappy({ status: 'completed', media_path: '/media/7/test.mp4' })
-    const failure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('quota', 'QuotaExceededError') })
+    const failure = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('quota', 'QuotaExceededError') })
     await expect(task().publish({ video: file(), title: '作品', description: '' })).rejects.toThrow('浏览器无法保存发布编号')
     expect(mockedApi.mock.calls.some(([path]) => path === '/videos')).toBe(false)
     failure.mockRestore()

@@ -2,8 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,11 +12,12 @@ import (
 	"time"
 
 	"flowfeed/internal/domain"
+	"flowfeed/internal/feed"
 	"flowfeed/internal/media"
 )
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
-	if !s.allow(r, "register", 0.1, 5) {
+	if !s.take("register:global", 4, 60, time.Now()) || !s.allow(r, "register", 0.1, 5) {
 		rateLimited(w)
 		return
 	}
@@ -43,7 +42,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	respond(w, 201, u)
 }
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	if !s.allow(r, "login", 0.2, 10) {
+	if !s.take("login:global", 8, 100, time.Now()) || !s.allow(r, "login", 0.2, 10) {
 		rateLimited(w)
 		return
 	}
@@ -68,11 +67,27 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, map[string]any{"token": t, "user": u})
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if err := s.Core.Logout(r.Context(), token(r)); err != nil {
-		fail(w, err)
+	if _, err := r.Cookie("flowfeed_session"); err != nil && r.Header.Get("Authorization") == "" {
+		fail(w, domain.ErrUnauthorized)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "flowfeed_session", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.SecureCookie, MaxAge: -1})
+	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") && r.Header.Get("Origin") == "" {
+		fail(w, domain.ErrForbidden)
+		return
+	}
+	if r.Header.Get("Authorization") != "" {
+		if _, err := s.Core.Authenticate(r.Context(), token(r)); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	if t := token(r); t != "" || r.Header.Get("Authorization") != "" {
+		if err := s.Core.Logout(r.Context(), t); err != nil && (r.Header.Get("Authorization") != "" || !errors.Is(err, domain.ErrUnauthorized)) {
+			fail(w, err)
+			return
+		}
+	}
+	s.clearSessionCookie(w)
 	respond(w, 200, map[string]bool{"ok": true})
 }
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
@@ -149,14 +164,27 @@ func (s *Server) followingIDs(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, map[string]any{"ids": ids})
 }
 func (s *Server) timeline(w http.ResponseWriter, r *http.Request) {
+	if !discoveryQuery(r, "mode", "limit", "cursor") {
+		fail(w, domain.ErrInvalid)
+		return
+	}
+	mode := r.URL.Query().Get("mode")
+	if mode != "" && mode != "discover" && mode != "following" {
+		fail(w, domain.ErrInvalid)
+		return
+	}
 	n, err := limit(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	viewer := s.viewer(r)
+	viewer, err := s.viewer(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	var p domain.Page
-	if r.URL.Query().Get("mode") == "following" {
+	if mode == "following" {
 		if viewer == 0 {
 			fail(w, domain.ErrUnauthorized)
 			return
@@ -177,7 +205,12 @@ func (s *Server) hot(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p, err := s.Feed.Hot(r.Context(), s.viewer(r), r.URL.Query().Get("cursor"), n)
+	viewer, err := s.viewer(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p, err := s.Feed.Hot(r.Context(), viewer, r.URL.Query().Get("cursor"), n)
 	if err != nil {
 		fail(w, err)
 		return
@@ -195,7 +228,12 @@ func (s *Server) author(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p, err := s.Feed.Author(r.Context(), s.viewer(r), author, r.URL.Query().Get("cursor"), n)
+	viewer, err := s.viewer(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p, err := s.Feed.Author(r.Context(), viewer, author, r.URL.Query().Get("cursor"), n)
 	if err != nil {
 		fail(w, err)
 		return
@@ -307,10 +345,6 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if !s.Media.Exists(actor(r), in.MediaPath) || (in.CoverPath != "" && !s.Media.Exists(actor(r), in.CoverPath)) {
-		fail(w, fmt.Errorf("%w: upload owned media before publishing", domain.ErrInvalid))
-		return
-	}
 	input := domain.Video{Title: in.Title, Description: in.Description, MediaPath: in.MediaPath, CoverPath: in.CoverPath}
 	var v domain.Video
 	var err error
@@ -402,13 +436,11 @@ func (s *Server) comments(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	c := domain.Cursor{}
-	if raw := r.URL.Query().Get("cursor"); raw != "" {
-		b, e := base64.RawURLEncoding.DecodeString(raw)
-		if e != nil || json.Unmarshal(b, &c) != nil || c.Time <= 0 || c.ID <= 0 {
-			fail(w, domain.ErrInvalid)
-			return
-		}
+	scope := "comments:" + strconv.FormatInt(vid, 10)
+	c, err := feed.DecodeCursor(r.URL.Query().Get("cursor"), scope)
+	if err != nil {
+		fail(w, err)
+		return
 	}
 	rows, err := s.Repo.Comments(r.Context(), vid, c, n+1)
 	if err != nil {
@@ -422,8 +454,7 @@ func (s *Server) comments(w http.ResponseWriter, r *http.Request) {
 	next := ""
 	if more {
 		last := rows[len(rows)-1]
-		b, _ := json.Marshal(domain.Cursor{Time: last.CreatedAt, ID: last.ID})
-		next = base64.RawURLEncoding.EncodeToString(b)
+		next = feed.EncodeCursor(domain.Cursor{Time: last.CreatedAt, ID: last.ID}, scope)
 	}
 	authorIDs := make([]int64, 0, len(rows))
 	seen := make(map[int64]bool, len(rows))
@@ -454,13 +485,14 @@ func (s *Server) comment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Body string `json:"body"`
+		Body      string `json:"body"`
+		RequestID string `json:"request_id"`
 	}
 	if err = decode(w, r, &in); err != nil {
 		fail(w, err)
 		return
 	}
-	c, err := s.Core.CreateComment(r.Context(), actor(r), vid, in.Body)
+	c, err := s.Core.CreateComment(r.Context(), actor(r), vid, in.Body, in.RequestID)
 	if err != nil {
 		fail(w, err)
 		return

@@ -3,6 +3,7 @@ package mysql
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"flowfeed/internal/domain"
 )
 
@@ -25,7 +26,10 @@ func (s *Store) CreateVideo(ctx context.Context, v domain.Video) (domain.Video, 
 		v.PublishedAt = v.CreatedAt
 	}
 	err := s.transact(ctx, func(tx *sql.Tx) error {
-		return insertPublishedVideo(ctx, tx, &v)
+		if err := lockMediaBudget(ctx, tx); err != nil {
+			return err
+		}
+		return s.insertPublishedVideo(ctx, tx, &v)
 	})
 	if err != nil {
 		return domain.Video{}, err
@@ -35,7 +39,10 @@ func (s *Store) CreateVideo(ctx context.Context, v domain.Video) (domain.Video, 
 
 // insertPublishedVideo is shared by ordinary and idempotent publication so the
 // video, counters and outbox always obey the same transaction boundary.
-func insertPublishedVideo(ctx context.Context, tx *sql.Tx, v *domain.Video) error {
+func (s *Store) insertPublishedVideo(ctx context.Context, tx *sql.Tx, v *domain.Video) error {
+	if err := s.protectPublicationMedia(ctx, tx, *v); err != nil {
+		return err
+	}
 	r, err := tx.ExecContext(ctx, `INSERT INTO videos (author_id,title,description,media_path,cover_path,status,published_at,created_at) VALUES (?,?,?,?,?,?,?,?)`, v.AuthorID, v.Title, v.Description, v.MediaPath, v.CoverPath, v.Status, v.PublishedAt, v.CreatedAt)
 	if err != nil {
 		return err
@@ -169,20 +176,26 @@ func (s *Store) AppendInbox(ctx context.Context, items []domain.InboxItem) error
 	if len(items) > 1000 {
 		return domain.ErrInvalid
 	}
-	return s.transact(ctx, func(tx *sql.Tx) error {
-		// A replay or concurrent backfill must not duplicate an inbox entry. Derive
-		// metadata from the authoritative content row to avoid forged fanout metadata.
-		for _, item := range items {
-			if item.UserID <= 0 || item.VideoID <= 0 {
-				return domain.ErrInvalid
-			}
-			_, err := tx.ExecContext(ctx, `INSERT INTO feed_inbox (user_id,video_id,author_id,published_at) SELECT ?,v.id,v.author_id,v.published_at FROM videos v WHERE v.id=? AND v.status='published' ON DUPLICATE KEY UPDATE video_id=video_id`, item.UserID, item.VideoID)
-			if err != nil {
-				return err
-			}
+	entries := make([][2]int64, 0, len(items))
+	for _, item := range items {
+		if item.UserID <= 0 || item.VideoID <= 0 {
+			return domain.ErrInvalid
 		}
-		return nil
-	})
+		entries = append(entries, [2]int64{item.UserID, item.VideoID})
+	}
+	input, err := json.Marshal(entries)
+	if err != nil {
+		return err
+	}
+	// One atomic statement. A replay never overwrites authoritative metadata;
+	// a constraint error other than a duplicate key is still fatal.
+	_, err = s.db.ExecContext(ctx, `INSERT INTO feed_inbox (user_id,video_id,author_id,published_at)
+		SELECT wanted.user_id,v.id,v.author_id,v.published_at
+		FROM JSON_TABLE(?, '$[*]' COLUMNS (user_id BIGINT PATH '$[0]', vid BIGINT PATH '$[1]')) AS wanted
+		JOIN videos v ON v.id=wanted.vid AND v.status='published'
+		ORDER BY wanted.user_id,v.id
+		ON DUPLICATE KEY UPDATE video_id=feed_inbox.video_id`, string(input))
+	return mapError(err)
 }
 func (s *Store) Inbox(ctx context.Context, user int64, before domain.Cursor, limit int) ([]domain.Video, error) {
 	if user <= 0 || !validPage(before, limit) {

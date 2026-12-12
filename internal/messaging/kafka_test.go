@@ -2,9 +2,12 @@ package messaging
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,16 +21,6 @@ import (
 type handlerFunc func(context.Context, domain.Event) error
 
 func (f handlerFunc) Handle(ctx context.Context, e domain.Event) error { return f(ctx, e) }
-
-func TestBehaviorReaderTracksLateTopics(t *testing.T) {
-	c := behaviorReaderConfig([]string{"broker:9092"}, "events", "group")
-	if !c.WatchPartitionChanges || c.PartitionWatchInterval > 5*time.Second {
-		t.Fatal("late-created topics can leave an empty assignment indefinitely")
-	}
-	if c.CommitInterval != 0 || c.StartOffset != kafka.FirstOffset {
-		t.Fatal("manual synchronous commit and historical first read required")
-	}
-}
 
 func TestBehaviorValidation(t *testing.T) {
 	e := domain.Event{ID: "event", Type: "behavior.recorded", OccurredAt: 1, Data: domain.EventData{VideoID: 1, ActorID: 2, Kind: "view", Delta: 1}}
@@ -169,7 +162,7 @@ func TestKafkaLateTopicRetryAndCommitIntegration(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("poison record blocked the partition")
 	}
-	dead := kafka.NewReader(behaviorReaderConfig(brokers, topic+".dead", group+".dead"))
+	dead := kafka.NewReader(kafka.ReaderConfig{Brokers: brokers, Topic: topic + ".dead", GroupID: group + ".dead", StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 1 << 20})
 	defer dead.Close()
 	msg, err := dead.ReadMessage(ctx)
 	if err != nil {
@@ -179,6 +172,95 @@ func TestKafkaLateTopicRetryAndCommitIntegration(t *testing.T) {
 		t.Fatalf("wrong quarantine: %s", msg.Value)
 	}
 	t.Logf("real Kafka late-topic discovery, same-record retry, commit ordering and quarantine verified; isolated topic=%s", topic)
+}
+
+func TestKafkaFailedPartitionCannotBlockOtherPartitionsIntegration(t *testing.T) {
+	raw := os.Getenv("FLOWFEED_TEST_KAFKA")
+	if raw == "" {
+		t.Skip("set FLOWFEED_TEST_KAFKA")
+	}
+	brokers := strings.Split(raw, ",")
+	topic := fmt.Sprintf("flowfeed.test.partitions.%d", time.Now().UnixNano())
+	group := topic + ".group"
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	client := &kafka.Client{Addr: kafka.TCP(brokers...), Timeout: 5 * time.Second}
+	resp, err := client.CreateTopics(ctx, &kafka.CreateTopicsRequest{Topics: []kafka.TopicConfig{{Topic: topic, NumPartitions: 3, ReplicationFactor: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := resp.Errors[topic]; e != nil {
+		t.Fatal(e)
+	}
+	writer := KafkaWriter(brokers, topic)
+	writer.Balancer = kafka.BalancerFunc(func(m kafka.Message, _ ...int) int { n, _ := strconv.Atoi(string(m.Key)); return n })
+	defer writer.Close()
+	blocked := make(chan struct{})
+	var first atomic.Bool
+	var later atomic.Bool
+	handled := make(chan string, 8)
+	h := handlerFunc(func(_ context.Context, e domain.Event) error {
+		if e.ID == "bad" {
+			if first.CompareAndSwap(false, true) {
+				close(blocked)
+			}
+			return errors.New("partition-local recurring failure")
+		}
+		if e.ID == "after-bad" {
+			later.Store(true)
+		}
+		handled <- e.ID
+		return nil
+	})
+	done := make(chan error, 1)
+	go func() { done <- runConsumerGroup(ctx, brokers, topic, group, h, nil) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(8 * time.Second):
+			t.Error("consumer did not stop")
+		}
+	})
+	for _, row := range []struct{ partition, id string }{{"0", "bad"}, {"0", "after-bad"}, {"1", "good-one"}, {"2", "good-two"}} {
+		e := domain.Event{ID: row.id, Type: "behavior.recorded", Target: "kafka", OccurredAt: time.Now().UnixMilli(), Data: domain.EventData{ActorID: 1, VideoID: 1, Kind: "view", Delta: 1}}
+		b, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = writer.WriteMessages(ctx, kafka.Message{Key: []byte(row.partition), Value: b}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-blocked:
+	case <-ctx.Done():
+		t.Fatal("failing record was not processed")
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case got := <-handled:
+			if got != "good-one" && got != "good-two" {
+				t.Fatal(got)
+			}
+		case <-ctx.Done():
+			t.Fatal("healthy partitions stalled")
+		}
+	}
+	err = until(ctx, func() bool {
+		res, err := client.OffsetFetch(ctx, &kafka.OffsetFetchRequest{GroupID: group, Topics: map[string][]int{topic: {0, 1, 2}}})
+		if err != nil {
+			return false
+		}
+		offsets := map[int]int64{}
+		for _, p := range res.Topics[topic] {
+			offsets[p.Partition] = p.CommittedOffset
+		}
+		return offsets[0] <= 0 && offsets[1] == 1 && offsets[2] == 1
+	})
+	if err != nil || later.Load() {
+		t.Fatalf("failed partition was skipped or healthy offsets did not commit: %v", err)
+	}
 }
 
 func until(ctx context.Context, fn func() bool) error {
@@ -193,5 +275,111 @@ func until(ctx context.Context, fn func() bool) error {
 			return ctx.Err()
 		case <-ticker.C:
 		}
+	}
+}
+
+func TestKafkaOffsetOutsideRangeIntegration(t *testing.T) {
+	raw := os.Getenv("FLOWFEED_TEST_KAFKA")
+	if raw == "" {
+		t.Skip("set FLOWFEED_TEST_KAFKA")
+	}
+	brokers := strings.Split(raw, ",")
+	for _, scenario := range []string{"ahead", "expired"} {
+		t.Run(scenario, func(t *testing.T) {
+			container := os.Getenv("FLOWFEED_TEST_KAFKA_RETENTION_CONTAINER")
+			if scenario == "expired" && container == "" {
+				t.Skip("no local isolated Kafka retention fixture executor configured")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+			defer cancel()
+			topic := fmt.Sprintf("flowfeed.test.offset.%d", time.Now().UnixNano())
+			group := topic + ".group"
+			client := &kafka.Client{Addr: kafka.TCP(brokers...), Timeout: 4 * time.Second}
+			resp, err := client.CreateTopics(ctx, &kafka.CreateTopicsRequest{Topics: []kafka.TopicConfig{{Topic: topic, NumPartitions: 2, ReplicationFactor: 1}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = resp.Errors[topic]; err != nil {
+				t.Fatal(err)
+			}
+			writer := KafkaWriter(brokers, topic)
+			defer writer.Close()
+			writer.Balancer = kafka.BalancerFunc(func(m kafka.Message, _ ...int) int { n, _ := strconv.Atoi(string(m.Key)); return n })
+			for i := 0; i < 4; i++ {
+				partition := 0
+				if i == 3 {
+					partition = 1
+				}
+				e := domain.Event{ID: fmt.Sprintf("partition-%d-event-%d", partition, i), Type: "behavior.recorded", Target: "kafka", OccurredAt: time.Now().UnixMilli(), Data: domain.EventData{VideoID: 1, ActorID: 1, Kind: "view", Delta: 1}}
+				raw, _ := json.Marshal(e)
+				if err := writer.WriteMessages(ctx, kafka.Message{Key: []byte(strconv.Itoa(partition)), Value: raw}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, end, err := partitionBounds(ctx, client, topic, 0)
+			if err != nil || end != 3 {
+				t.Fatalf("unexpected fixture end: %d %v", end, err)
+			}
+			bad := end + 20
+			if scenario == "expired" {
+				// Only the freshly created test topic is eligible; there is no
+				// truncation call in the production consumer.
+				cmd := exec.CommandContext(ctx, "docker", "exec", "-i", container, "sh", "-c", `file=$(mktemp); trap 'rm -f "$file"' EXIT; cat > "$file"; /opt/kafka/bin/kafka-delete-records.sh --bootstrap-server localhost:9092 --offset-json-file "$file"`)
+				cmd.Stdin = strings.NewReader(fmt.Sprintf(`{"partitions":[{"topic":%q,"partition":0,"offset":2}],"version":1}`, topic))
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("fixture truncation: %v %s", err, out)
+				}
+				first, end, err := partitionBounds(ctx, client, topic, 0)
+				if err != nil || first != 2 || end != 3 {
+					t.Fatalf("unexpected retained fixture range [%d,%d): %v", first, end, err)
+				}
+				bad = 0
+			}
+			offsets, err := client.OffsetCommit(ctx, &kafka.OffsetCommitRequest{
+				GroupID: group, GenerationID: -1, Topics: map[string][]kafka.OffsetCommit{topic: {{Partition: 0, Offset: bad}}},
+			})
+			if err != nil || len(offsets.Topics[topic]) != 1 || offsets.Topics[topic][0].Error != nil {
+				t.Fatalf("set test offset: %+v %v", offsets, err)
+			}
+			metrics := &platform.Metrics{}
+			var unexpected atomic.Int64
+			h := handlerFunc(func(_ context.Context, e domain.Event) error {
+				if !strings.HasPrefix(e.ID, "partition-1-") {
+					unexpected.Add(1)
+				}
+				return nil
+			})
+			done := make(chan error, 1)
+			go func() { done <- runConsumerGroup(ctx, brokers, topic, group, h, metrics) }()
+			t.Cleanup(func() {
+				cancel()
+				select {
+				case <-done:
+				case <-time.After(7 * time.Second):
+					t.Error("consumer did not stop")
+				}
+			})
+			err = until(ctx, func() bool {
+				blocked := metrics.KafkaOffsetAhead.Load()
+				if scenario == "expired" {
+					blocked = metrics.KafkaOffsetExpired.Load()
+				}
+				if blocked != 1 {
+					return false
+				}
+				res, err := client.OffsetFetch(ctx, &kafka.OffsetFetchRequest{GroupID: group, Topics: map[string][]int{topic: {0, 1}}})
+				if err != nil {
+					return false
+				}
+				got := map[int]int64{}
+				for _, p := range res.Topics[topic] {
+					got[p.Partition] = p.CommittedOffset
+				}
+				return len(got) == 2 && got[0] == bad && got[1] == 1
+			})
+			if err != nil || unexpected.Load() != 0 {
+				t.Fatalf("invalid partition processed, wrong offset committed, or healthy lane blocked: %v", err)
+			}
+		})
 	}
 }

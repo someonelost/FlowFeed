@@ -117,6 +117,9 @@ func TestMigrationLedgerIntegrationAdoptsExistingBootstrap(t *testing.T) {
 
 func TestMigrationLedgerIntegrationFreshEmbeddedBootstrap(t *testing.T) {
 	db := migrationIntegrationDB(t)
+	if err := CheckSchema(t.Context(), db); err == nil {
+		t.Fatal("unmigrated DB passed startup gate")
+	}
 	files, err := loadMigrationFiles(migrations.FS)
 	if err != nil {
 		t.Fatal(err)
@@ -124,8 +127,17 @@ func TestMigrationLedgerIntegrationFreshEmbeddedBootstrap(t *testing.T) {
 	if err := Migrate(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
+	if err := CheckSchema(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
 	if migrationCount(t, db, `SELECT COUNT(*) FROM schema_migrations WHERE dirty=FALSE AND completed_statements=statement_count`) != int64(len(files)) || migrationCount(t, db, `SELECT COUNT(*) FROM media_budget WHERE singleton=1`) != 1 || migrationCount(t, db, `SELECT COUNT(*) FROM heat_projection WHERE singleton=1`) != 1 {
 		t.Fatal("fresh bootstrap failed to create ledger or required singleton rows")
+	}
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM schema_migrations WHERE version=11"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchema(t.Context(), db); err == nil {
+		t.Fatal("startup gate accepted missing newest migration")
 	}
 }
 

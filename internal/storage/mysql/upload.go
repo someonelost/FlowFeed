@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"flowfeed/internal/domain"
+	"fmt"
+	"io/fs"
 )
 
 var _ domain.UploadRepository = (*Store)(nil)
@@ -130,14 +132,58 @@ func (s *Store) Uploads(ctx context.Context, owner, now int64) ([]domain.Upload,
 }
 
 func (s *Store) MutateUpload(ctx context.Context, owner int64, id string, fn func(*domain.Upload) error) (domain.Upload, error) {
-	return s.mutateUpload(ctx, owner, id, false, fn)
+	return s.mutateUpload(ctx, owner, id, false, func(_ *sql.Tx, u *domain.Upload) error { return fn(u) })
 }
 
 func (s *Store) MutateUploadBudget(ctx context.Context, owner int64, id string, fn func(*domain.Upload) error) (domain.Upload, error) {
-	return s.mutateUpload(ctx, owner, id, true, fn)
+	return s.mutateUpload(ctx, owner, id, true, func(_ *sql.Tx, u *domain.Upload) error { return fn(u) })
 }
 
-func (s *Store) mutateUpload(ctx context.Context, owner int64, id string, budget bool, fn func(*domain.Upload) error) (domain.Upload, error) {
+func (s *Store) FinishUploadCleanup(ctx context.Context, owner int64, id string, files domain.UploadFiles) (bool, error) {
+	changed := false
+	_, err := s.mutateUpload(ctx, owner, id, true, func(tx *sql.Tx, u *domain.Upload) error {
+		if u.Status != "cancelling" && u.Status != "expiring" {
+			return nil
+		}
+		path, err := files.UploadResultPath(*u)
+		if err != nil {
+			return err
+		}
+		if _, err := files.MediaSize(owner, path); err == nil {
+			// A failed repair can point at previously published media. A
+			// reference or active ledger entry fences the file; keep the
+			// reservation and pending state for reconciliation.
+			protected, err := mediaIsReferenced(ctx, tx, path)
+			if err != nil {
+				return err
+			}
+			if !protected {
+				err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media_assets WHERE path=? AND (released_at=0 OR protected=TRUE))`, path).Scan(&protected)
+			}
+			if err != nil {
+				return err
+			}
+			if protected {
+				return fmt.Errorf("%w: unfinished upload result is referenced or registered", domain.ErrConflict)
+			}
+			if err := files.RemoveMedia(owner, path); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if u.Status == "cancelling" {
+			u.Status = "cancelled"
+		} else {
+			u.Status = "expired"
+		}
+		changed = true
+		return nil
+	})
+	return changed && err == nil, err
+}
+
+func (s *Store) mutateUpload(ctx context.Context, owner int64, id string, budget bool, fn func(*sql.Tx, *domain.Upload) error) (domain.Upload, error) {
 	var u domain.Upload
 	err := s.transact(ctx, func(tx *sql.Tx) error {
 		if budget {
@@ -156,7 +202,7 @@ func (s *Store) mutateUpload(ctx context.Context, owner int64, id string, budget
 		}
 		before := len(u.Parts)
 		previousStatus := u.Status
-		if err = fn(&u); err != nil {
+		if err = fn(tx, &u); err != nil {
 			return err
 		}
 		if u.Status == "cancelled" || u.Status == "expired" {
@@ -187,7 +233,7 @@ func (s *Store) mutateUpload(ctx context.Context, owner int64, id string, budget
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE upload_sessions SET status=?,media_path=? WHERE id=? AND user_id=?`, u.Status, u.MediaPath, id, owner)
+		_, err = tx.ExecContext(ctx, `UPDATE upload_sessions SET status=?,media_path=?,expires_at=? WHERE id=? AND user_id=?`, u.Status, u.MediaPath, u.ExpiresAt, id, owner)
 		return err
 	})
 	return u, err
@@ -197,7 +243,7 @@ func (s *Store) ExpiredUploads(ctx context.Context, now int64, limit int) ([]dom
 	if limit < 1 || limit > 100 {
 		return nil, domain.ErrInvalid
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT "+uploadFields+` FROM upload_sessions WHERE (status='receiving' AND expires_at<=?) OR status IN ('cancelling','expiring') ORDER BY expires_at,id LIMIT ?`, now, limit)
+	rows, err := s.db.QueryContext(ctx, "SELECT "+uploadFields+` FROM upload_sessions WHERE cleanup_retry_at<=? AND ((status='receiving' AND expires_at<=?) OR status IN ('cancelling','expiring')) ORDER BY expires_at,id LIMIT ?`, now, now, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -211,4 +257,9 @@ func (s *Store) ExpiredUploads(ctx context.Context, now int64, limit int) ([]dom
 		items = append(items, u)
 	}
 	return items, rows.Err()
+}
+
+func (s *Store) DeferUploadCleanup(ctx context.Context, id string, now, until int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE upload_sessions SET cleanup_retry_at=? WHERE id=? AND ((status='receiving' AND expires_at<=?) OR status IN ('cancelling','expiring'))`, until, id, now)
+	return err
 }

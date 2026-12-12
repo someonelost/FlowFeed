@@ -71,7 +71,7 @@ func (s *Store) Maintain(ctx context.Context, options MaintenanceOptions) (Maint
 	}
 	cutoff := o.Now.Add(-o.Retain).UnixMilli()
 	report := MaintenanceReport{Apply: o.Apply, CutoffMS: cutoff, BatchSize: o.BatchSize, MaxBatches: o.MaxBatches, Areas: make(map[string]MaintenanceArea)}
-	for _, area := range []string{"outbox_payloads", "behavior_events", "heat_buckets", "sessions", "realtime_events"} {
+	for _, area := range []string{"outbox_payloads", "behavior_events", "behavior_contribution_windows", "heat_buckets", "sessions", "realtime_events"} {
 		var total MaintenanceArea
 		var outboxCursor outboxScanCursor
 		for batch := 0; batch < o.MaxBatches; batch++ {
@@ -152,7 +152,7 @@ func (s *Store) compactOutboxBatch(ctx context.Context, o MaintenanceOptions, cu
 	next := cursor
 	err := s.maintenanceBatch(ctx, o.Apply, func(ctx context.Context, tx *sql.Tx) error {
 		query := `SELECT id,target,event_type,payload,created_at,delivered_at FROM outbox
- WHERE delivered_at<? AND created_at<? AND terminal=FALSE AND lease_owner='' AND lease_until<=?
+ WHERE compaction_state=0 AND delivered_at<? AND created_at<? AND terminal=FALSE AND lease_owner='' AND lease_until<=?
  AND JSON_EXTRACT(payload,'$._flowfeed_compacted_event') IS NULL`
 		args := []any{cutoff, cutoff, o.Now.UnixMilli()}
 		if cursor.valid {
@@ -173,6 +173,7 @@ func (s *Store) compactOutboxBatch(ctx context.Context, o MaintenanceOptions, cu
 			payload []byte
 		}
 		var candidates []candidate
+		var review []string
 		for rows.Next() {
 			var id, target, kind string
 			var payload []byte
@@ -190,6 +191,7 @@ func (s *Store) compactOutboxBatch(ctx context.Context, o MaintenanceOptions, cu
 			compacted, ok := compactEventPayload(payload, id, target, kind, createdAt)
 			if !ok {
 				result.Skipped++
+				review = append(review, id)
 				continue
 			}
 			result.Eligible++
@@ -200,8 +202,13 @@ func (s *Store) compactOutboxBatch(ctx context.Context, o MaintenanceOptions, cu
 		if err != nil || !o.Apply {
 			return err
 		}
+		for _, id := range review {
+			if _, err := tx.ExecContext(ctx, `UPDATE outbox SET compaction_state=2 WHERE id=?`, id); err != nil {
+				return err
+			}
+		}
 		for _, candidate := range candidates {
-			changed, err := tx.ExecContext(ctx, `UPDATE outbox SET payload=? WHERE id=? AND delivered_at<? AND created_at<? AND terminal=FALSE AND lease_owner='' AND lease_until<=?`, candidate.payload, candidate.id, cutoff, cutoff, o.Now.UnixMilli())
+			changed, err := tx.ExecContext(ctx, `UPDATE outbox SET payload=?,compaction_state=1 WHERE id=? AND delivered_at<? AND created_at<? AND terminal=FALSE AND lease_owner='' AND lease_until<=?`, candidate.payload, candidate.id, cutoff, cutoff, o.Now.UnixMilli())
 			if err != nil {
 				return err
 			}
@@ -229,6 +236,8 @@ func deleteMaintenanceSpec(area string) (maintenanceSpec, bool) {
 	switch area {
 	case "behavior_events":
 		return maintenanceSpec{area, "received_at", []string{"event_id"}}, true
+	case "behavior_contribution_windows":
+		return maintenanceSpec{area, "window_start", []string{"window_start", "actor_id", "video_id", "kind"}}, true
 	case "heat_buckets":
 		return maintenanceSpec{area, "minute_ms", []string{"minute_ms", "video_id"}}, true
 	case "sessions":

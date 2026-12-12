@@ -3,6 +3,8 @@ package feed
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -161,6 +163,69 @@ func TestFollowingMergesDedupeAndRemovesUnfollowed(t *testing.T) {
 		t.Fatalf("bad merge: %+v %v", page, err)
 	}
 }
+func TestFollowingCanonicalizesAuthorsAndKeepsCursor(t *testing.T) {
+	a, b, c := video(5, 3, 100), video(4, 2, 100), video(3, 3, 99)
+	self, stranger := video(7, 1, 200), video(6, 4, 150)
+	repo := &testRepo{
+		following: []int64{3, 1, 2, 3},
+		listed:    []domain.Video{a, b, c},
+		inbox:     []domain.Video{self, stranger, a},
+		videos:    map[int64]domain.Video{5: a, 4: b, 3: c, 7: self, 6: stranger},
+	}
+	engine := engineFor(repo)
+	first, err := engine.Following(t.Context(), 1, "", 2)
+	if err != nil || len(first.Items) != 2 || first.Items[0].Video.ID != 5 || first.Items[1].Video.ID != 4 ||
+		!first.HasMore || first.NextCursor != EncodeCursor(domain.Cursor{Time: 100, ID: 4}, "following:1") {
+		t.Fatalf("first page = %+v, err = %v", first, err)
+	}
+	if got := repo.queries[0].AuthorIDs; !slices.Equal(got, []int64{2, 3}) {
+		t.Fatalf("author query = %v", got)
+	}
+	if !slices.Equal(repo.following, []int64{3, 1, 2, 3}) {
+		t.Fatalf("changed repository slice: %v", repo.following)
+	}
+	last, err := engine.Following(t.Context(), 1, first.NextCursor, 2)
+	if err != nil || len(last.Items) != 1 || last.Items[0].Video.ID != 3 || last.HasMore || last.NextCursor != "" {
+		t.Fatalf("last page = %+v, err = %v", last, err)
+	}
+}
+
+type inboxBenchmarkRepo struct{ *testRepo }
+
+func (inboxBenchmarkRepo) PullAuthorIDs(context.Context, []int64, int64) ([]int64, error) {
+	return nil, nil
+}
+
+func (inboxBenchmarkRepo) MarkPullAuthor(context.Context, int64) error {
+	return nil
+}
+
+func BenchmarkFollowingMembership(b *testing.B) {
+	for _, count := range []int{1000, 10000} {
+		b.Run(strconv.Itoa(count), func(b *testing.B) {
+			const pageSize = 100
+			repo := &testRepo{following: make([]int64, count), videos: make(map[int64]domain.Video)}
+			for i := range count {
+				repo.following[i] = int64(i + 2)
+			}
+			for i := range pageSize + 1 {
+				v := video(int64(i+1), int64(count-i+1), int64(pageSize+1-i))
+				repo.inbox = append(repo.inbox, v)
+				repo.videos[v.ID] = v
+			}
+			engine := New(inboxBenchmarkRepo{repo}, nil, Config{})
+			ctx := b.Context()
+			b.ReportAllocs()
+			for b.Loop() {
+				p, err := engine.Following(ctx, 1, "", pageSize)
+				if err != nil || len(p.Items) != pageSize || !p.HasMore {
+					b.Fatalf("expected a full page with a continuation, got %d items, hasMore=%t, err=%v", len(p.Items), p.HasMore, err)
+				}
+			}
+		})
+	}
+}
+
 func TestDiscoverFiltersCachedDeletedVideoAndKeepsViewerStatePrivate(t *testing.T) {
 	a, b := video(2, 2, 100), video(1, 2, 100)
 	r := &testRepo{listed: []domain.Video{a, b}, videos: map[int64]domain.Video{2: a, 1: b}}

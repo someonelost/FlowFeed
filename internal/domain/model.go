@@ -75,6 +75,7 @@ type Page struct {
 	HasMore    bool   `json:"has_more"`
 }
 type Comment struct {
+	RequestID string `json:"-"`
 	ID        int64  `json:"id"`
 	VideoID   int64  `json:"video_id"`
 	AuthorID  int64  `json:"author_id"`

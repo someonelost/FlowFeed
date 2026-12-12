@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -153,7 +155,10 @@ func (s *Service) CompleteUpload(ctx context.Context, actor int64, id string, fi
 	if err != nil {
 		return domain.Upload{}, err
 	}
-	return r.MutateUploadBudget(ctx, actor, id, func(u *domain.Upload) error {
+	// Heavy file work is serialized by the session row, not the global budget.
+	// The receiving state still owns the reservation until the second commit.
+	var path string
+	prepared, err := r.MutateUpload(ctx, actor, id, func(u *domain.Upload) error {
 		if uploadExpired(*u, s.now().UnixMilli()) {
 			return domain.ErrUploadExpired
 		}
@@ -169,12 +174,24 @@ func (s *Service) CompleteUpload(ctx context.Context, actor int64, id string, fi
 		if len(u.Parts) != u.PartCount {
 			return invalid("upload incomplete")
 		}
-		path, err := files.CompleteUpload(ctx, *u)
-		if err != nil {
-			return err
+		var err error
+		path, err = files.CompleteUpload(ctx, *u)
+		return err
+	})
+	if err != nil || prepared.Status == "completed" {
+		return prepared, err
+	}
+	return r.MutateUploadBudget(ctx, actor, id, func(u *domain.Upload) error {
+		if uploadExpired(*u, s.now().UnixMilli()) {
+			return domain.ErrUploadExpired
 		}
-		u.Status = "completed"
-		u.MediaPath = path
+		if u.Status != "receiving" && (u.Status != "completed" || u.MediaPath != path) {
+			return domain.ErrConflict
+		}
+		if !files.Exists(u.UserID, path) {
+			return domain.ErrNotFound
+		}
+		u.Status, u.MediaPath = "completed", path
 		return nil
 	})
 }
@@ -190,32 +207,32 @@ func (s *Service) CancelUpload(ctx context.Context, actor int64, id string, file
 	if err != nil {
 		return err
 	}
-	u, err := r.MutateUploadBudget(ctx, actor, id, func(u *domain.Upload) error {
+	u, err := r.MutateUpload(ctx, actor, id, func(u *domain.Upload) error {
 		if u.Status == "completed" {
 			return domain.ErrConflict
 		}
 		if u.Status != "cancelled" && u.Status != "expired" {
 			u.Status = "cancelling"
+			u.ExpiresAt = min(u.ExpiresAt, s.now().UnixMilli())
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
+	if u.Status != "cancelling" {
+		return nil
+	}
 	if err = files.RemoveUploadParts(ctx, u); err != nil {
 		return err
 	}
-	_, err = r.MutateUploadBudget(ctx, actor, id, func(current *domain.Upload) error {
-		if current.Status == "cancelling" {
-			current.Status = "cancelled"
-		}
-		return nil
-	})
+	_, err = r.FinishUploadCleanup(ctx, actor, id, files)
 	return err
 }
 
 // CleanupExpiredUploads is called by the API lifecycle loop, not by a request
-// with an arbitrary user ID. It only removes the unserved session directories.
+// with an arbitrary user ID. Only abnormally unfinished public results may
+// be removed, under the same budget lock as publication and asset collection.
 func (s *Service) CleanupExpiredUploads(ctx context.Context, files domain.UploadFiles, limit int) (int, error) {
 	if files == nil {
 		return 0, domain.ErrUploadUnavailable
@@ -230,40 +247,42 @@ func (s *Service) CleanupExpiredUploads(ctx context.Context, files domain.Upload
 		return 0, err
 	}
 	count := 0
+	var failures error
 	for _, item := range items {
-		u, err := r.MutateUploadBudget(ctx, item.UserID, item.ID, func(u *domain.Upload) error {
-			if u.Status == "receiving" && u.ExpiresAt <= now {
-				u.Status = "expiring"
-			}
-			return nil
-		})
+		if ctx.Err() != nil {
+			return count, errors.Join(failures, ctx.Err())
+		}
+		changed, err := cleanupUpload(ctx, r, files, item, now)
 		if err != nil {
-			return count, err
-		}
-		if u.Status != "expiring" && u.Status != "cancelling" {
-			continue
-		}
-		if err = files.RemoveUploadParts(ctx, u); err != nil {
-			return count, err
-		}
-		changed := false
-		_, err = r.MutateUploadBudget(ctx, item.UserID, item.ID, func(current *domain.Upload) error {
-			if current.Status == "expiring" {
-				current.Status = "expired"
-				changed = true
-			}
-			if current.Status == "cancelling" {
-				current.Status = "cancelled"
-				changed = true
-			}
-			return nil
-		})
-		if err != nil {
-			return count, err
-		}
-		if changed {
+			s.cleanupFailed("upload")
+			retryErr := r.DeferUploadCleanup(ctx, item.ID, now, now+cleanupBackoff.Milliseconds())
+			failures = errors.Join(failures, fmt.Errorf("upload %s: %w", item.ID, err), retryErr)
+		} else if changed {
 			count++
 		}
 	}
-	return count, nil
+	return count, failures
+}
+
+const cleanupBackoff = 30 * time.Minute
+
+func cleanupUpload(ctx context.Context, r domain.UploadRepository, files domain.UploadFiles, item domain.Upload, now int64) (bool, error) {
+	step, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	u, err := r.MutateUpload(step, item.UserID, item.ID, func(u *domain.Upload) error {
+		if u.Status == "receiving" && u.ExpiresAt <= now {
+			u.Status = "expiring"
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	if u.Status != "expiring" && u.Status != "cancelling" {
+		return false, nil
+	}
+	if err = files.RemoveUploadParts(step, u); err != nil {
+		return false, err
+	}
+	return r.FinishUploadCleanup(step, item.UserID, item.ID, files)
 }

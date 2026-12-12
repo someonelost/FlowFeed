@@ -90,6 +90,8 @@ jobs:
         run: |
           docker exec -e MYSQL_PWD=root_dev_change_me ${{ job.services.mysql.id }} mysql -uroot -e "CREATE DATABASE flowfeed_test; GRANT ALL ON flowfeed_test.* TO 'flowfeed'@'%'; CREATE DATABASE flowfeed_migration_ci_test; GRANT ALL ON flowfeed_migration_ci_test.* TO 'flowfeed'@'%'; CREATE DATABASE flowfeed_retention_ci_test; GRANT ALL ON flowfeed_retention_ci_test.* TO 'flowfeed'@'%';"
       - name: Verified frontend and real-service Go race build
+        env:
+          FLOWFEED_TEST_KAFKA_RETENTION_CONTAINER: ${{ job.services.kafka.id }}
         run: |
           node scripts/build.mjs --race
       - name: Run all application processes and real HTTP acceptance

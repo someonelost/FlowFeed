@@ -22,6 +22,30 @@ type Cache interface {
 	Aggregate(context.Context, string, map[int64][]domain.Score, time.Duration) ([]domain.Score, error)
 }
 
+type cacheWrite struct {
+	key   string
+	value []byte
+	ttl   time.Duration
+}
+
+// Keep batch writes optional for test or custom caches.
+type batchCacheWriter interface {
+	setMany(context.Context, []cacheWrite) error
+}
+
+func writeCacheBatch(ctx context.Context, cache Cache, writes []cacheWrite) error {
+	if batch, ok := cache.(batchCacheWriter); ok {
+		return batch.setMany(ctx, writes)
+	}
+	var first error
+	for _, w := range writes {
+		if err := cache.Set(ctx, w.key, w.value, w.ttl); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
 var errCacheMiss = errors.New("cache miss")
 
 type cacheEntry struct {
@@ -180,6 +204,10 @@ type flights struct {
 }
 
 func (g *flights) Do(ctx context.Context, key string, fn func() ([]byte, error)) ([]byte, error) {
+	return g.do(ctx, key, fn, true)
+}
+
+func (g *flights) do(ctx context.Context, key string, fn func() ([]byte, error), canRetry bool) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -193,6 +221,9 @@ func (g *flights) Do(ctx context.Context, key string, fn func() ([]byte, error))
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-call.done:
+			if canRetry && ctx.Err() == nil && (errors.Is(call.err, context.Canceled) || errors.Is(call.err, context.DeadlineExceeded)) {
+				return g.do(ctx, key, fn, false)
+			}
 			return call.data, call.err
 		}
 	}

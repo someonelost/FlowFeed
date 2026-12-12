@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -95,7 +96,7 @@ func (e *Engine) Following(ctx context.Context, viewer int64, raw string, limit 
 	if viewer <= 0 {
 		return domain.Page{}, domain.ErrUnauthorized
 	}
-	if _, err := DecodeCursor(raw); err != nil {
+	if _, err := DecodeCursor(raw, "following:"+strconv.FormatInt(viewer, 10)); err != nil {
 		return domain.Page{}, err
 	}
 	if _, err := pageLimit(limit); err != nil {
@@ -108,21 +109,19 @@ func (e *Engine) Following(ctx context.Context, viewer int64, raw string, limit 
 	if len(ids) == 0 {
 		return emptyPage(), nil
 	}
-	allowed := map[int64]bool{}
+	allowed := make(map[int64]bool, len(ids))
+	authors := make([]int64, 0, len(ids))
 	for _, id := range ids {
-		if id != viewer {
+		if id != viewer && !allowed[id] {
 			allowed[id] = true
+			authors = append(authors, id)
 		}
 	}
-	if len(allowed) == 0 {
+	if len(authors) == 0 {
 		return emptyPage(), nil
 	}
-	ids = make([]int64, 0, len(allowed))
-	for id := range allowed {
-		ids = append(ids, id)
-	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	return e.timeline(ctx, "following", viewer, raw, limit, domain.VideoQuery{ViewerID: viewer, AuthorIDs: ids}, allowed)
+	slices.Sort(authors) // Canonical query/flight key; Following also uses this order for membership.
+	return e.timeline(ctx, "following", viewer, raw, limit, domain.VideoQuery{ViewerID: viewer, AuthorIDs: authors}, allowed)
 }
 
 func emptyPage() domain.Page { return domain.Page{Items: []domain.Card{}} }
@@ -130,7 +129,14 @@ func emptyPage() domain.Page { return domain.Page{Items: []domain.Card{}} }
 // timeline advances its scan tuple even over stale/deleted IDs. A bounded scan
 // can return an underfilled page with a continuation instead of blocking a request.
 func (e *Engine) timeline(ctx context.Context, kind string, viewer int64, raw string, limit int, q domain.VideoQuery, allowed map[int64]bool) (domain.Page, error) {
-	cursor, err := DecodeCursor(raw)
+	scope := kind
+	if q.AuthorID > 0 {
+		scope += ":" + strconv.FormatInt(q.AuthorID, 10)
+	}
+	if q.ViewerID > 0 {
+		scope += ":" + strconv.FormatInt(q.ViewerID, 10)
+	}
+	cursor, err := DecodeCursor(raw, scope)
 	if err != nil {
 		return domain.Page{}, err
 	}
@@ -155,7 +161,7 @@ func (e *Engine) timeline(ctx context.Context, kind string, viewer int64, raw st
 			return page, err
 		}
 		for _, card := range cards {
-			if !before(card.Video, scan) {
+			if !before(card.Video, scan) || (kind == "favorites" && !card.Reaction.Favorited) {
 				continue
 			}
 			page.Items = append(page.Items, card)
@@ -163,7 +169,7 @@ func (e *Engine) timeline(ctx context.Context, kind string, viewer int64, raw st
 				page.Items = page.Items[:n]
 				page.HasMore = true
 				last := page.Items[n-1].Video
-				page.NextCursor = EncodeCursor(domain.Cursor{Time: last.PublishedAt, ID: last.ID})
+				page.NextCursor = EncodeCursor(domain.Cursor{Time: last.PublishedAt, ID: last.ID}, scope)
 				return page, nil
 			}
 		}
@@ -176,12 +182,12 @@ func (e *Engine) timeline(ctx context.Context, kind string, viewer int64, raw st
 		if len(page.Items) == n {
 			page.HasMore = true
 			last := page.Items[n-1].Video
-			page.NextCursor = EncodeCursor(domain.Cursor{Time: last.PublishedAt, ID: last.ID})
+			page.NextCursor = EncodeCursor(domain.Cursor{Time: last.PublishedAt, ID: last.ID}, scope)
 			return page, nil
 		}
 	}
 	page.HasMore = true
-	page.NextCursor = EncodeCursor(scan)
+	page.NextCursor = EncodeCursor(scan, scope)
 	return page, nil
 }
 
@@ -192,6 +198,12 @@ type indexRef struct {
 }
 
 func (e *Engine) candidates(ctx context.Context, kind string, q domain.VideoQuery) ([]domain.Video, error) {
+	if kind == "favorites" {
+		started := time.Now()
+		rows, err := e.repo.ListVideos(ctx, q)
+		e.observeSource("index", started, err)
+		return rows, err
+	}
 	b, _ := json.Marshal(struct {
 		Kind  string
 		Query domain.VideoQuery
@@ -200,7 +212,7 @@ func (e *Engine) candidates(ctx context.Context, kind string, q domain.VideoQuer
 	key := "index:" + hex.EncodeToString(sum[:])
 	// Following/favorite membership can change independently of metadata. Fresh
 	// relation queries keep read-your-unfollow and read-your-unfavorite semantics.
-	useCache := kind != "following" && kind != "favorites"
+	useCache := kind != "following"
 	ttl := e.cfg.HeadIndexTTL
 	if q.Before != (domain.Cursor{}) {
 		ttl = e.cfg.PageIndexTTL
@@ -240,9 +252,15 @@ func (e *Engine) candidates(ctx context.Context, kind string, q domain.VideoQuer
 		}
 		byID := map[int64]domain.Video{}
 		for _, v := range rows {
-			if before(v, q.Before) && (kind != "following" || containsID(q.AuthorIDs, v.AuthorID)) {
-				byID[v.ID] = v
+			if !before(v, q.Before) {
+				continue
 			}
+			if kind == "following" {
+				if _, ok := slices.BinarySearch(q.AuthorIDs, v.AuthorID); !ok {
+					continue
+				}
+			}
+			byID[v.ID] = v
 		}
 		rows = rows[:0]
 		for _, v := range byID {
@@ -270,15 +288,6 @@ func (e *Engine) candidates(ctx context.Context, kind string, q domain.VideoQuer
 		rows = append(rows, domain.Video{ID: r.ID, AuthorID: r.AuthorID, PublishedAt: r.PublishedAt})
 	}
 	return rows, nil
-}
-
-func containsID(ids []int64, id int64) bool {
-	for _, v := range ids {
-		if v == id {
-			return true
-		}
-	}
-	return false
 }
 
 func (e *Engine) load(ctx context.Context, key string, useCache bool, fn func() ([]byte, error)) ([]byte, error) {
@@ -428,6 +437,7 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 			return nil, err
 		}
 	}
+	var writes []cacheWrite
 	if len(missingCounts) > 0 {
 		started := time.Now()
 		fresh, err := e.repo.Counts(ctx, missingCounts)
@@ -439,7 +449,7 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 			counts[id] = fresh[id]
 			if e.cache != nil {
 				b, _ := json.Marshal(fresh[id])
-				_ = e.cache.Set(ctx, countKey(id), b, e.cacheTTL(e.cfg.CountTTL))
+				writes = append(writes, cacheWrite{countKey(id), b, e.cacheTTL(e.cfg.CountTTL)})
 			}
 		}
 	}
@@ -455,10 +465,13 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 			author.PasswordHash = ""
 			if e.cache != nil {
 				b, _ := json.Marshal(cachedAuthor{Author: author})
-				_ = e.cache.Set(ctx, cardKey(v.ID), b, e.cacheTTL(e.cfg.CardTTL))
+				writes = append(writes, cacheWrite{cardKey(v.ID), b, e.cacheTTL(e.cfg.CardTTL)})
 			}
 		}
 		out[v.ID] = domain.Card{Author: author, Counts: displayCounts(counts[v.ID])}
+	}
+	if len(writes) > 0 {
+		_ = writeCacheBatch(ctx, e.cache, writes)
 	}
 	return out, nil
 }

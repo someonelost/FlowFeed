@@ -44,3 +44,24 @@ it('an unsuccessful login does not replace an existing identity', async () => {
   expect(auth.user?.id).toBe(7)
   expect(auth.epoch).toBe(version)
 })
+
+it('ignores an old 401 during and after a successful same-account login', async () => {
+  let finishFirst!: (r: Response) => void, finishSecond!: (r: Response) => void, finishLogin!: (r: Response) => void
+  vi.stubGlobal('fetch', vi.fn()
+    .mockImplementationOnce(() => new Promise<Response>(r => { finishFirst = r }))
+    .mockImplementationOnce(() => new Promise<Response>(r => { finishSecond = r }))
+    .mockImplementationOnce(() => new Promise<Response>(r => { finishLogin = r })))
+  const auth = useAuthStore(); auth.setUser(user)
+  const first = api('/me').catch(error => error.status)
+  const second = api('/me').catch(error => error.status)
+  const version = auth.epoch
+  const login = auth.login('owner', 'correct-password')
+  finishFirst(new Response(null, { status: 401 }))
+  expect(await first).toBe(401)
+  finishLogin(Response.json({ user }))
+  await login
+  finishSecond(new Response(null, { status: 401 }))
+  expect(await second).toBe(401)
+  expect(auth.user?.id).toBe(7)
+  expect(auth.epoch).toBeGreaterThan(version)
+})

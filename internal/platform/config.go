@@ -3,10 +3,15 @@ package platform
 import (
 	"bufio"
 	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 type Config struct {
@@ -14,6 +19,8 @@ type Config struct {
 	KafkaBrokers                                                         []string
 	SessionTTL                                                           time.Duration
 	SecureCookie                                                         bool
+	PublicOrigin                                                         string
+	TrustedProxies                                                       []netip.Prefix
 	FanoutThreshold                                                      int64
 	HeadIndexTTL, PageIndexTTL, CardTTL, CountTTL                        time.Duration
 	HotResultTTL, HotSnapshotTTL                                         time.Duration
@@ -60,8 +67,11 @@ func Load() (Config, error) {
 	if err := LoadEnv(".env"); err != nil {
 		return Config{}, err
 	}
-	c := Config{Addr: env("HTTP_ADDR", ":8080"), DSN: env("MYSQL_DSN", "flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed?charset=utf8mb4&parseTime=true"), RedisAddr: env("REDIS_ADDR", "127.0.0.1:6379"), RedisPassword: os.Getenv("REDIS_PASSWORD"), RabbitURL: env("RABBIT_URL", "amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/"), KafkaBrokers: strings.Split(env("KAFKA_BROKERS", "127.0.0.1:9092"), ","), KafkaTopic: env("KAFKA_TOPIC", "flowfeed.behavior.v1"), MediaDir: env("MEDIA_DIR", "data/media"), SessionTTL: 7 * 24 * time.Hour, FanoutThreshold: 1000}
+	c := Config{Addr: env("HTTP_ADDR", "127.0.0.1:8080"), DSN: env("MYSQL_DSN", "flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed?charset=utf8mb4&parseTime=true"), RedisAddr: env("REDIS_ADDR", "127.0.0.1:6379"), RedisPassword: os.Getenv("REDIS_PASSWORD"), RabbitURL: env("RABBIT_URL", "amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/"), KafkaBrokers: strings.Split(env("KAFKA_BROKERS", "127.0.0.1:9092"), ","), KafkaTopic: env("KAFKA_TOPIC", "flowfeed.behavior.v1"), MediaDir: env("MEDIA_DIR", "data/media"), SessionTTL: 7 * 24 * time.Hour, FanoutThreshold: 1000}
 	var err error
+	if err = ValidateRabbitURL(c.RabbitURL); err != nil {
+		return c, err
+	}
 	c.RabbitManagementURL = env("RABBIT_MANAGEMENT_URL", "http://127.0.0.1:15672")
 	for _, setting := range []struct {
 		name  string
@@ -91,6 +101,32 @@ func Load() (Config, error) {
 			return c, fmt.Errorf("invalid COOKIE_SECURE")
 		}
 	}
+	if raw := os.Getenv("PUBLIC_ORIGIN"); raw != "" {
+		u, parseErr := url.Parse(raw)
+		if parseErr != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || raw != "https://"+u.Host || strings.HasSuffix(u.Host, ":") {
+			return c, fmt.Errorf("PUBLIC_ORIGIN must be an exact HTTPS origin without a trailing slash")
+		}
+		if (strings.Contains(u.Hostname(), ":") && net.ParseIP(u.Hostname()) == nil) || (u.Port() != "" && !validOriginPort(u.Port())) {
+			return c, fmt.Errorf("invalid PUBLIC_ORIGIN host or port")
+		}
+		c.PublicOrigin, c.SecureCookie = raw, true
+	}
+	if raw := strings.TrimSpace(os.Getenv("TRUSTED_PROXY_CIDRS")); raw != "" {
+		if c.PublicOrigin == "" {
+			return c, fmt.Errorf("TRUSTED_PROXY_CIDRS requires PUBLIC_ORIGIN")
+		}
+		parts := strings.Split(raw, ",")
+		if len(parts) > 16 {
+			return c, fmt.Errorf("too many TRUSTED_PROXY_CIDRS")
+		}
+		for _, part := range parts {
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(part))
+			if err != nil || prefix.Bits() == 0 || prefix.Addr().Is4In6() {
+				return c, fmt.Errorf("invalid TRUSTED_PROXY_CIDRS")
+			}
+			c.TrustedProxies = append(c.TrustedProxies, prefix.Masked())
+		}
+	}
 	for _, setting := range []struct {
 		name              string
 		value             *time.Duration
@@ -117,9 +153,29 @@ func Load() (Config, error) {
 	}
 	return c, nil
 }
+
+func ValidateRabbitURL(raw string) error {
+	u, err := amqp.ParseURI(raw)
+	if err != nil || u.Host == "" || u.Port < 1 || u.Port > 65535 {
+		return fmt.Errorf("invalid RABBIT_URL: expected a valid AMQP endpoint")
+	}
+	for _, method := range u.AuthMechanism {
+		switch strings.ToUpper(method) {
+		case "PLAIN", "AMQPLAIN", "EXTERNAL":
+		default:
+			return fmt.Errorf("invalid RABBIT_URL: unsupported authentication mechanism")
+		}
+	}
+	return nil
+}
 func env(k, d string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
 	}
 	return d
+}
+
+func validOriginPort(raw string) bool {
+	n, err := strconv.Atoi(raw)
+	return err == nil && n > 0 && n <= 65535 && n != 443 && strconv.Itoa(n) == raw
 }

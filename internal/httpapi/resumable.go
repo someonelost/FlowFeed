@@ -7,8 +7,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"flowfeed/internal/domain"
 )
@@ -51,6 +53,9 @@ func (s *Server) uploadFiles(w http.ResponseWriter) (domain.UploadFiles, bool) {
 	return files, ok
 }
 func (s *Server) createResumableUpload(w http.ResponseWriter, r *http.Request) {
+	if !mediaWriteAvailable(w) {
+		return
+	}
 	var input domain.UploadInput
 	if err := decode(w, r, &input); err != nil {
 		uploadFail(w, err)
@@ -113,7 +118,10 @@ func (s *Server) resumablePart(w http.ResponseWriter, r *http.Request) {
 		uploadFail(w, domain.ErrInvalid)
 		return
 	}
-	release, ok := acquireMediaWrite(w, r)
+	if !mediaWriteAvailable(w) {
+		return
+	}
+	release, ok := acquirePartReader(w, r)
 	if !ok {
 		return
 	}
@@ -124,17 +132,37 @@ func (s *Server) resumablePart(w http.ResponseWriter, r *http.Request) {
 	}
 	// Buffer at most one 4 MiB part before taking the persistent row lock.
 	// A slow network sender must not occupy a SQL transaction while it drips.
+	started := time.Now()
+	controller := http.NewResponseController(w)
+	deadlineErr := controller.SetReadDeadline(started.Add(partReadTimeout))
+	if deadlineErr != nil && !errors.Is(deadlineErr, http.ErrNotSupported) {
+		fail(w, deadlineErr)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, domain.UploadChunkSize)
 	data, err := io.ReadAll(r.Body)
+	// Do not reset an expired deadline, which may allow the server to resume
+	// reading a stalled body. These requests cannot reuse the connection.
+	if deadlineErr == nil && err == nil {
+		_ = controller.SetReadDeadline(time.Time{})
+	}
 	if err != nil {
 		var large *http.MaxBytesError
 		if errors.As(err, &large) {
 			respond(w, 413, map[string]any{"error": map[string]string{"code": "payload_too_large", "message": "每个上传分片最大为 4 MB，请重新选择原文件重试。"}})
+		} else if errors.Is(err, os.ErrDeadlineExceeded) || time.Since(started) >= partReadTimeout {
+			w.Header().Set("Connection", "close")
+			respond(w, 408, map[string]any{"error": map[string]string{"code": "upload_read_timeout", "message": "读取分片超时，请重试；已上传分片仍会保留。"}})
 		} else {
 			uploadFail(w, domain.ErrInvalid)
 		}
 		return
 	}
+	writeRelease, ok := acquireMediaWrite(w, r)
+	if !ok {
+		return
+	}
+	defer writeRelease()
 	part, err := s.Core.PutUploadPart(r.Context(), actor(r), r.PathValue("upload"), number, r.Header.Get("X-Chunk-SHA256"), bytes.NewReader(data), files)
 	if err != nil {
 		uploadFail(w, err)
@@ -160,7 +188,7 @@ func (s *Server) completeResumableUpload(w http.ResponseWriter, r *http.Request)
 	respond(w, 200, map[string]any{"media_path": u.MediaPath, "kind": u.Kind, "status": u.Status})
 }
 func (s *Server) cancelResumableUpload(w http.ResponseWriter, r *http.Request) {
-	release, ok := acquireMediaWrite(w, r)
+	release, ok := acquireMediaSlot(w, r, mediaCancels)
 	if !ok {
 		return
 	}

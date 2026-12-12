@@ -8,9 +8,9 @@ import { useReactions } from '../composables/useReactions'
 import type { Card } from '../types'
 
 const props = defineProps<{ card: Card; following: boolean }>()
-const emit = defineEmits<{ comments: []; followed: [active: boolean] }>()
+const emit = defineEmits<{ comments: []; followed: [active: boolean]; unfavorited: [id: number] }>()
 const auth = useAuthStore(), ui = useUIStore()
-const reactions = useReactions(() => props.card)
+const reactions = useReactions(() => props.card, id => emit('unfavorited', id))
 const followBusy = ref(false)
 const followError = ref(''), shareURL = ref('')
 watch(() => props.card.video.id, () => { shareURL.value = ''; followError.value = '' })

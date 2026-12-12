@@ -17,6 +17,11 @@ func TestIntegrationHeatVersionAndSnapshotAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UnixMilli()
+	exposure := domain.Event{ID: "projection-exposure", Type: "behavior.recorded", OccurredAt: now, Data: domain.EventData{ActorID: actor.ID, VideoID: v.ID, Kind: "impression", Delta: 1}}
+	unchanged, err := s.ApplyBehaviorProjection(ctx, exposure)
+	if err != nil || unchanged.Version != 0 || rowsCount(t, s, "SELECT COUNT(*) FROM behavior_events WHERE event_id=?", exposure.ID) != 1 {
+		t.Fatalf("exposure projection: %+v %v", unchanged, err)
+	}
 	e := domain.Event{ID: "projection-atomic", Type: "behavior.recorded", OccurredAt: now, Data: domain.EventData{ActorID: actor.ID, VideoID: v.ID, Kind: "view", Delta: 1}}
 	update, err := s.ApplyBehaviorProjection(ctx, e)
 	if err != nil || update.Version != before+1 || update.Score != 1 {

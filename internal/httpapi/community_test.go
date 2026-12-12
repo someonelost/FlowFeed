@@ -63,7 +63,9 @@ func TestCommunityHTTPInvalidCredentialsAndPagination(t *testing.T) {
 	h, _, _ := communityHTTP(t)
 	for _, path := range []string{"/api/v1/users/8/profile", "/api/v1/users/8/following", "/api/v1/users/8/followers"} {
 		w := request(h, "GET", path, "", "expired", "", true)
-		assertErrorCode(t, w, 401, "unauthorized")
+		if w.Code != 200 || w.Header().Get("Set-Cookie") != "" {
+			t.Fatalf("stale cookie must behave as guest without racing a fresh login: %d", w.Code)
+		}
 	}
 	for _, query := range []string{"limit=0", "limit=51", "limit=2&limit=3", "cursor=0", "cursor=-1", "cursor=01", "cursor=", "other=1", "cursor=%zz"} {
 		w := request(h, "GET", "/api/v1/users/8/followers?"+query, "", "", "", false)
@@ -80,6 +82,12 @@ func TestCommunityHTTPInvalidCredentialsAndPagination(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
+		if credential == "empty-cookie" {
+			if w.Code != 200 {
+				t.Fatalf("empty cookie: %d", w.Code)
+			}
+			continue
+		}
 		assertErrorCode(t, w, 401, "unauthorized")
 	}
 }

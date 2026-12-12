@@ -39,13 +39,6 @@ func (s *Service) DeleteVideo(ctx context.Context, actor, videoID int64) error {
 	if videoID <= 0 {
 		return invalid("video_id")
 	}
-	v, err := s.repo.Video(ctx, videoID)
-	if err != nil {
-		return err
-	}
-	if v.AuthorID != actor {
-		return domain.ErrForbidden
-	}
 	return s.repo.DeleteVideo(ctx, videoID, actor)
 }
 
@@ -103,7 +96,7 @@ func (s *Service) ReactionCommand(ctx context.Context, actor int64, id string) (
 	return commands.ReactionCommand(ctx, actor, id)
 }
 
-func (s *Service) CreateComment(ctx context.Context, actor, videoID int64, body string) (domain.Comment, error) {
+func (s *Service) CreateComment(ctx context.Context, actor, videoID int64, body, requestID string) (domain.Comment, error) {
 	if err := checkActor(actor); err != nil {
 		return domain.Comment{}, err
 	}
@@ -111,11 +104,14 @@ func (s *Service) CreateComment(ctx context.Context, actor, videoID int64, body 
 	if !validText(body, 1, 1000, true) {
 		return domain.Comment{}, invalid("comment body")
 	}
+	if requestID != "" && !validBehaviorID(requestID) {
+		return domain.Comment{}, invalid("request_id")
+	}
 	if _, err := s.publishedVideo(ctx, videoID); err != nil {
 		return domain.Comment{}, err
 	}
 	return s.repo.CreateComment(ctx, domain.Comment{
-		VideoID: videoID, AuthorID: actor, Body: body, CreatedAt: s.now().UTC().UnixMilli(),
+		VideoID: videoID, AuthorID: actor, Body: body, CreatedAt: s.now().UTC().UnixMilli(), RequestID: requestID,
 	})
 }
 

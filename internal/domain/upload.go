@@ -53,15 +53,18 @@ type UploadRepository interface {
 	Uploads(context.Context, int64, int64) ([]Upload, error)
 	MutateUpload(context.Context, int64, string, func(*Upload) error) (Upload, error)
 	MutateUploadBudget(context.Context, int64, string, func(*Upload) error) (Upload, error)
+	FinishUploadCleanup(context.Context, int64, string, UploadFiles) (bool, error)
 	ExpiredUploads(context.Context, int64, int) ([]Upload, error)
+	DeferUploadCleanup(context.Context, string, int64, int64) error
 }
 
-// UploadFiles only touches the server-created session directory. Completed
-// public media is immutable and is never removed by session cancellation.
+// A session's public result has a deterministic path. It may only be removed
+// during session cleanup after the repository has fenced asset references.
 type UploadFiles interface {
 	MediaFiles
 	Exists(int64, string) bool
 	WriteUploadPart(context.Context, Upload, int, string, io.Reader) (UploadPart, error)
 	CompleteUpload(context.Context, Upload) (string, error)
+	UploadResultPath(Upload) (string, error)
 	RemoveUploadParts(context.Context, Upload) error
 }

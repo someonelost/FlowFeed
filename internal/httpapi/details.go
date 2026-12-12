@@ -8,7 +8,7 @@ func (s *Server) videoCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	viewer, err := s.communityViewer(r)
+	viewer, err := s.viewer(r)
 	if err != nil {
 		fail(w, err)
 		return

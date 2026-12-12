@@ -9,6 +9,20 @@ import (
 	"time"
 )
 
+func TestRabbitInvalidConfigDoesNotExposeCredentials(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("RABBIT_URL", "amqp://user:synthetic-marker@localhost:nope/")
+	if _, err := Load(); err == nil || strings.Contains(err.Error(), "synthetic-marker") {
+		t.Fatalf("unsafe config error: %v", err)
+	}
+	t.Setenv("RABBIT_URL", "amqp://guest:guest@localhost:5672/")
+	t.Setenv("HTTP_ADDR", "")
+	c, err := Load()
+	if err != nil || c.Addr != "127.0.0.1:8080" {
+		t.Fatalf("loopback default: %q %v", c.Addr, err)
+	}
+}
+
 func TestEnvLiteralAndExistingPrecedence(t *testing.T) {
 	t.Setenv("FLOWFEED_TEST_EXISTING", "keep")
 	t.Setenv("FLOWFEED_TEST_LITERAL", "")

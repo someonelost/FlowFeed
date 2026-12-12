@@ -50,7 +50,7 @@ func (s *Store) CreateVideoOnce(ctx context.Context, v domain.Video, requestID s
 			v = prior
 			return err
 		}
-		if err := insertPublishedVideo(ctx, tx, &v); err != nil {
+		if err := s.insertPublishedVideo(ctx, tx, &v); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE publish_requests SET video_id=? WHERE user_id=? AND request_id=?`, v.ID, v.AuthorID, requestID)

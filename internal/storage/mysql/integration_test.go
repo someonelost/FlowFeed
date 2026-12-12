@@ -48,7 +48,7 @@ func integrationStore(t *testing.T) *Store {
 	if err := platform.Migrate(ctx, db); err != nil {
 		t.Fatalf("test schema migration: %v", err)
 	}
-	for _, table := range []string{"upload_parts", "upload_sessions", "media_assets", "media_usage", "realtime_events", "realtime_heads", "direct_messages", "publish_requests", "consumer_inbox", "outbox", "reaction_commands", "reaction_intents", "behavior_events", "behavior_requests", "heat_buckets", "notifications", "feed_inbox", "comments", "reactions", "follows", "author_delivery", "video_counts", "videos", "sessions", "users"} {
+	for _, table := range []string{"outbox_recoveries", "upload_parts", "upload_sessions", "media_assets", "media_usage", "realtime_events", "realtime_heads", "direct_messages", "publish_requests", "consumer_inbox", "outbox", "reaction_commands", "reaction_intents", "behavior_events", "behavior_requests", "behavior_contribution_windows", "heat_buckets", "notifications", "feed_inbox", "comments", "reactions", "follows", "author_delivery", "video_counts", "videos", "sessions", "users"} {
 		if _, err = db.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			t.Fatal(err)
 		}

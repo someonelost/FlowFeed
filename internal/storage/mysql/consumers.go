@@ -10,6 +10,8 @@ import (
 	"flowfeed/internal/domain"
 	driver "github.com/go-sql-driver/mysql"
 	"strconv"
+	"strings"
+	"time"
 )
 
 func isDuplicate(err error) bool {
@@ -165,7 +167,22 @@ func (s *Store) ApplyBehaviorProjection(ctx context.Context, e domain.Event) (do
 		if err != nil {
 			return err
 		}
-		if heat := domain.HeatDelta(e); heat != 0 {
+		heat := domain.HeatDelta(e)
+		if heat == 0 || v.Status != "published" {
+			return nil
+		}
+		if e.Data.Kind == "view" || e.Data.Kind == "watch" {
+			eligible, err := takeBehaviorContribution(ctx, tx, e, domain.NowMS(), heat)
+			if err != nil {
+				return err
+			}
+			if !eligible {
+				// Raw telemetry is still persisted. This did not change the
+				// read model, so the cache version stays unchanged.
+				return nil
+			}
+		}
+		if heat != 0 {
 			update.Minute = e.OccurredAt / 60000
 			update.VideoID = e.Data.VideoID
 			_, err = tx.ExecContext(ctx, `INSERT INTO heat_buckets (minute_ms,video_id,score) VALUES (?,?,?) ON DUPLICATE KEY UPDATE score=score+?`, update.Minute*60000, e.Data.VideoID, heat, heat)
@@ -176,17 +193,12 @@ func (s *Store) ApplyBehaviorProjection(ctx context.Context, e domain.Event) (do
 				return err
 			}
 		}
-		// Keep late events durable without reintroducing deleted candidates.
-		if v.Status != "published" {
-			update.Minute, update.VideoID, update.Score = 0, 0, 0
-		}
 		if e.Data.Kind == "view" {
 			if _, err = tx.ExecContext(ctx, `UPDATE video_counts SET views=views+? WHERE video_id=?`, e.Data.Delta, e.Data.VideoID); err != nil {
 				return err
 			}
 		}
-		// This single row orders committed projection changes, including events with
-		// no heat effect. A missed Redis update creates a detectable version gap.
+		// Order actual projection changes. Skipped Redis writes remain detectable.
 		if _, err = tx.ExecContext(ctx, `UPDATE heat_projection SET version=version+1 WHERE singleton=1`); err != nil {
 			return err
 		}
@@ -196,6 +208,34 @@ func (s *Store) ApplyBehaviorProjection(ctx context.Context, e domain.Event) (do
 		return domain.HeatUpdate{}, err
 	}
 	return update, nil
+}
+
+// Count at most the first positive view and watch per account/video/30-minute
+// UTC ingestion window. A caller-supplied timestamp cannot choose the bucket
+// for HTTP telemetry. Very old deliveries are retained as raw telemetry only.
+func takeBehaviorContribution(ctx context.Context, tx *sql.Tx, e domain.Event, now int64, heat float64) (bool, error) {
+	if e.Data.ActorID <= 0 || heat <= 0 {
+		return false, nil
+	}
+	acceptedAt := e.OccurredAt
+	if strings.HasPrefix(e.ID, "behavior:") {
+		if err := tx.QueryRowContext(ctx, `SELECT created_at FROM behavior_requests WHERE id=?`, e.ID).Scan(&acceptedAt); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			return false, err
+		}
+	}
+	if acceptedAt <= 0 || acceptedAt < now-(24*time.Hour).Milliseconds() {
+		return false, nil
+	}
+	const window = int64(30 * time.Minute / time.Millisecond)
+	_, err := tx.ExecContext(ctx, `INSERT INTO behavior_contribution_windows(window_start,actor_id,video_id,kind) VALUES (?,?,?,?)`,
+		acceptedAt-acceptedAt%window, e.Data.ActorID, e.Data.VideoID, e.Data.Kind)
+	if isDuplicate(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 func (s *Store) HotScores(ctx context.Context, from, through int64, limit int) ([]domain.Score, error) {
 	if from < 0 || through <= from || limit <= 0 || limit > 10000 {

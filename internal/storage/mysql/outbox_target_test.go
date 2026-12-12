@@ -214,10 +214,11 @@ func TestIntegrationOutboxTargetLimitDoesNotLockEveryCandidate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	var id string
+	var id, target, kind string
+	var at int64
 	var payload []byte
 	var attempts int
-	if err := tx.QueryRowContext(ctx, query, args...).Scan(&id, &payload, &attempts); err != nil {
+	if err := tx.QueryRowContext(ctx, query, args...).Scan(&id, &target, &kind, &at, &payload, &attempts); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := s.ClaimOutboxTarget(ctx, "second-slot", "rabbit", 1, domain.NowMS()+30000)

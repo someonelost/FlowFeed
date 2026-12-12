@@ -10,6 +10,7 @@ export const useAuthStore = defineStore('auth', () => {
   const ready = ref(false)
   const ui = useUIStore()
   let initializing: Promise<void> | null = null
+  let loginInProgress = false
 
   function setUser(next: User | null): void {
     if (user.value?.id !== next?.id) epoch.value++
@@ -19,7 +20,7 @@ export const useAuthStore = defineStore('auth', () => {
   setSessionHooks({
     epoch: () => epoch.value,
     unauthorized(version) {
-      if (epoch.value !== version || !user.value) return
+      if (loginInProgress || epoch.value !== version || !user.value) return
       setUser(null)
       ui.toast('登录状态已失效，请重新登录。')
       ui.authOpen = true
@@ -47,12 +48,15 @@ export const useAuthStore = defineStore('auth', () => {
     const version = epoch.value
     if (displayName !== undefined) await api('/auth/register', { method: 'POST', body: { username, password, display_name: displayName || username } })
     let result: { user: User }
+    loginInProgress = true
     try { result = await api<{ user: User }>('/auth/login', { method: 'POST', body: { username, password } }) }
     catch (cause) {
       if (displayName !== undefined) throw new ApiError('账号已创建，登录暂未完成，请直接重试登录。', cause instanceof ApiError ? cause.status : 0, 'registered_login_failed')
       throw cause
     }
+    finally { loginInProgress = false }
     if (epoch.value !== version) return
+    if (user.value?.id === result.user.id) epoch.value++
     setUser(result.user)
     ui.authOpen = false
   }

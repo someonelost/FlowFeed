@@ -11,22 +11,25 @@ import (
 )
 
 type cursorWire struct {
-	Version int   `json:"v"`
-	Time    int64 `json:"t"`
-	ID      int64 `json:"i"`
+	Version int    `json:"v"`
+	Time    int64  `json:"t"`
+	ID      int64  `json:"i"`
+	Scope   string `json:"s"`
 }
 
-func EncodeCursor(c domain.Cursor) string {
-	b, _ := json.Marshal(cursorWire{1, c.Time, c.ID})
+// Scoped cursor versions from before the rollout must restart at page one:
+// an unscoped boundary cannot identify the collection that generated it.
+func EncodeCursor(c domain.Cursor, scope string) string {
+	b, _ := json.Marshal(cursorWire{2, c.Time, c.ID, scope})
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-func DecodeCursor(raw string) (domain.Cursor, error) {
+func DecodeCursor(raw, scope string) (domain.Cursor, error) {
 	if raw == "" {
 		return domain.Cursor{}, nil
 	}
 	var w cursorWire
-	if err := decodeOpaque(raw, &w); err != nil || w.Version != 1 || w.Time <= 0 || w.ID <= 0 {
+	if err := decodeOpaque(raw, &w); err != nil || w.Version != 2 || w.Scope != scope || w.Time <= 0 || w.ID <= 0 {
 		return domain.Cursor{}, fmt.Errorf("%w: malformed feed cursor", domain.ErrInvalid)
 	}
 	return domain.Cursor{Time: w.Time, ID: w.ID}, nil

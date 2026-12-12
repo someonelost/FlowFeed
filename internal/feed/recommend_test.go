@@ -77,7 +77,7 @@ func TestRecommendationSnapshotExpiryAndMalformedCursor(t *testing.T) {
 	if _, err = e.Recommendations(context.Background(), 0, p.NextCursor, 1); !errors.Is(err, domain.ErrExpired) {
 		t.Fatal(err)
 	}
-	for _, raw := range []string{"!", "e30", EncodeCursor(domain.Cursor{Time: 1, ID: 1})} {
+	for _, raw := range []string{"!", "e30", EncodeCursor(domain.Cursor{Time: 1, ID: 1}, "discover")} {
 		if _, err = e.Recommendations(context.Background(), 0, raw, 1); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("cursor %s %v", raw, err)
 		}

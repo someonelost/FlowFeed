@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,16 +28,20 @@ import (
 )
 
 type Server struct {
-	Repo         domain.Repository
-	Core         *core.Service
-	Feed         *feed.Engine
-	Media        media.Store
-	Metrics      *platform.Metrics
-	SecureCookie bool
-	Stream       *realtime.Hub
-	Diagnostics  func(context.Context) platform.StatusReport
-	mu           sync.Mutex
-	limits       map[string]bucket
+	Repo           domain.Repository
+	Core           *core.Service
+	Feed           *feed.Engine
+	Media          media.Store
+	Metrics        *platform.Metrics
+	SecureCookie   bool
+	PublicOrigin   string
+	TrustedProxies []netip.Prefix
+	StreamContext  context.Context
+	Stream         *realtime.Hub
+	Diagnostics    func(context.Context) platform.StatusReport
+	mu             sync.Mutex
+	limits         map[string]bucket
+	limitsSweep    time.Time
 }
 type bucket struct {
 	tokens float64
@@ -76,7 +81,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/videos/{id}/card", s.videoCard)
 	mux.HandleFunc("POST /api/v1/auth/register", s.register)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
-	mux.Handle("POST /api/v1/auth/logout", s.require(http.HandlerFunc(s.logout)))
+	mux.Handle("POST /api/v1/auth/logout", http.HandlerFunc(s.logout))
 	mux.Handle("GET /api/v1/me", s.require(http.HandlerFunc(s.me)))
 	mux.Handle("PATCH /api/v1/me", s.require(http.HandlerFunc(s.profile)))
 	mux.HandleFunc("GET /api/v1/users/{id}", s.user)
@@ -138,6 +143,9 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			if r.TLS != nil {
 				expected = "https://" + r.Host
 			}
+			if s.PublicOrigin != "" {
+				expected = s.PublicOrigin
+			}
 			if (origin != "" && origin != expected) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 				fail(rw, domain.ErrForbidden)
 				return
@@ -170,41 +178,66 @@ func (w *statusWriter) Write(p []byte) (int, error) {
 	return w.ResponseWriter.Write(p)
 }
 func (s *Server) allow(r *http.Request, key string, rate, burst float64) bool {
+	if n := actor(r); n > 0 {
+		return s.allowAccount(n, key, rate, burst)
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	key = key + ":" + host
-	now := time.Now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.limits) > 10000 {
-		for k, v := range s.limits {
-			if now.Sub(v.at) > 10*time.Minute {
-				delete(s.limits, k)
+	if peer, err := netip.ParseAddr(host); err == nil {
+		peer = peer.Unmap()
+		host = peer.String()
+		for _, prefix := range s.TrustedProxies {
+			if !prefix.Contains(peer) {
+				continue
 			}
-		}
-		if len(s.limits) > 10000 {
-			return false
+			if values := r.Header.Values("X-Real-IP"); len(values) == 1 {
+				if client, err := netip.ParseAddr(values[0]); err == nil && client.Zone() == "" && !client.IsUnspecified() {
+					host = client.Unmap().String()
+				}
+			}
+			break
 		}
 	}
+	return s.take(key+":ip:"+host, rate, burst, time.Now())
+}
+func (s *Server) allowAccount(id int64, key string, rate, burst float64) bool {
+	return s.take(key+":user:"+strconv.FormatInt(id, 10), rate, burst, time.Now())
+}
+func (s *Server) take(key string, rate, burst float64, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	b, ok := s.limits[key]
 	if !ok {
+		if len(s.limits) >= 10000 && !now.Before(s.limitsSweep) {
+			s.limitsSweep = now.Add(time.Minute)
+			for k, old := range s.limits {
+				if now.Sub(old.at) > 10*time.Minute {
+					delete(s.limits, k)
+				}
+			}
+		}
+		if len(s.limits) >= 10000 {
+			return false
+		}
 		b = bucket{tokens: burst, at: now}
 	}
 	b.tokens = min(burst, b.tokens+now.Sub(b.at).Seconds()*rate)
 	b.at = now
-	if b.tokens < 1 {
-		s.limits[key] = b
-		return false
+	allowed := b.tokens >= 1
+	if allowed {
+		b.tokens--
 	}
-	b.tokens--
 	s.limits[key] = b
-	return true
+	return allowed
 }
 func token(r *http.Request) string {
-	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		return strings.TrimPrefix(h, "Bearer ")
+	if h := r.Header.Get("Authorization"); h != "" {
+		if t, ok := strings.CutPrefix(h, "Bearer "); ok {
+			return t
+		}
+		return ""
 	}
 	if c, err := r.Cookie("flowfeed_session"); err == nil {
 		return c.Value
@@ -225,23 +258,31 @@ func (s *Server) require(next http.Handler) http.Handler {
 		}
 		key, rate, burst := "write", float64(10), float64(30)
 		if r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/api/v1/uploads/") && strings.Contains(r.URL.Path, "/parts/") {
-			key, rate, burst = "upload-parts:"+strconv.FormatInt(u.ID, 10), 20, 40
+			key, rate, burst = "upload-parts", 20, 40
 		}
-		if r.Method != "GET" && !s.allow(r, key, rate, burst) {
+		r = r.WithContext(context.WithValue(r.Context(), authKey{}, principal{u, t}))
+		if r.Method != "GET" && r.Method != "HEAD" && !s.allow(r, key, rate, burst) {
 			respond(w, 429, map[string]any{"error": map[string]string{"code": "rate_limited", "message": rateLimitMessage}})
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, principal{u, t})))
+		next.ServeHTTP(w, r)
 	})
 }
 func actor(r *http.Request) int64 { v, _ := r.Context().Value(authKey{}).(principal); return v.user.ID }
-func (s *Server) viewer(r *http.Request) int64 {
-	if t := token(r); t != "" {
-		if u, err := s.Core.Authenticate(r.Context(), t); err == nil {
-			return u.ID
-		}
+
+// A stale cookie becomes guest on public routes. Do not send an expiry
+// cookie from a passive request: an old response could clear a fresh login.
+func (s *Server) viewer(r *http.Request) (int64, error) {
+	explicit := r.Header.Get("Authorization") != ""
+	t := token(r)
+	if t == "" && !explicit {
+		return 0, nil
 	}
-	return 0
+	u, err := s.Core.Authenticate(r.Context(), t)
+	if !explicit && errors.Is(err, domain.ErrUnauthorized) {
+		return 0, nil
+	}
+	return u.ID, err
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	if ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || ct != "application/json" {

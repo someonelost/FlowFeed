@@ -11,7 +11,7 @@ import InteractionRail from '../components/InteractionRail.vue'
 import CommentsPanel from '../components/CommentsPanel.vue'
 
 const auth = useAuthStore(), ui = useUIStore(), feed = useFeed()
-const { current, mode, error, index, items, loading, hasMore } = feed
+const { current, mode, error, expired, index, items, loading, hasMore } = feed
 const player = ref<InstanceType<typeof VideoPlayer>>()
 const commentsOpen = ref(false), isPlaying = ref(false), following = ref(false)
 const muted = ref(true)
@@ -20,7 +20,7 @@ const gesture = new FeedNavigation()
 let touchX = 0, touchY = 0
 let authorRead: AbortController | undefined
 const titles: Record<string, string> = { feed: '发现值得停留的瞬间', following: '关注，让精彩继续', hot: '此刻，正在被看见', favorites: '把喜欢的瞬间留住' }
-const descriptions: Record<string, string> = { feed: '关注、互动、时间与热度共同参与排序，持续发现新内容。', following: '你关注的创作者，带来最新的作品。', hot: '最近一小时的真实热度，翻页期间保持同一份榜单。', favorites: '你的收藏，随时回来再看。' }
+const descriptions: Record<string, string> = { feed: '关注、互动、时间与热度共同参与排序，持续发现新内容。', following: '向下浏览更早的作品；刷新首屏可查看刚送达的动态。', hot: '最近一小时的真实热度，翻页期间保持同一份榜单。', favorites: '你的收藏，随时回来再看。' }
 const adjacent = computed(() => [items.value[index.value - 1], items.value[index.value + 1]].filter(item => item && item.video.id !== current.value?.video.id))
 function wheel(event: WheelEvent): void {
   if (commentsOpen.value || ui.authOpen) return
@@ -47,6 +47,7 @@ function keyboard(event: KeyboardEvent): void {
 }
 function followed(active: boolean): void {
   authorRead?.abort(); authorRead = undefined; following.value = active
+  if (!active) feed.unfollowed()
 }
 function commentCountChanged(delta: number): void {
   if (current.value) current.value.counts.comments = Math.max(0,current.value.counts.comments+delta)
@@ -77,9 +78,10 @@ onBeforeUnmount(() => {
     <header class="feed-heading"><div><p class="eyebrow">{{ mode === 'hot' ? 'TRENDING NOW' : mode === 'following' ? 'YOUR CREATORS' : mode === 'favorites' ? 'SAVED MOMENTS' : 'CURATED FOR YOU' }}</p><h1>{{ titles[mode] || titles.feed }}</h1><p class="feed-description">{{ descriptions[mode] }}</p></div><button class="button ghost small" :disabled="loading" @click="feed.reset()">↻ 刷新</button></header>
     <div v-if="!current" class="feed-empty" role="status">
       <span class="empty-mark" aria-hidden="true">{{ loading ? '◌' : '▷' }}</span>
-      <h2>{{ loading ? '正在准备下一次发现' : error ? '暂时没能加载作品' : mode === 'following' ? '从关注第一位创作者开始' : mode === 'favorites' ? '还没有收藏的作品' : '新的故事，从你开始' }}</h2>
+      <h2>{{ loading ? '正在准备下一次发现' : error ? '暂时没能加载作品' : hasMore ? '这一页没有可展示的作品' : mode === 'following' ? '从关注第一位创作者开始' : mode === 'favorites' ? '还没有收藏的作品' : '新的故事，从你开始' }}</h2>
       <p>{{ error || (loading ? '正在获取真实内容，请稍候…' : '探索作品、记录生活，让每一次停留都有意义。') }}</p>
-      <button v-if="error" class="button primary" :disabled="loading" @click="feed.reset()">重新加载</button>
+      <button v-if="error" class="button primary" :disabled="loading" @click="feed.retry()">{{ expired ? "刷新整份列表" : "重新加载" }}</button>
+      <button v-else-if="hasMore && !loading" class="button primary" @click="feed.loadMore()">继续加载</button>
       <RouterLink v-else-if="!loading" class="button primary" :to="mode === 'following' || mode === 'favorites' ? '/' : '/publish'">{{ mode === 'following' || mode === 'favorites' ? '去发现作品' : '发布第一条作品' }}</RouterLink>
     </div>
     <div v-else class="feed-workspace">
@@ -89,13 +91,13 @@ onBeforeUnmount(() => {
           <div class="stage-chip"><span class="live-circle"></span>{{ mode === 'hot' ? '一小时热榜' : mode === 'following' ? '关注动态' : mode === 'favorites' ? '我的收藏' : '正在发现' }}</div>
           <div class="stage-caption"><RouterLink :to="'/users/' + current.author.id">@{{ current.author.display_name || current.author.username }}</RouterLink><h2>{{ current.video.title }}</h2><p v-if="current.video.description">{{ current.video.description }}</p></div>
         </div>
-        <InteractionRail :key="current.video.id" :card="current" :following="following" @followed="followed" @comments="commentsOpen = !commentsOpen" />
+        <InteractionRail :key="current.video.id" :card="current" :following="following" @followed="followed" @unfavorited="feed.unfavorited" @comments="commentsOpen = !commentsOpen" />
         <div class="step-controls"><button :disabled="index === 0" aria-label="上一条视频" @click="feed.advance(-1)">↑</button><button :disabled="loading || (!hasMore && index + 1 >= items.length)" aria-label="下一条视频" @click="feed.advance(1)">↓</button></div>
       </div>
       <CommentsPanel :video-id="current.video.id" :open="commentsOpen" @close="commentsOpen = false" @changed="commentCountChanged" />
     </div>
     <footer v-if="current" class="feed-footer"><div><button class="player-tool" :aria-label="isPlaying ? '暂停当前视频' : '播放当前视频'" @click="player?.toggle()">{{ isPlaying ? 'Ⅱ' : '▷' }}</button><button class="player-tool" :aria-label="muted ? '开启声音' : '静音'" @click="muted = !muted">{{ muted ? '声音关' : '声音开' }}</button><button class="player-tool" aria-label="全屏播放" @click="player?.fullscreen()">全屏 ↗</button></div><p><kbd>↑</kbd><kbd>↓</kbd>切换 <span>·</span> <kbd>空格</kbd>播放 / 暂停</p><span class="feed-position">{{ index + 1 }} / {{ items.length }}{{ hasMore ? '+' : '' }}</span></footer>
-    <p v-if="error && current" class="feed-error" role="alert">{{ error }} <button class="text-button" :disabled="loading" @click="feed.loadMore()">重试下一页</button></p>
+    <p v-if="error && current" class="feed-error" role="alert">{{ error }} <button class="text-button" :disabled="loading" @click="feed.retry()">{{ expired ? "刷新整份列表" : "重试下一页" }}</button></p>
     <video v-for="item in adjacent" :key="item!.video.id" class="preload-video" :src="item!.video.media_path" preload="metadata" muted playsinline aria-hidden="true"></video>
   </section>
 </template>
