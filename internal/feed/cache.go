@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"container/list"
 	"context"
 	"errors"
 	"strconv"
@@ -37,22 +38,75 @@ func writeCacheBatch(ctx context.Context, cache Cache, writes []cacheWrite) erro
 	if batch, ok := cache.(batchCacheWriter); ok {
 		return batch.setMany(ctx, writes)
 	}
-	var first error
+	return writeCacheSerial(ctx, cache, writes)
+}
+
+func writeCacheSerial(ctx context.Context, cache Cache, writes []cacheWrite) error {
 	for _, w := range writes {
-		if err := cache.Set(ctx, w.key, w.value, w.ttl); err != nil && first == nil {
-			first = err
+		if err := cache.Set(ctx, w.key, w.value, w.ttl); err != nil {
+			return err
 		}
 	}
-	return first
+	return nil
 }
 
 var errCacheMiss = errors.New("cache miss")
 
+// Each page spends a single budget on optional cache I/O. SQL, local snapshots
+// and flight waiters keep their own request contexts. Only the leader runs a
+// flight callback, synchronously, so the budget never needs a shared lock.
+type pageRead struct {
+	*Engine
+	remaining time.Duration
+}
+
+func (e *Engine) read() *pageRead {
+	return &pageRead{Engine: e, remaining: 250 * time.Millisecond}
+}
+
+func (r *pageRead) cacheAvailable() bool { return r.cache != nil && r.remaining > 0 }
+
+func (r *pageRead) tryCache(ctx context.Context, op func(context.Context) error) error {
+	if !r.cacheAvailable() || ctx.Err() != nil {
+		return errCacheMiss
+	}
+	started := time.Now()
+	child, cancel := context.WithTimeout(ctx, r.remaining)
+	defer cancel()
+	err := op(child)
+	r.remaining -= time.Since(started)
+	if err != nil && !errors.Is(err, errCacheMiss) {
+		r.remaining = 0
+	}
+	return err
+}
+
+func (r *pageRead) cached(ctx context.Context, keys ...string) map[string][]byte {
+	var values map[string][]byte
+	err := r.tryCache(ctx, func(child context.Context) error {
+		var err error
+		values, err = r.cache.GetMany(child, keys)
+		return err
+	})
+	if err != nil {
+		return nil
+	}
+	return values
+}
+
+func (r *pageRead) store(ctx context.Context, key string, value []byte, ttl time.Duration) error {
+	return r.tryCache(ctx, func(child context.Context) error {
+		return r.cache.Set(child, key, value, ttl)
+	})
+}
+
 type cacheEntry struct {
-	value   []byte
-	expires time.Time
+	position *list.Element
+	value    []byte
+	expires  time.Time
 }
 type MemoryCache struct {
+	order   list.List
 	mu      sync.Mutex
 	entries map[string]cacheEntry
 	now     func() time.Time
@@ -77,8 +131,10 @@ func (m *MemoryCache) GetMany(ctx context.Context, keys []string) (map[string][]
 	for _, key := range keys {
 		if v, ok := m.entries[key]; ok {
 			if now.Before(v.expires) {
+				m.order.MoveToFront(v.position)
 				out[key] = append([]byte(nil), v.value...)
 			} else {
+				m.order.Remove(v.position)
 				delete(m.entries, key)
 			}
 		}
@@ -95,20 +151,19 @@ func (m *MemoryCache) Set(ctx context.Context, key string, value []byte, ttl tim
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
-	if len(m.entries) >= m.max {
-		for k, v := range m.entries {
-			if !now.Before(v.expires) {
-				delete(m.entries, k)
-			}
-		}
+	entry, exists := m.entries[key]
+	if exists {
+		m.order.MoveToFront(entry.position)
+	} else {
 		if len(m.entries) >= m.max {
-			for k := range m.entries {
-				delete(m.entries, k)
-				break
-			}
+			oldest := m.order.Back()
+			delete(m.entries, oldest.Value.(string))
+			m.order.Remove(oldest)
 		}
+		entry.position = m.order.PushFront(key)
 	}
-	m.entries[key] = cacheEntry{append([]byte(nil), value...), now.Add(ttl)}
+	entry.value, entry.expires = append([]byte(nil), value...), now.Add(ttl)
+	m.entries[key] = entry
 	return nil
 }
 func (m *MemoryCache) Delete(ctx context.Context, keys ...string) error {
@@ -118,6 +173,9 @@ func (m *MemoryCache) Delete(ctx context.Context, keys ...string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, key := range keys {
+		if v, ok := m.entries[key]; ok {
+			m.order.Remove(v.position)
+		}
 		delete(m.entries, key)
 	}
 	return nil

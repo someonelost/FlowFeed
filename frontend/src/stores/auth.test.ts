@@ -65,3 +65,13 @@ it('ignores an old 401 during and after a successful same-account login', async 
   expect(auth.user?.id).toBe(7)
   expect(auth.epoch).toBeGreaterThan(version)
 })
+
+it('retries a transient initialization failure on the next ensure', async () => {
+  const request = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(Response.json(user))
+  vi.stubGlobal('fetch', request)
+  const auth = useAuthStore()
+  await auth.ensure()
+  await auth.ensure()
+  expect(auth.user?.id).toBe(user.id)
+  expect(request).toHaveBeenCalledTimes(2)
+})

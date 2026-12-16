@@ -98,3 +98,109 @@ func TestSearchCursorIsQueryBoundAndDeletionCannotEndPageEarly(t *testing.T) {
 		t.Fatalf("last %+v %v", last, err)
 	}
 }
+
+func TestGuestRankingReusedWithoutLeakingOrRevivingDeletedWorks(t *testing.T) {
+	r, e, now := discoveryFixture()
+	e.cache.(*MemoryCache).now = e.cfg.Now
+	ctx := t.Context()
+	first, err := e.Recommendations(ctx, 0, "", 1)
+	if err != nil || len(first.Items) != 1 || first.Items[0].Video.ID != 1 {
+		t.Fatal(first, err)
+	}
+	r.candidates = nil
+	delete(r.videos, 1)
+	guest, err := e.Recommendations(ctx, 0, "", 1)
+	if err != nil || len(guest.Items) != 1 || guest.Items[0].Video.ID != 3 {
+		t.Fatal(guest, err)
+	}
+	viewer, err := e.Recommendations(ctx, 9, "", 1)
+	if err != nil || len(viewer.Items) != 0 {
+		t.Fatal(viewer, err)
+	}
+	*now = now.Add(10 * time.Second)
+	refreshed, err := e.Recommendations(ctx, 0, "", 1)
+	if err != nil || len(refreshed.Items) != 0 {
+		t.Fatal(refreshed, err)
+	}
+}
+
+func TestRecommendationSnapshotFallback(t *testing.T) {
+	_, engine, _ := discoveryFixture()
+	ctx := t.Context()
+	first, err := engine.Recommendations(ctx, 9, "", 1)
+	if err != nil || !first.HasMore {
+		t.Fatal(first, err)
+	}
+	var cursor rankCursor
+	if err = decodeOpaque(first.NextCursor, &cursor); err != nil {
+		t.Fatal(err)
+	}
+	key := "recommend:snapshot:" + cursor.Snapshot
+	for _, data := range []string{"{", `{"id":"` + cursor.Snapshot + `","viewer":9,"ids":[1,2,2],"expires_at":9999999999999}`} {
+		if err = engine.cache.Set(ctx, key, []byte(data), time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		page, err := engine.Recommendations(ctx, 9, first.NextCursor, 1)
+		if err != nil || len(page.Items) != 1 || page.Items[0].Video.ID != 3 {
+			t.Errorf("local fallback: %+v %v", page, err)
+		}
+		if _, err = engine.Recommendations(ctx, 8, first.NextCursor, 1); !errors.Is(err, domain.ErrForbidden) {
+			t.Errorf("wrong viewer: %v", err)
+		}
+	}
+	if err = engine.local.Delete(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = engine.Recommendations(ctx, 9, first.NextCursor, 1); !errors.Is(err, domain.ErrExpired) {
+		t.Fatalf("expected expired cursor, got %v", err)
+	}
+}
+
+type batchCountingRepo struct {
+	*discoveryTestRepo
+	reads int
+}
+
+func (r *batchCountingRepo) Videos(ctx context.Context, ids []int64) ([]domain.Video, error) {
+	r.reads++
+	return r.testRepo.Videos(ctx, ids)
+}
+
+func TestSparseRankedPagination(t *testing.T) {
+	for _, kind := range []string{"hot", "recommendations"} {
+		t.Run(kind, func(t *testing.T) {
+			repo, engine, now := discoveryFixture()
+			r := &batchCountingRepo{discoveryTestRepo: repo}
+			engine.repo = r
+			r.videos = map[int64]domain.Video{}
+			r.candidates = nil
+			var scores []domain.Score
+			for id := int64(1); id <= 1000; id++ {
+				v := video(id, id+1, 1001-id)
+				score := float64(1001 - id)
+				scores = append(scores, domain.Score{VideoID: id, Score: score})
+				r.candidates = append(r.candidates, domain.RecommendationCandidate{Video: v, Score: score})
+				if id == 1 || id == 999 || id == 1000 {
+					r.videos[id] = v
+				}
+			}
+			r.hot = map[int64][]domain.Score{now.UnixMilli() / 60000: scores}
+			read := engine.Hot
+			if kind == "recommendations" {
+				read = engine.Recommendations
+			}
+			cursor := ""
+			for _, id := range []int64{1, 999, 1000} {
+				page, err := read(t.Context(), 0, cursor, 1)
+				if err != nil || len(page.Items) != 1 || page.Items[0].Video.ID != id || page.HasMore != (id != 1000) {
+					t.Fatal(page, err)
+				}
+				cursor = page.NextCursor
+			}
+			t.Logf("live video batches: %d", r.reads)
+			if r.reads > 20 {
+				t.Fatalf("made %d live video reads for three small pages", r.reads)
+			}
+		})
+	}
+}

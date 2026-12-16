@@ -45,6 +45,18 @@ beforeEach(() => {
 afterEach(() => { for (const scope of scopes) scope.stop(); scopes = []; vi.unstubAllGlobals() })
 
 describe('persistent resumable upload', () => {
+  it('stops the background digest on pause before starting an upload', async () => {
+    const terminate = vi.fn()
+    vi.stubGlobal('Worker', class { terminate = terminate; postMessage() {} })
+    const current = task()
+    const result = current.publish({ video: file(2 * chunkSize), title: '光场', description: '' })
+    current.pause()
+    await expect(result).rejects.toHaveProperty('name', 'AbortError')
+    expect(terminate).toHaveBeenCalledOnce()
+    expect(current.phase.value).toBe('paused')
+    expect(mockedApi.mock.calls.some(([path]) => path === '/uploads')).toBe(false)
+  })
+
   it('validates formats and sizes before any request', async () => {
     expect(() => validateUploadFile(file(5, 'text/plain'), 'video')).toThrow('MP4')
     expect(() => validateUploadFile(file(0), 'video')).toThrow('不能为空')

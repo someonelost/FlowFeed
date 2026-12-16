@@ -56,7 +56,13 @@ it('late summary reads cannot restore stale unread counts', async () => {
   vi.mocked(api).mockImplementation(() => new Promise(yes => reads.push(yes)))
   const store = useActivityStore(); store.start()
   const source = FakeSource.instances[0]!
+  vi.useFakeTimers()
   source.emit('notification'); source.emit('notification')
+  await vi.advanceTimersByTimeAsync(120)
+  expect(reads).toHaveLength(2)
+  source.emit('notification')
+  await vi.advanceTimersByTimeAsync(120)
+  vi.useRealTimers()
   reads[2]!({ unread_count: 0, through_id: 10 }); reads[3]!({ unread_count: 0 }); await flushPromises()
   reads[0]!({ unread_count: 99, through_id: 10 }); reads[1]!({ unread_count: 99 }); await flushPromises()
   expect(store.notificationsUnread).toBe(0); expect(store.messagesUnread).toBe(0)

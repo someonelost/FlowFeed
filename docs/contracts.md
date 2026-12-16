@@ -13,7 +13,7 @@
 
 ## Vue 与 Go 的集成
 
-`frontend/` 是唯一正式用户端源码，Vue 3 + TypeScript、Vue Router、Pinia；前端依赖由 `package.json` 精确版本及 `pnpm-lock.yaml` 锁定。`pnpm build` 先类型检查，再写入 `web/dist/`。Go embed 仅打包产物，因此前端必须先于 Go/应用镜像构建。当前 Dockerfile 不执行 Node 构建；原生页面属于历史实现，不是并行维护的正式入口。
+`frontend/` 是唯一正式用户端源码，Vue 3 + TypeScript、Vue Router、Pinia；前端依赖由 `package.json` 精确版本及 `pnpm-lock.yaml` 锁定。`pnpm build` 通过统一入口执行前端测试、类型检查、构建与清单校验，再发布到 `web/dist/`。Go embed 仅打包产物，因此前端必须先于 Go/应用镜像构建。当前 Dockerfile 不执行 Node 构建；原生页面属于历史实现，不是并行维护的正式入口。
 
 页面：`/`、`/following`、`/hot`、`/favorites`、`/users/:id`、`/publish`、`/notifications`、`/settings`、`/search`、`/messages/:id?`；详情分享为 `/?video=<id>`。受保护页面通过登录守卫进入。Go 允许 history 深链接回到 SPA，未知 API、媒体和静态文件不回退成 HTML 200。
 
@@ -75,7 +75,7 @@ SSE 事件 snapshot/notification/message 仅携带 `{cursor}`；SQL 是持久序
 - MySQL 持久保存会话与已收片。接收期限 24h 不随片续期，receiving 超时及 expiring/expired 返回 410；completed 不因接收期限过期，cancelled 可读但不可写。
 - 创建预留整文件字节及一个对象；完成转换为 asset。默认每用户 1 GiB/1024 对象，全局 8 GiB/8192 对象，每用户最多 3 个未完成/待清理任务；当前阈值为代码常量。
 - 慢网络在事务外读取最多 4 MiB，所有媒体修改遵守持久锁协议；两个进程内写槽不是集群级并发限流。固定合并路径支持文件写成功/SQL 回滚后重试恢复，仍需合并临时空间。
-- 未发布完成媒体超过 24h 可回收；发布与回收共同锁预算并检查当前引用，含软删除作品引用也保护。旧整包上传纳入相同账本；补偿失败暂停媒体写入、暴露 503 和停写指标。
+- 未发布完成媒体超过 24h 可回收；发布与回收共同锁预算并检查当前引用，常规清理保护本次上传的软删除引用。单独的 `maintenance -retired-media` 只处理最后一次已知删除满 7 天且没有其他有效引用的文件。旧整包上传纳入相同账本；补偿失败暂停媒体写入、暴露 503 和停写指标。
 - 完成媒体不等于发布。稳定发布 request_id 在首次请求前保存到账号范围 localStorage；刷新后重新选择原文件/相同发布信息可恢复该意图。不能永久保存 File 或绕过用户文件权限。
 - 当前支持单机或共享媒体卷，不支持各 API 主机独立磁盘；未包含对象存储/CDN、转码、自动封面和媒体恶意内容扫描。
 

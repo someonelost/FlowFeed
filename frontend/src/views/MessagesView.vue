@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Icon from '../components/Icon.vue'
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, errorMessage, isAbort } from '../api'
 import { dateTime } from '../format'
@@ -15,7 +15,14 @@ const peer = ref<User | null>(null), messages = ref<DirectMessage[]>([]), before
 const draft = ref(''), sendError = ref(''), scroller = ref<HTMLElement>()
 const pendingPeers = reactive(new Set<string>())
 const sending = computed(() => pendingPeers.has(auth.epoch + ':' + selected.value))
-const ordered = computed(() => [...messages.value].sort((a, b) => a.id - b.id))
+let readTimer: ReturnType<typeof setTimeout> | undefined
+function queueRead() {
+  clearTimeout(readTimer)
+  readTimer = setTimeout(() => {
+    if (mounted && selected.value && !document.hidden) void markRead(selected.value, conversationGeneration, auth.epoch)
+  }, 160)
+}
+onMounted(() => document.addEventListener('visibilitychange', queueRead))
 let contactsSequence = 0, messageSequence = 0, conversationGeneration = 0, mounted = true, lastRead = 0
 let contactsController: AbortController | null = null, messageController: AbortController | null = null
 const drafts = new Map<number, string>(), intents = new Map<number, { body: string; id: string }>()
@@ -39,7 +46,15 @@ async function loadContacts(reset = false): Promise<void> {
   finally { if (owns(epoch) && contactsSequence === version) contactsBusy.value = false }
 }
 async function markRead(target: number, generation: number, epoch: number): Promise<void> {
-  const through = Math.max(0, ...messages.value.filter(item => item.sender_id === target).map(item => item.id))
+  const list = scroller.value
+  if (!list || document.hidden || !list.clientHeight) return
+  const rect = list.getBoundingClientRect()
+  let through = 0
+  for (const row of list.querySelectorAll<HTMLElement>('[data-received]')) {
+    const bounds = row.getBoundingClientRect()
+    if (bounds.top >= Math.min(rect.bottom, window.innerHeight)) break
+    if (bounds.bottom > Math.max(0, rect.top)) through = Number(row.dataset.received)
+  }
   if (!through || through <= lastRead || document.hidden) return
   try {
     await api('/users/' + target + '/messages/read', { method: 'POST', body: { through_id: through } })
@@ -62,14 +77,19 @@ async function loadMessages(mode: 'initial' | 'older' | 'latest' = 'initial'): P
     if (mode === 'older' && before.value) query.set('before_id', String(before.value))
     const page = await api<MessagePage>('/users/' + target + '/messages?' + query, { signal: messageController.signal })
     if (!owns(epoch) || generation !== conversationGeneration || version !== messageSequence) return
-    const newest = Math.max(0, ...messages.value.map(item => item.id))
+    const newest = messages.value.at(-1)?.id || 0
     const oldestNew = page.items.length ? Math.min(...page.items.map(item => item.id)) : 0
     const gap = mode === 'latest' && newest > 0 && oldestNew > newest
-    if (mode === 'initial' || gap) messages.value = page.items
+    const sorted = page.items.slice().sort((a, b) => a.id - b.id)
+    if (mode === 'initial' || gap) messages.value = sorted
     else {
-      const merged = new Map(messages.value.map(item => [item.id, item]))
-      for (const item of page.items) merged.set(item.id, item)
-      messages.value = [...merged.values()]
+      const seen = new Set(messages.value.map(item => item.id))
+      for (const item of sorted) {
+        if (seen.has(item.id)) continue
+        const at = messages.value.findIndex(existing => existing.id > item.id)
+        if (at < 0) messages.value.push(item)
+        else messages.value.splice(at, 0, item)
+      }
     }
     if (mode !== 'latest' || gap || !before.value) { before.value = page.next_before_id || 0; hasMore.value = page.has_more }
     await nextTick()
@@ -77,7 +97,7 @@ async function loadMessages(mode: 'initial' | 'older' | 'latest' = 'initial'): P
       if (mode === 'older') scroller.value.scrollTop += scroller.value.scrollHeight - oldHeight
       else if (mode === 'initial' || gap || atBottom) scroller.value.scrollTop = scroller.value.scrollHeight
     }
-    await markRead(target, generation, epoch)
+    queueRead()
   } catch (cause) { if (owns(epoch) && generation === conversationGeneration && version === messageSequence && !isAbort(cause)) error.value = errorMessage(cause, '消息加载失败，请重试。') }
   finally { if (owns(epoch) && generation === conversationGeneration && version === messageSequence) busy.value = false }
 }
@@ -122,7 +142,7 @@ function open(id: number): void { void router.push('/messages/' + id) }
 watch([selected, () => auth.epoch], showConversation, { immediate: true })
 watch(() => auth.epoch, () => { void loadContacts(true) }, { immediate: true })
 watch(() => activity.messageVersion, () => { void loadContacts(true); if (selected.value) void loadMessages('latest') })
-onBeforeUnmount(() => { mounted = false; contactsSequence++; messageSequence++; conversationGeneration++; contactsController?.abort(); messageController?.abort(); drafts.clear(); intents.clear(); draft.value = '' })
+onBeforeUnmount(() => { clearTimeout(readTimer); document.removeEventListener('visibilitychange', queueRead); mounted = false; contactsSequence++; messageSequence++; conversationGeneration++; contactsController?.abort(); messageController?.abort(); drafts.clear(); intents.clear(); draft.value = '' })
 </script>
 
 <template>
@@ -167,10 +187,10 @@ onBeforeUnmount(() => { mounted = false; contactsSequence++; messageSequence++; 
           </RouterLink>
           <span v-else class="muted">正在读取对方资料…</span>
         </div>
-        <div ref="scroller" class="message-history" role="log" aria-label="聊天消息">
+        <div ref="scroller" @scroll.passive="queueRead" class="message-history" role="log" aria-label="聊天消息">
           <button v-if="hasMore" class="text-button older-messages" :disabled="busy" @click="loadMessages('older')">{{ busy ? '正在加载…' : '加载更早消息' }}</button>
           <p v-if="!busy && !error && !messages.length" class="muted empty-state">还没有消息，打个招呼吧。</p>
-          <article v-for="item in ordered" :key="item.id" class="message-bubble-row" :class="{ outgoing: item.sender_id === auth.user?.id }">
+          <article v-for="item in messages" :data-received="item.sender_id === selected ? item.id : undefined" :key="item.id" class="message-bubble-row" :class="{ outgoing: item.sender_id === auth.user?.id }">
             <div class="message-bubble">{{ item.body }}</div>
             <time :datetime="new Date(item.created_at).toISOString()">{{ dateTime(item.created_at) }}</time>
           </article>

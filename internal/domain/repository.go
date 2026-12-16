@@ -2,6 +2,8 @@ package domain
 
 import "context"
 
+const DefaultFanoutThreshold int64 = 1000
+
 // Repository is the persistence contract. Times are Unix milliseconds; cursors use
 // published_at DESC,id DESC. Mutations MUST atomically enqueue their domain events.
 // Returned collections are non-nil. MySQL is authoritative; cache failures cannot
@@ -39,7 +41,7 @@ type Repository interface {
 	AckOutbox(context.Context, string, string) error
 	FailOutbox(context.Context, string, string, string, int64) error
 	AppendInbox(context.Context, []InboxItem) error
-	Inbox(context.Context, int64, Cursor, int) ([]Video, error)
+	FollowingPage(context.Context, int64, Cursor, int) ([]Video, error)
 	ApplyCounter(context.Context, Event) error
 	ApplyNotification(context.Context, Event) error
 	ApplyBehavior(context.Context, Event) error

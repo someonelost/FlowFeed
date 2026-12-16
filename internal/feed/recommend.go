@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -20,11 +21,6 @@ import (
 
 const recommendationTTL = 5 * time.Minute
 
-type recommendationCursor struct {
-	Version  int    `json:"v"`
-	Snapshot string `json:"s"`
-	Position int    `json:"p"`
-}
 type recommendationSnapshot struct {
 	ID        string  `json:"id"`
 	Viewer    int64   `json:"viewer"`
@@ -72,55 +68,119 @@ func diversify(items []domain.RecommendationCandidate) []int64 {
 	return append(result, pending...)
 }
 
+func validRecommendationIDs(ids []int64) bool {
+	if ids == nil || len(ids) > 1000 {
+		return false
+	}
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+func (e *pageRead) recommendationSnapshot(ctx context.Context, id string) (recommendationSnapshot, error) {
+	key := "recommend:snapshot:" + id
+	decode := func(data []byte) (recommendationSnapshot, bool) {
+		var snap recommendationSnapshot
+		ok := json.Unmarshal(data, &snap) == nil && snap.ID == id && snap.ExpiresAt > e.cfg.Now().UnixMilli() &&
+			len(snap.IDs) > 1 && validRecommendationIDs(snap.IDs)
+		return snap, ok
+	}
+	if snap, ok := decode(e.cached(ctx, key)[key]); ok {
+		return snap, nil
+	}
+	local, err := e.local.GetMany(ctx, []string{key})
+	if err != nil {
+		return recommendationSnapshot{}, err
+	}
+	if snap, ok := decode(local[key]); ok {
+		return snap, nil
+	}
+	return recommendationSnapshot{}, domain.ErrExpired
+}
+
+func (e *pageRead) recommendationIDs(ctx context.Context, viewer int64) ([]int64, error) {
+	repo, ok := e.repo.(domain.DiscoveryRepository)
+	if !ok {
+		return nil, domain.ErrInvalid
+	}
+	rank := func() ([]int64, error) {
+		candidates, err := repo.RecommendationCandidates(ctx, viewer, e.cfg.Now().UnixMilli(), 1000)
+		if err != nil {
+			return nil, err
+		}
+		return diversify(candidates), nil
+	}
+	if viewer != 0 {
+		return rank()
+	}
+	// Only guests share ranking IDs. assemble still checks live visibility on every request.
+	valid := func(data []byte) bool {
+		var ids []int64
+		return json.Unmarshal(data, &ids) == nil && validRecommendationIDs(ids)
+	}
+	raw, err := e.loadTTL(ctx, "recommend:guest:v1", valid, min(5*time.Second, e.cfg.HeadIndexTTL), func() ([]byte, error) {
+		ids, err := rank()
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(ids)
+	})
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	if json.Unmarshal(raw, &ids) != nil || len(ids) > 1000 {
+		return rank()
+	}
+	return ids, nil
+}
+
 func (e *Engine) Recommendations(ctx context.Context, viewer int64, raw string, limit int) (domain.Page, error) {
 	n, err := pageLimit(limit)
 	if err != nil || viewer < 0 {
 		return domain.Page{}, domain.ErrInvalid
 	}
-	var cursor recommendationCursor
+	read := e.read()
+	var cursor rankCursor
 	var snap recommendationSnapshot
 	if raw == "" {
-		repo, ok := e.repo.(domain.DiscoveryRepository)
-		if !ok {
-			return domain.Page{}, domain.ErrInvalid
-		}
-		candidates, err := repo.RecommendationCandidates(ctx, viewer, e.cfg.Now().UnixMilli(), 1000)
+		ids, err := read.recommendationIDs(ctx, viewer)
 		if err != nil {
 			return domain.Page{}, err
 		}
-		var key [16]byte
-		if _, err = rand.Read(key[:]); err != nil {
-			return domain.Page{}, err
-		}
-		snap = recommendationSnapshot{ID: base64.RawURLEncoding.EncodeToString(key[:]), Viewer: viewer, IDs: diversify(candidates), ExpiresAt: e.cfg.Now().Add(recommendationTTL).UnixMilli()}
-		encoded, err := json.Marshal(snap)
-		if err != nil {
-			return domain.Page{}, err
-		}
-		_ = e.local.Set(ctx, "recommend:snapshot:"+snap.ID, encoded, recommendationTTL)
-		if e.cache != nil {
-			_ = e.cache.Set(ctx, "recommend:snapshot:"+snap.ID, encoded, recommendationTTL)
+		snap = recommendationSnapshot{Viewer: viewer, IDs: ids, ExpiresAt: e.cfg.Now().Add(recommendationTTL).UnixMilli()}
+		// A one-page result cannot issue a continuation cursor.
+		if len(ids) > n {
+			var key [16]byte
+			if _, err = rand.Read(key[:]); err != nil {
+				return domain.Page{}, err
+			}
+			snap.ID = base64.RawURLEncoding.EncodeToString(key[:])
+			encoded, err := json.Marshal(snap)
+			if err != nil {
+				return domain.Page{}, err
+			}
+			if err := e.local.Set(ctx, "recommend:snapshot:"+snap.ID, encoded, recommendationTTL); err != nil {
+				return domain.Page{}, err
+			}
+			if read.cacheAvailable() {
+				if err := read.store(ctx, "recommend:snapshot:"+snap.ID, encoded, recommendationTTL); err != nil && ctx.Err() == nil {
+					slog.Warn("recommendation snapshot local only")
+				}
+			}
 		}
 	} else {
 		if decodeOpaque(raw, &cursor) != nil || cursor.Version != 1 || len(cursor.Snapshot) != 22 || cursor.Position < 0 || cursor.Position > 1000 {
 			return domain.Page{}, domain.ErrInvalid
 		}
-		key := "recommend:snapshot:" + cursor.Snapshot
-		var encoded []byte
-		if e.cache != nil {
-			if values, err := e.cache.GetMany(ctx, []string{key}); err == nil {
-				encoded = values[key]
-			}
-		}
-		if encoded == nil {
-			values, err := e.local.GetMany(ctx, []string{key})
-			if err != nil {
-				return domain.Page{}, err
-			}
-			encoded = values[key]
-		}
-		if encoded == nil || json.Unmarshal(encoded, &snap) != nil || snap.ID != cursor.Snapshot {
-			return domain.Page{}, domain.ErrExpired
+		snap, err = read.recommendationSnapshot(ctx, cursor.Snapshot)
+		if err != nil {
+			return domain.Page{}, err
 		}
 	}
 	if snap.Viewer != viewer {
@@ -129,41 +189,7 @@ func (e *Engine) Recommendations(ctx context.Context, viewer int64, raw string, 
 	if e.cfg.Now().UnixMilli() >= snap.ExpiresAt {
 		return domain.Page{}, domain.ErrExpired
 	}
-	if cursor.Position > len(snap.IDs) {
-		return domain.Page{}, domain.ErrInvalid
-	}
-	page := emptyPage()
-	positions := []int{}
-	position := cursor.Position
-	for position < len(snap.IDs) && len(page.Items) <= n {
-		end := min(len(snap.IDs), position+n+1)
-		refs := make([]domain.Video, 0, end-position)
-		indexes := map[int64]int{}
-		for i := position; i < end; i++ {
-			id := snap.IDs[i]
-			refs = append(refs, domain.Video{ID: id})
-			indexes[id] = i + 1
-		}
-		cards, err := e.assemble(ctx, viewer, refs, nil)
-		if err != nil {
-			return page, err
-		}
-		for _, card := range cards {
-			page.Items = append(page.Items, card)
-			positions = append(positions, indexes[card.Video.ID])
-			if len(page.Items) > n {
-				break
-			}
-		}
-		position = end
-	}
-	if len(page.Items) > n {
-		page.Items = page.Items[:n]
-		page.HasMore = true
-		b, _ := json.Marshal(recommendationCursor{1, snap.ID, positions[n-1]})
-		page.NextCursor = base64.RawURLEncoding.EncodeToString(b)
-	}
-	return page, nil
+	return read.rankedPage(ctx, viewer, snap.ID, cursor.Position, n, len(snap.IDs), func(i int) int64 { return snap.IDs[i] })
 }
 
 type searchCursor struct {
@@ -198,6 +224,7 @@ func (e *Engine) Search(ctx context.Context, viewer int64, query, raw string, li
 		return domain.Page{}, domain.ErrInvalid
 	}
 	page := emptyPage()
+	read := e.read()
 	scan := domain.Cursor{Time: wire.Time, ID: wire.ID}
 	tuples := []domain.Cursor{}
 	for attempt := 0; attempt < 6; attempt++ {
@@ -212,7 +239,7 @@ func (e *Engine) Search(ctx context.Context, viewer int64, query, raw string, li
 		for _, v := range rows {
 			byID[v.ID] = domain.Cursor{Time: v.PublishedAt, ID: v.ID}
 		}
-		cards, err := e.assemble(ctx, viewer, rows, nil)
+		cards, err := read.assemble(ctx, viewer, rows)
 		if err != nil {
 			return page, err
 		}

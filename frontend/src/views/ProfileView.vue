@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, isAbort } from '../api'
 import type { Card, Page, UserConnection, UserProfile } from '../types'
 import VideoCard from '../components/VideoCard.vue'
+import { useInteractionStore } from '../composables/useReactions'
 import { useAuthStore } from '../stores/auth'
 
+const interactions = useInteractionStore()
 const auth = useAuthStore(), route = useRoute(), router = useRouter()
 type Tab = 'videos' | 'following' | 'followers'
 const tab = ref<Tab>('videos'), profile = ref<UserProfile | null>(null)
@@ -54,13 +56,16 @@ async function showProfile(): Promise<void> {
 function selectTab(value: Tab): void { if (value !== tab.value) { tab.value = value; void load(true) } }
 async function toggleFollow(userID: number, active: boolean, item?: UserConnection): Promise<void> {
   if (!auth.requireUser() || following.value) return
-  const epoch = auth.epoch, version = generation
+  const epoch = auth.epoch, owner = profile.value, version = generation
+  const ownsWrite = () => auth.epoch === epoch && owner === profile.value && owner?.user.id === target.value
   following.value = true; error.value = ''
   try {
     await api('/users/' + userID + '/follow', { method: 'PUT', body: { active: !active } })
-    if (!current(version, epoch) || !profile.value) return
+    if (auth.epoch === epoch) interactions.feedChange = { author: userID, following: !active }
+    if (!ownsWrite() || !profile.value) return
     if (item) {
-      item.is_following = !active
+      const row = people.value.find(person => person.user.id === userID)
+      if (row) row.is_following = !active
       if (own.value) {
         profile.value.following_count = Math.max(0, profile.value.following_count + (active ? -1 : 1))
         if (tab.value === 'following' && active) people.value = people.value.filter(person => person.user.id !== userID)
@@ -69,7 +74,8 @@ async function toggleFollow(userID: number, active: boolean, item?: UserConnecti
       profile.value.is_following = !active
       profile.value.follower_count = Math.max(0, profile.value.follower_count + (active ? -1 : 1))
     }
-  } catch (cause) { if (current(version, epoch)) error.value = errorMessage(cause) }
+    if (tab.value !== 'videos' && (busy.value || version !== generation || (!item && tab.value === 'followers'))) await load(true)
+  } catch (cause) { if (ownsWrite()) error.value = errorMessage(cause) }
   finally { following.value = false }
 }
 function deleted(id: number): void {
@@ -79,7 +85,7 @@ function deleted(id: number): void {
 function open(card: Card): void { void router.push({ name: 'feed', query: { video: card.video.id } }) }
 function message(): void { if (auth.requireUser()) void router.push('/messages/' + target.value) }
 watch([target, () => auth.epoch], showProfile, { immediate: true })
-onBeforeUnmount(cancel)
+onBeforeUnmount(() => { profile.value = null; cancel() })
 </script>
 
 <template>

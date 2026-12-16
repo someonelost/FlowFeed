@@ -72,17 +72,23 @@ func (p *Processor) fanout(ctx context.Context, event domain.Event) error {
 	if event.Data.AuthorID != v.AuthorID {
 		return fmt.Errorf("%w: mismatched event author", domain.ErrInvalid)
 	}
-	count, err := p.repo.FollowerCount(ctx, v.AuthorID)
+	var pullMode bool
+	if routing, ok := p.repo.(interface {
+		ShouldPull(context.Context, int64, int64) (bool, error)
+	}); ok {
+		pullMode, err = routing.ShouldPull(ctx, v.AuthorID, p.cfg.FanoutThreshold)
+	} else {
+		var count int64
+		count, err = p.repo.FollowerCount(ctx, v.AuthorID)
+		pullMode = count >= p.cfg.FanoutThreshold
+		if routing, ok := p.repo.(RoutingRepository); ok && !pullMode && err == nil {
+			var ids []int64
+			ids, err = routing.PullAuthorIDs(ctx, []int64{v.AuthorID}, p.cfg.FanoutThreshold)
+			pullMode = len(ids) > 0
+		}
+	}
 	if err != nil {
 		return err
-	}
-	pullMode := count >= p.cfg.FanoutThreshold
-	if routing, ok := p.repo.(RoutingRepository); ok && !pullMode {
-		ids, err := routing.PullAuthorIDs(ctx, []int64{v.AuthorID}, p.cfg.FanoutThreshold)
-		if err != nil {
-			return err
-		}
-		pullMode = len(ids) > 0
 	}
 	if pullMode {
 		if routing, ok := p.repo.(RoutingRepository); ok {
@@ -141,15 +147,25 @@ func (p *Processor) backfill(ctx context.Context, event domain.Event) error {
 	if actor <= 0 || target <= 0 || actor == target {
 		return domain.ErrInvalid
 	}
-	ids, err := p.repo.FollowingIDs(ctx, actor)
-	if err != nil {
-		return err
-	}
-	active := false
-	for _, id := range ids {
-		if id == target {
-			active = true
-			break
+	var active bool
+	if relations, ok := p.repo.(interface {
+		Follows(context.Context, int64, int64) (bool, error)
+	}); ok {
+		var err error
+		active, err = relations.Follows(ctx, actor, target)
+		if err != nil {
+			return err
+		}
+	} else {
+		ids, err := p.repo.FollowingIDs(ctx, actor)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if id == target {
+				active = true
+				break
+			}
 		}
 	}
 	if !active {
@@ -195,7 +211,9 @@ func (p *BehaviorProcessor) Handle(ctx context.Context, event domain.Event) erro
 			return err
 		}
 		if cache, ok := p.cache.(projectionCache); ok {
-			_ = cache.ApplyProjection(ctx, update)
+			child, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+			defer cancel()
+			_ = cache.ApplyProjection(child, update)
 		}
 		return nil
 	}
@@ -205,7 +223,9 @@ func (p *BehaviorProcessor) Handle(ctx context.Context, event domain.Event) erro
 	// Durable SQL buckets permit recovery after cache loss. Redis is a projection;
 	// failure here cannot revoke a committed effect or stall Kafka indefinitely.
 	if p.cache != nil {
-		_ = p.cache.ApplyHeat(ctx, event, p.now())
+		child, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+		defer cancel()
+		_ = p.cache.ApplyHeat(child, event, p.now())
 	}
 	return nil
 }

@@ -50,7 +50,7 @@ func observedCategory(key string) string {
 		return "hot_active"
 	case strings.HasPrefix(key, "hot:snapshot:"):
 		return "hot_snapshot"
-	case strings.HasPrefix(key, "recommend:snapshot:"):
+	case key == "recommend:guest:v1", strings.HasPrefix(key, "recommend:snapshot:"):
 		return "recommendation"
 	default:
 		return "other"
@@ -85,13 +85,7 @@ func (c *observedCache) Set(ctx context.Context, key string, value []byte, ttl t
 }
 func (c *observedCache) setMany(ctx context.Context, writes []cacheWrite) error {
 	if _, ok := c.Cache.(batchCacheWriter); !ok {
-		var first error
-		for _, w := range writes {
-			if err := c.Set(ctx, w.key, w.value, w.ttl); err != nil && first == nil {
-				first = err
-			}
-		}
-		return first
+		return writeCacheSerial(ctx, c, writes)
 	}
 	err := writeCacheBatch(ctx, c.Cache, writes)
 	outcome := "ok"

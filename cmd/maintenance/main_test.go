@@ -8,7 +8,7 @@ import (
 
 func TestMaintenanceCLIRejectsUnsafeBoundsWithoutDatabase(t *testing.T) {
 	for _, args := range [][]string{
-		{"-retain", "24h"}, {"-batch", "0"}, {"-batch", "1001"}, {"-batches", "0"}, {"-batches", "101"}, {"-timeout", "0"}, {"-timeout", "31m"}, {"unexpected"}, {"-unknown"},
+		{"-retain", "24h"}, {"-batch", "0"}, {"-batch", "1001"}, {"-batches", "0"}, {"-batches", "101"}, {"-timeout", "0"}, {"-timeout", "31m"}, {"unexpected"}, {"-unknown"}, {"-inbox-stats", "-apply"}, {"-inbox-stats", "-retired-media"}, {"-retired-media", "-retain", "167h"}, {"-retired-media", "-import-media"},
 	} {
 		var out, stderr bytes.Buffer
 		if err := run(args, &out, &stderr); err == nil || out.Len() != 0 {

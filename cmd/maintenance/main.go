@@ -27,6 +27,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("maintenance", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	apply := flags.Bool("apply", false, "apply changes; default only previews one bounded batch per area")
+	retired := flags.Bool("retired-media", false, "preview media whose last publication was deleted at least 168h ago; -apply removes files")
+	inbox := flags.Bool("inbox-stats", false, "count stale inbox rows, read only")
 	importMedia := flags.Bool("import-media", false, "inspect the local media directory; with -apply, adopt untracked files")
 	retain := flags.Duration("retain", 7*24*time.Hour, "historical-data retention, minimum 48h")
 	batch := flags.Int("batch", 100, "rows per batch per area, 1..1000")
@@ -41,6 +43,9 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if flags.NArg() != 0 || *retain < 48*time.Hour || *batch < 1 || *batch > 1000 || *batches < 1 || *batches > 100 || *timeout <= 0 || *timeout > 30*time.Minute {
 		return fmt.Errorf("invalid maintenance bounds: retain>=48h, batch=1..1000, batches=1..100, timeout=(0,30m]")
 	}
+	if (*inbox && (*apply || *retired || *importMedia)) || (*retired && (*importMedia || *retain < store.MediaRetention)) {
+		return fmt.Errorf("choose one maintenance mode; inbox stats are read only and retired media require retention >=168h")
+	}
 	ctx, stop := platform.Context()
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
@@ -54,6 +59,36 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer db.Close()
+	if *inbox || *retired {
+		if err = platform.CheckSchema(ctx, db); err != nil {
+			return err
+		}
+		repo := store.New(db)
+		if *inbox {
+			stats, err := repo.InboxStats(ctx)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(stdout).Encode(stats)
+		}
+		var remove func(int64, string) error
+		if *apply {
+			info, err := os.Stat(cfg.MediaDir)
+			if err != nil || !info.IsDir() {
+				return fmt.Errorf("existing MEDIA_DIR required for retired media")
+			}
+			files, err := media.NewLocal(cfg.MediaDir)
+			if err != nil {
+				return err
+			}
+			remove = files.RemoveMedia
+		}
+		report, err := repo.RetiredMedia(ctx, store.MaintenanceOptions{Apply: *apply, Retain: *retain, BatchSize: *batch, MaxBatches: *batches}, remove)
+		if encErr := json.NewEncoder(stdout).Encode(report); encErr != nil {
+			return encErr
+		}
+		return err
+	}
 	if *importMedia {
 		files, err := media.NewLocal(cfg.MediaDir)
 		if err != nil {

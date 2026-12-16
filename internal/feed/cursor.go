@@ -2,13 +2,58 @@ package feed
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 
 	"flowfeed/internal/domain"
 )
+
+type rankCursor struct {
+	Version  int    `json:"v"`
+	Snapshot string `json:"s"`
+	Position int    `json:"p"`
+}
+
+// Both ranked feeds keep immutable positions. Start with a small lookahead,
+// then batch stale entries and resume at the first unreturned live card.
+func (e *pageRead) rankedPage(ctx context.Context, viewer int64, snapshot string, start, limit, size int, idAt func(int) int64) (domain.Page, error) {
+	if start > size {
+		return domain.Page{}, domain.ErrInvalid
+	}
+	page := emptyPage()
+	batch := limit + 1
+	for start < size {
+		end := min(start+batch, size)
+		refs := make([]domain.Video, 0, end-start)
+		for i := start; i < end; i++ {
+			refs = append(refs, domain.Video{ID: idAt(i)})
+		}
+		cards, err := e.assemble(ctx, viewer, refs)
+		if err != nil {
+			return domain.Page{}, err
+		}
+		remaining := limit - len(page.Items)
+		if len(cards) > remaining {
+			page.Items = append(page.Items, cards[:remaining]...)
+			next := cards[remaining].Video.ID
+			index := slices.IndexFunc(refs, func(ref domain.Video) bool { return ref.ID == next })
+			b, _ := json.Marshal(rankCursor{1, snapshot, start + index})
+			page.NextCursor = base64.RawURLEncoding.EncodeToString(b)
+			page.HasMore = true
+			return page, nil
+		}
+		page.Items = append(page.Items, cards...)
+		start = end
+		if len(cards)*2 <= len(refs) {
+			batch = max(batch, 64)
+		}
+	}
+	return page, nil
+}
 
 type cursorWire struct {
 	Version int    `json:"v"`

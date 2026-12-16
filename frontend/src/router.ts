@@ -19,7 +19,7 @@ export const router = createRouter({
     { path: '/messages/:id?', name: 'messages', component: () => import('./views/MessagesView.vue'), meta: { auth: true } },
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('./views/NotFoundView.vue') },
   ],
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
 })
 
 router.beforeEach(async to => {
@@ -29,4 +29,5 @@ router.beforeEach(async to => {
     useUIStore().authOpen = true
     return { name: 'feed', query: { next: to.fullPath } }
   }
+  return true
 })

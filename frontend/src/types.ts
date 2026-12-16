@@ -20,7 +20,7 @@ export interface Video {
 }
 
 export interface Counts { likes: number; favorites: number; comments: number; views: number }
-export interface Reaction { liked: boolean; favorited: boolean; following?: boolean }
+export interface Reaction { liked: boolean; favorited: boolean; following: boolean }
 export interface Card { video: Video; author: User; counts: Counts; reaction: Reaction }
 export interface Page<T = Card> { items: T[]; next_cursor?: string; has_more: boolean }
 export interface Comment { id: number; video_id: number; author_id: number; body: string; created_at: number }

@@ -2,6 +2,7 @@ name: flowfeed
 services:
   mysql:
     image: mysql:8.4
+    restart: unless-stopped
     environment:
       MYSQL_DATABASE: flowfeed
       MYSQL_USER: flowfeed
@@ -17,6 +18,7 @@ services:
     mem_limit: 1g
   redis:
     image: redis:7.4-alpine
+    restart: unless-stopped
     command: [redis-server, --appendonly, "yes", --maxmemory, 256mb, --maxmemory-policy, allkeys-lru]
     ports: ["127.0.0.1:6379:6379"]
     volumes: ["redis_data:/data"]
@@ -28,6 +30,7 @@ services:
     mem_limit: 384m
   rabbitmq:
     image: rabbitmq:4-management-alpine
+    restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: flowfeed
       RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-flowfeed_dev}
@@ -47,6 +50,7 @@ services:
     volumes: ["kafka_data:/tmp/kraft-combined-logs"]
   kafka:
     image: apache/kafka:4.1.1
+    restart: unless-stopped
     depends_on:
       kafka-init: {condition: service_completed_successfully}
     environment:

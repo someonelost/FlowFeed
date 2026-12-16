@@ -27,6 +27,13 @@ export function isAbort(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
 }
 
+function checkIdentifier(key: string, value: unknown): unknown {
+  if (typeof value === 'number' && (key === 'id' || key.endsWith('_id')) && !Number.isSafeInteger(value)) {
+    throw new ApiError('内容编号无法准确读取，请更新客户端后重试。', 0, 'unsafe_id')
+  }
+  return value
+}
+
 export async function api<T = void>(path: string, options: ApiOptions = {}): Promise<T> {
   const epoch = sessionHooks?.epoch()
   const headers = new Headers(options.headers)
@@ -36,16 +43,31 @@ export async function api<T = void>(path: string, options: ApiOptions = {}): Pro
     if (body instanceof FormData || body instanceof Blob || body instanceof ArrayBuffer || ArrayBuffer.isView(body)) payload = body as BodyInit
     else { headers.set('Content-Type', 'application/json'); payload = JSON.stringify(body) }
   }
+  const controller = new AbortController()
+  const signal = controller.signal
+  const cancel = () => controller.abort()
+  if (options.signal?.aborted) cancel()
+  else options.signal?.addEventListener('abort', cancel, { once: true })
+  const upload = path.startsWith('/uploads') || path === '/upload' || path === '/media'
+  const timer = setTimeout(cancel, upload ? 120000 : 15000)
+  let data: unknown
   let response: Response
   try {
-    response = await fetch('/api/v1' + path, { ...rest, headers, body: payload, credentials: 'same-origin' })
+    response = await fetch('/api/v1' + path, { ...rest, signal, headers, body: payload, credentials: 'same-origin' })
+    if (response.status !== 204) {
+      const raw = await response.text()
+      try { data = JSON.parse(raw, checkIdentifier) }
+      catch (error) { if (!(error instanceof SyntaxError)) throw error }
+    }
   } catch (error) {
+    if (error instanceof ApiError) throw error
+    if (signal.aborted && !options.signal?.aborted) throw new ApiError('请求超时，请稍后重试。', 0, 'timeout')
     if (isAbort(error)) throw error
     throw new ApiError('网络连接失败，请检查网络或稍后重试。', 0, 'network')
+  } finally {
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', cancel)
   }
-  let data: unknown
-  try { data = response.status === 204 ? undefined : await response.json() }
-  catch { data = undefined }
   if (!response.ok) {
     const detail = data as { error?: { message?: string; code?: string } } | undefined
     const message = detail?.error?.message

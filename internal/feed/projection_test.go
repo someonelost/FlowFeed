@@ -55,13 +55,13 @@ func TestProjectionHealthyReadAvoidsSQLAggregation(t *testing.T) {
 	r := &projectionRepoSpy{testRepo: &testRepo{}, version: 8, minute: minute}
 	c := &projectionCacheSpy{MemoryCache: NewMemoryCache(), version: 8, rows: []domain.Score{{VideoID: 1, Score: 3}}}
 	e := New(r, c, Config{Now: func() time.Time { return now }})
-	rows, err := e.hotScores(context.Background(), minute)
+	rows, err := e.read().hotScores(context.Background(), minute)
 	if err != nil || len(rows) != 1 || r.snapshots != 0 || r.aggregates != 0 {
 		t.Fatalf("rows=%v err=%v snapshot=%d aggregate=%d", rows, err, r.snapshots, r.aggregates)
 	}
 	c.missing = true
 	r.hot = map[int64][]domain.Score{minute: {{VideoID: 1, Score: 3}}}
-	rows, err = e.hotScores(context.Background(), minute)
+	rows, err = e.read().hotScores(context.Background(), minute)
 	if err != nil || len(rows) != 1 || c.rebuilds != 1 || r.snapshots != 1 || r.aggregates != 0 {
 		t.Fatalf("recovery rows=%v err=%v rebuild=%d snapshot=%d aggregate=%d", rows, err, c.rebuilds, r.snapshots, r.aggregates)
 	}

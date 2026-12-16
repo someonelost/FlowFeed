@@ -92,7 +92,16 @@ func videoQuery(q domain.VideoQuery) (string, []any, error) {
 		if q.ViewerID <= 0 {
 			return "", nil, domain.ErrInvalid
 		}
-		query += " AND COALESCE((SELECT CASE WHEN c.status='pending' THEN i.active ELSE NULL END FROM reaction_intents i JOIN reaction_commands c ON c.id=i.command_id WHERE i.video_id=v.id AND i.user_id=? AND i.kind='favorite'),(SELECT r.active FROM reactions r WHERE r.video_id=v.id AND r.user_id=? AND r.kind='favorite'),FALSE)=TRUE"
+		// A pending intent overrides the materialized row, including removals.
+		query = "SELECT " + videoFields + " FROM videos v JOIN (" + `
+			SELECT r.video_id FROM reactions r
+			WHERE r.user_id=? AND r.kind='favorite' AND r.active=TRUE AND NOT EXISTS (
+			 SELECT 1 FROM reaction_intents i JOIN reaction_commands c ON c.id=i.command_id
+			 WHERE i.user_id=r.user_id AND i.video_id=r.video_id AND i.kind=r.kind AND c.status='pending')
+			UNION ALL
+			SELECT i.video_id FROM reaction_intents i JOIN reaction_commands c ON c.id=i.command_id
+			WHERE i.user_id=? AND i.kind='favorite' AND i.active=TRUE AND c.status='pending'
+		) fav ON fav.video_id=v.id WHERE v.status='published'`
 		args = append(args, q.ViewerID, q.ViewerID)
 	}
 	if q.AuthorID > 0 {
@@ -120,7 +129,10 @@ func (s *Store) ListVideos(ctx context.Context, q domain.VideoQuery) ([]domain.V
 	if err != nil {
 		return nil, err
 	}
-	result := make([]domain.Video, 0, q.Limit)
+	return s.queryVideos(ctx, q.Limit, query, args...)
+}
+func (s *Store) queryVideos(ctx context.Context, limit int, query string, args ...any) ([]domain.Video, error) {
+	result := make([]domain.Video, 0, limit)
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -153,7 +165,8 @@ func (s *Store) DeleteVideo(ctx context.Context, id, actor int64) error {
 		if v.Status == "deleted" {
 			return nil
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE videos SET status='deleted' WHERE id=?`, id); err != nil {
+		now := domain.NowMS()
+		if _, err = tx.ExecContext(ctx, `UPDATE videos SET status='deleted',deleted_at=? WHERE id=?`, now, id); err != nil {
 			return err
 		}
 		// Visibility is part of hot projection membership. A version gap forces
@@ -161,7 +174,7 @@ func (s *Store) DeleteVideo(ctx context.Context, id, actor int64) error {
 		if _, err = tx.ExecContext(ctx, `UPDATE heat_projection SET version=version+1 WHERE singleton=1`); err != nil {
 			return err
 		}
-		events, err := mutationEvents("video.deleted", domain.EventData{VideoID: id, AuthorID: v.AuthorID, ActorID: actor, PublishedAt: v.PublishedAt}, domain.NowMS(), false)
+		events, err := mutationEvents("video.deleted", domain.EventData{VideoID: id, AuthorID: v.AuthorID, ActorID: actor, PublishedAt: v.PublishedAt}, now, false)
 		if err != nil {
 			return err
 		}

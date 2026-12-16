@@ -206,3 +206,99 @@ func TestIntegrationUploadCancellationRecoversCleanupCommitFailure(t *testing.T)
 		t.Fatalf("reservation leaked after cleanup: %d", used)
 	}
 }
+
+func TestIntegrationRetiredMediaGraceReuseAndRetry(t *testing.T) {
+	s, service, files, user, _, data, input := sqlUploadFixture(t)
+	ctx := t.Context()
+	upload := func() string {
+		t.Helper()
+		u, err := service.CreateUpload(ctx, user.ID, input, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Status != "receiving" {
+			t.Fatal(u.Status)
+		}
+		if _, err = service.PutUploadPart(ctx, user.ID, u.ID, 0, input.SHA256, bytes.NewReader(data), files); err != nil {
+			t.Fatal(err)
+		}
+		c, err := service.CompleteUpload(ctx, user.ID, u.ID, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.MediaPath
+	}
+	path := upload()
+	v, err := service.PublishVideo(ctx, user.ID, domain.Video{Title: "retire", MediaPath: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.DeleteVideo(ctx, v.ID, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	check := func(n int) {
+		t.Helper()
+		r, err := s.RetiredMedia(ctx, MaintenanceOptions{}, nil)
+		if err != nil || r.Candidates != n || r.Released != 0 || !files.Exists(user.ID, path) {
+			t.Fatal(r, err)
+		}
+	}
+	check(0)
+	age := time.Now().Add(-MediaRetention - time.Hour).UnixMilli()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := s.db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE media_assets SET created_at=? WHERE path=?", age, path)
+	check(0)
+	exec("UPDATE videos SET deleted_at=0 WHERE id=?", v.ID)
+	check(0)
+	exec("UPDATE videos SET deleted_at=? WHERE id=?", age, v.ID)
+	check(1)
+	if _, err = service.CreateUpload(ctx, user.ID, input, files); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	exec("UPDATE media_assets SET created_at=? WHERE path=?", age, path)
+	exec("INSERT INTO videos(author_id,title,media_path,cover_path,published_at,created_at) VALUES (?,'other','/other',?,?,?)", user.ID, path, age, age)
+	check(0)
+	exec("UPDATE videos SET status='deleted',deleted_at=? WHERE cover_path=?", age, path)
+	check(1)
+	republished, err := service.PublishVideo(ctx, user.ID, domain.Video{Title: "again", MediaPath: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := s.retireOne(ctx, path, domain.NowMS()-MediaRetention.Milliseconds(), files.RemoveMedia); err != nil || changed {
+		t.Fatal("stale selection", changed, err)
+	}
+	if err = s.DeleteVideo(ctx, republished.ID, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	exec("UPDATE videos SET deleted_at=? WHERE id=?", age, republished.ID)
+	options := MaintenanceOptions{Apply: true}
+	if _, err = s.RetiredMedia(ctx, options, func(int64, string) error { return errors.New("io") }); err == nil {
+		t.Fatal("ignored removal error")
+	}
+	check(1)
+	if n := rowsCount(t, s, "SELECT used_bytes FROM media_budget WHERE singleton=1"); n != int64(len(data)) {
+		t.Fatal(n)
+	}
+	for _, want := range []int{1, 0} {
+		r, err := s.RetiredMedia(ctx, options, files.RemoveMedia)
+		if err != nil || r.Released != want || files.Exists(user.ID, path) {
+			t.Fatal(r, err)
+		}
+		if n := rowsCount(t, s, "SELECT used_bytes FROM media_budget WHERE singleton=1"); n != 0 {
+			t.Fatal(n)
+		}
+	}
+	if upload() != path {
+		t.Fatal("changed upload path")
+	}
+	if err = service.ReleaseMedia(ctx, user.ID, path, files); err != nil {
+		t.Fatal("old references pinned new upload", err)
+	}
+}

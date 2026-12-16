@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -96,4 +98,20 @@ func TestShutdownWaitsForInFlightWrite(t *testing.T) {
 	if err := <-serverDone; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestStopBackgroundDrainsWithinGrace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, delay := range []time.Duration{time.Millisecond, 2 * time.Second} {
+			ctx, cancel := context.WithCancel(t.Context())
+			var tasks sync.WaitGroup
+			tasks.Go(func() { <-ctx.Done(); time.Sleep(delay) })
+			start := time.Now()
+			stopBackground(cancel, &tasks, time.Second)
+			if elapsed := time.Since(start); elapsed != min(delay, time.Second) {
+				t.Fatal(elapsed)
+			}
+			tasks.Wait()
+		}
+	})
 }

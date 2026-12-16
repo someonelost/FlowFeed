@@ -151,6 +151,15 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 				return
 			}
 		}
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") && r.URL.Path != "/api/v1/events" && r.URL.Path != "/api/v1/media" && !strings.HasPrefix(r.URL.Path, "/api/v1/upload") {
+			budget := 12 * time.Second
+			if r.Method == http.MethodGet {
+				budget = 8 * time.Second
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), budget)
+			defer cancel()
+			r = r.WithContext(ctx)
+		}
 		next.ServeHTTP(rw, r)
 	})
 }

@@ -11,12 +11,14 @@ export const useActivityStore = defineStore('activity', () => {
   const notificationVersion = ref(0), messageVersion = ref(0), connected = ref(false)
   const auth = useAuthStore()
   let source: EventSource | null = null
+  let batch: ReturnType<typeof setTimeout> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let controller: AbortController | null = null
   let readSequence = 0, ownerEpoch = -1
 
   function stop(): void {
     source?.close(); source = null; connected.value = false
+    clearTimeout(batch); batch = undefined
     clearTimeout(timer); timer = undefined; controller?.abort(); controller = null; readSequence++
   }
   async function refresh(): Promise<void> {
@@ -60,8 +62,19 @@ export const useActivityStore = defineStore('activity', () => {
       void refresh()
     }
     connection.addEventListener('snapshot', () => invalidate(true, true))
-    connection.addEventListener('notification', () => invalidate(true, false))
-    connection.addEventListener('message', () => invalidate(false, true))
+    let notices = false, messages = false
+    function schedule(notice: boolean) {
+      if (!current()) return
+      if (notice) notices = true
+      else messages = true
+      batch ??= setTimeout(() => {
+        batch = undefined
+        invalidate(notices, messages)
+        notices = messages = false
+      }, 120)
+    }
+    connection.addEventListener('notification', () => schedule(true))
+    connection.addEventListener('message', () => schedule(false))
     connection.onerror = () => { if (current()) { connected.value = false; if (timer === undefined) fallback(epoch) } }
   }
   return { notificationsUnread, messagesUnread, notificationVersion, messageVersion, connected, start, stop, refresh }

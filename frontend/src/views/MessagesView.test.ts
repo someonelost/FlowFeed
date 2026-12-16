@@ -46,6 +46,35 @@ it('retries an uncertain send with the original request identity and inserts the
   wrapper.unmount()
 })
 
+it('does not mark messages in a non-visible container as read', async () => {
+  vi.mocked(api).mockImplementation(async path => path.includes('/messages?')
+    ? { items: [{ ...receipt, sender_id: 8, recipient_id: 7 }], has_more: false } as never
+    : response(path) as never)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const wrapper = render()
+  try {
+    await flushPromises()
+    const history = wrapper.get('.message-history')
+    const row = wrapper.get('[data-received]')
+    await vi.advanceTimersByTimeAsync(200)
+    const reads = () => vi.mocked(api).mock.calls.filter(([path]) => path.endsWith('/read'))
+    expect(reads()).toHaveLength(0)
+    Object.defineProperty(history.element, 'clientHeight', { value: 180 })
+    history.element.getBoundingClientRect = () => new DOMRect(0, 0, 300, 180)
+    row.element.getBoundingClientRect = () => new DOMRect(0, 190, 300, 40)
+    await history.trigger('scroll')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(reads()).toHaveLength(0)
+    row.element.getBoundingClientRect = () => new DOMRect(0, 100, 300, 40)
+    await history.trigger('scroll')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(reads()).toEqual([['/users/8/messages/read', { method: 'POST', body: { through_id: receipt.id } }]])
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
 it('a previous peer send cannot clear the next conversation draft', async () => {
   let finish!: (value: unknown) => void
   vi.mocked(api).mockImplementation(async (path, options) => {

@@ -70,8 +70,18 @@ func (r *testRepo) Video(_ context.Context, id int64) (domain.Video, error) {
 	return v, nil
 }
 func (r *testRepo) FollowingIDs(context.Context, int64) ([]int64, error) { return r.following, nil }
-func (r *testRepo) Inbox(context.Context, int64, domain.Cursor, int) ([]domain.Video, error) {
-	return r.inbox, nil
+func (r *testRepo) FollowingPage(_ context.Context, viewer int64, cursor domain.Cursor, limit int) ([]domain.Video, error) {
+	r.queries = append(r.queries, domain.VideoQuery{ViewerID: viewer, Before: cursor, Limit: limit})
+	var out []domain.Video
+	for _, v := range r.inbox {
+		if before(v, cursor) {
+			out = append(out, v)
+		}
+		if len(out) == limit {
+			break
+		}
+	}
+	return out, nil
 }
 func (r *testRepo) Users(_ context.Context, ids []int64) (map[int64]domain.User, error) {
 	out := map[int64]domain.User{}
@@ -89,7 +99,7 @@ func (r *testRepo) Counts(context.Context, []int64) (map[int64]domain.Counts, er
 func (r *testRepo) Reactions(_ context.Context, viewer int64, ids []int64) (map[int64]domain.Reaction, error) {
 	out := map[int64]domain.Reaction{}
 	for _, id := range ids {
-		out[id] = domain.Reaction{Liked: viewer == 9, Following: viewer == 9}
+		out[id] = domain.Reaction{Liked: viewer == 9, Following: viewer == 9 || slices.Contains(r.following, r.videos[id].AuthorID)}
 	}
 	return out, nil
 }
@@ -155,34 +165,25 @@ func TestFollowingEmptyNeverQueriesGlobalFeed(t *testing.T) {
 		t.Fatalf("unexpected global query: %+v %v calls=%d", page, err, r.listCalls)
 	}
 }
-func TestFollowingMergesDedupeAndRemovesUnfollowed(t *testing.T) {
+func TestFollowingRechecksMembershipBeforeRendering(t *testing.T) {
 	a, b, c := video(5, 2, 100), video(4, 2, 100), video(9, 3, 200)
-	r := &testRepo{following: []int64{2}, listed: []domain.Video{a, b}, inbox: []domain.Video{c, a}, videos: map[int64]domain.Video{a.ID: a, b.ID: b, c.ID: c}}
+	r := &testRepo{following: []int64{2}, inbox: []domain.Video{c, a, b}, videos: map[int64]domain.Video{a.ID: a, b.ID: b, c.ID: c}}
 	page, err := engineFor(r).Following(context.Background(), 1, "", 2)
 	if err != nil || len(page.Items) != 2 || page.Items[0].Video.ID != 5 || page.Items[1].Video.ID != 4 {
-		t.Fatalf("bad merge: %+v %v", page, err)
+		t.Fatalf("stale membership: %+v %v", page, err)
 	}
 }
-func TestFollowingCanonicalizesAuthorsAndKeepsCursor(t *testing.T) {
+func TestFollowingKeepsCursor(t *testing.T) {
 	a, b, c := video(5, 3, 100), video(4, 2, 100), video(3, 3, 99)
-	self, stranger := video(7, 1, 200), video(6, 4, 150)
-	repo := &testRepo{
-		following: []int64{3, 1, 2, 3},
-		listed:    []domain.Video{a, b, c},
-		inbox:     []domain.Video{self, stranger, a},
-		videos:    map[int64]domain.Video{5: a, 4: b, 3: c, 7: self, 6: stranger},
-	}
+	repo := &testRepo{following: []int64{2, 3}, inbox: []domain.Video{a, b, c}, videos: map[int64]domain.Video{5: a, 4: b, 3: c}}
 	engine := engineFor(repo)
 	first, err := engine.Following(t.Context(), 1, "", 2)
 	if err != nil || len(first.Items) != 2 || first.Items[0].Video.ID != 5 || first.Items[1].Video.ID != 4 ||
 		!first.HasMore || first.NextCursor != EncodeCursor(domain.Cursor{Time: 100, ID: 4}, "following:1") {
 		t.Fatalf("first page = %+v, err = %v", first, err)
 	}
-	if got := repo.queries[0].AuthorIDs; !slices.Equal(got, []int64{2, 3}) {
-		t.Fatalf("author query = %v", got)
-	}
-	if !slices.Equal(repo.following, []int64{3, 1, 2, 3}) {
-		t.Fatalf("changed repository slice: %v", repo.following)
+	if got := repo.queries[0]; got.ViewerID != 1 || got.Limit != 3 || repo.listCalls != 0 {
+		t.Fatal(got)
 	}
 	last, err := engine.Following(t.Context(), 1, first.NextCursor, 2)
 	if err != nil || len(last.Items) != 1 || last.Items[0].Video.ID != 3 || last.HasMore || last.NextCursor != "" {
@@ -190,34 +191,21 @@ func TestFollowingCanonicalizesAuthorsAndKeepsCursor(t *testing.T) {
 	}
 }
 
-type inboxBenchmarkRepo struct{ *testRepo }
-
-func (inboxBenchmarkRepo) PullAuthorIDs(context.Context, []int64, int64) ([]int64, error) {
-	return nil, nil
-}
-
-func (inboxBenchmarkRepo) MarkPullAuthor(context.Context, int64) error {
-	return nil
-}
-
-func BenchmarkFollowingMembership(b *testing.B) {
-	for _, count := range []int{1000, 10000} {
-		b.Run(strconv.Itoa(count), func(b *testing.B) {
-			const pageSize = 100
-			repo := &testRepo{following: make([]int64, count), videos: make(map[int64]domain.Video)}
-			for i := range count {
-				repo.following[i] = int64(i + 2)
-			}
+func BenchmarkFollowingPage(b *testing.B) {
+	for _, pageSize := range []int{12, 100} {
+		b.Run(strconv.Itoa(pageSize), func(b *testing.B) {
+			repo := &testRepo{videos: make(map[int64]domain.Video)}
 			for i := range pageSize + 1 {
-				v := video(int64(i+1), int64(count-i+1), int64(pageSize+1-i))
+				v := video(int64(i+1), int64(pageSize-i+2), int64(pageSize+1-i))
 				repo.inbox = append(repo.inbox, v)
 				repo.videos[v.ID] = v
 			}
-			engine := New(inboxBenchmarkRepo{repo}, nil, Config{})
+			engine := New(repo, nil, Config{})
 			ctx := b.Context()
 			b.ReportAllocs()
 			for b.Loop() {
-				p, err := engine.Following(ctx, 1, "", pageSize)
+				p, err := engine.Following(ctx, 9, "", pageSize)
+				repo.queries = repo.queries[:0]
 				if err != nil || len(p.Items) != pageSize || !p.HasMore {
 					b.Fatalf("expected a full page with a continuation, got %d items, hasMore=%t, err=%v", len(p.Items), p.HasMore, err)
 				}
@@ -306,17 +294,6 @@ func (r *routingTestRepo) PullAuthorIDs(context.Context, []int64, int64) ([]int6
 func (r *routingTestRepo) MarkPullAuthor(_ context.Context, id int64) error {
 	r.promoted = append(r.promoted, id)
 	return nil
-}
-
-func TestHybridRoutingPullsOnlySelectedAuthorsAndMergesInbox(t *testing.T) {
-	a, b := video(5, 2, 100), video(6, 3, 200)
-	base := &testRepo{following: []int64{2, 3}, listed: []domain.Video{b, a}, inbox: []domain.Video{a}, videos: map[int64]domain.Video{5: a, 6: b}}
-	r := &routingTestRepo{testRepo: base, pull: []int64{3}}
-	e := New(r, NewMemoryCache(), Config{})
-	page, err := e.Following(context.Background(), 1, "", 10)
-	if err != nil || len(page.Items) != 2 || page.Items[0].Video.ID != 6 || len(base.queries) != 1 || len(base.queries[0].AuthorIDs) != 1 || base.queries[0].AuthorIDs[0] != 3 {
-		t.Fatalf("hybrid %+v queries=%+v err=%v", page, base.queries, err)
-	}
 }
 
 func TestLargeAuthorPromotionPersistedBeforeSkippingFanout(t *testing.T) {

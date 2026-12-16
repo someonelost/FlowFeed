@@ -8,7 +8,7 @@ import (
 // The production bundle is built from frontend/ with its pinned lockfile.
 // Include underscore-prefixed chunks emitted by the Vue compiler.
 //
-//go:embed all:dist
+//go:embed all:dist dist/build-manifest.json
 var assets embed.FS
 
 var Files = assetRoot()

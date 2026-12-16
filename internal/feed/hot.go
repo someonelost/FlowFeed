@@ -14,11 +14,6 @@ import (
 
 const hotMaximum = 1000
 
-type hotCursor struct {
-	Version  int    `json:"v"`
-	Snapshot string `json:"s"`
-	Position int    `json:"p"`
-}
 type hotSnapshot struct {
 	ID          string         `json:"id"`
 	Scores      []domain.Score `json:"scores"`
@@ -31,15 +26,16 @@ func (e *Engine) Hot(ctx context.Context, viewer int64, raw string, limit int) (
 	if err != nil {
 		return domain.Page{}, err
 	}
-	var cursor hotCursor
+	read := e.read()
+	var cursor rankCursor
 	var snap hotSnapshot
 	if raw == "" {
-		snap, err = e.newHotSnapshot(ctx)
+		snap, err = read.newHotSnapshot(ctx)
 	} else {
 		if err = decodeOpaque(raw, &cursor); err != nil || cursor.Version != 1 || len(cursor.Snapshot) != 22 || cursor.Position < 0 || cursor.Position > hotMaximum {
 			return domain.Page{}, fmt.Errorf("%w: malformed hot cursor", domain.ErrInvalid)
 		}
-		snap, err = e.hotSnapshot(ctx, cursor.Snapshot)
+		snap, err = read.hotSnapshot(ctx, cursor.Snapshot)
 	}
 	if err != nil {
 		return domain.Page{}, err
@@ -47,47 +43,10 @@ func (e *Engine) Hot(ctx context.Context, viewer int64, raw string, limit int) (
 	if e.cfg.Now().UnixMilli() >= snap.ExpiresAt {
 		return domain.Page{}, domain.ErrExpired
 	}
-	if cursor.Position > len(snap.Scores) {
-		return domain.Page{}, domain.ErrInvalid
-	}
-	page := emptyPage()
-	position := cursor.Position
-	positions := []int{}
-	for position < len(snap.Scores) && len(page.Items) <= n {
-		end := position + n + 1
-		if end > len(snap.Scores) {
-			end = len(snap.Scores)
-		}
-		refs := make([]domain.Video, 0, end-position)
-		index := map[int64]int{}
-		for i := position; i < end; i++ {
-			id := snap.Scores[i].VideoID
-			refs = append(refs, domain.Video{ID: id})
-			index[id] = i
-		}
-		cards, err := e.assemble(ctx, viewer, refs, nil)
-		if err != nil {
-			return page, err
-		}
-		for _, card := range cards {
-			page.Items = append(page.Items, card)
-			positions = append(positions, index[card.Video.ID]+1)
-			if len(page.Items) > n {
-				break
-			}
-		}
-		position = end
-	}
-	if len(page.Items) > n {
-		page.Items = page.Items[:n]
-		page.HasMore = true
-		b, _ := json.Marshal(hotCursor{1, snap.ID, positions[n-1]})
-		page.NextCursor = base64.RawURLEncoding.EncodeToString(b)
-	}
-	return page, nil
+	return read.rankedPage(ctx, viewer, snap.ID, cursor.Position, n, len(snap.Scores), func(i int) int64 { return snap.Scores[i].VideoID })
 }
 
-func (e *Engine) newHotSnapshot(ctx context.Context) (hotSnapshot, error) {
+func (e *pageRead) newHotSnapshot(ctx context.Context) (hotSnapshot, error) {
 	minute := e.cfg.Now().UnixMilli() / 60000
 	key := "hot:active:v3:" + strconv.FormatInt(minute, 10)
 	// Reuse a bounded result; only a missing/unready Redis projection triggers
@@ -102,15 +61,16 @@ func (e *Engine) newHotSnapshot(ctx context.Context) (hotSnapshot, error) {
 			return nil, err
 		}
 		now := e.cfg.Now()
+		if scores == nil {
+			scores = []domain.Score{}
+		}
 		snap := hotSnapshot{ID: base64.RawURLEncoding.EncodeToString(idBytes[:]), Scores: scores, ExpiresAt: now.Add(e.cfg.HotSnapshotTTL).UnixMilli(), ActiveUntil: now.Add(e.cfg.HotResultTTL).UnixMilli()}
 		b, err := json.Marshal(snap)
 		if err != nil {
 			return nil, err
 		}
 		_ = e.local.Set(ctx, "hot:snapshot:"+snap.ID, b, e.cfg.HotSnapshotTTL)
-		if e.cache != nil {
-			_ = e.cache.Set(ctx, "hot:snapshot:"+snap.ID, b, e.cfg.HotSnapshotTTL)
-		}
+		_ = e.store(ctx, "hot:snapshot:"+snap.ID, b, e.cfg.HotSnapshotTTL)
 		return b, nil
 	})
 	if err != nil {
@@ -130,15 +90,37 @@ func (e *Engine) newHotSnapshot(ctx context.Context) (hotSnapshot, error) {
 	return snap, nil
 }
 
-func (e *Engine) localHotResult(ctx context.Context, key string, fn func() ([]byte, error)) ([]byte, error) {
-	if got, err := e.local.GetMany(ctx, []string{key}); err == nil && got[key] != nil {
+func (snap hotSnapshot) valid() bool {
+	if len(snap.ID) != 22 || snap.Scores == nil || len(snap.Scores) > hotMaximum ||
+		snap.ActiveUntil <= 0 || snap.ActiveUntil > snap.ExpiresAt {
+		return false
+	}
+	if _, err := base64.RawURLEncoding.Strict().DecodeString(snap.ID); err != nil {
+		return false
+	}
+	seen := make(map[int64]bool, len(snap.Scores))
+	for _, row := range snap.Scores {
+		if row.VideoID <= 0 || row.Score <= 0 || seen[row.VideoID] {
+			return false
+		}
+		seen[row.VideoID] = true
+	}
+	return true
+}
+
+func (e *pageRead) localHotResult(ctx context.Context, key string, fn func() ([]byte, error)) ([]byte, error) {
+	valid := func(raw []byte) bool {
+		var snap hotSnapshot
+		return json.Unmarshal(raw, &snap) == nil && snap.ActiveUntil > e.cfg.Now().UnixMilli() && snap.valid()
+	}
+	if got, err := e.local.GetMany(ctx, []string{key}); err == nil && valid(got[key]) {
 		return got[key], nil
 	}
 	return e.flights.Do(ctx, "local:"+key, func() ([]byte, error) {
-		if got, err := e.local.GetMany(ctx, []string{key}); err == nil && got[key] != nil {
+		if got, err := e.local.GetMany(ctx, []string{key}); err == nil && valid(got[key]) {
 			return got[key], nil
 		}
-		raw, err := e.loadTTL(ctx, key, true, e.cfg.HotResultTTL, fn)
+		raw, err := e.loadTTL(ctx, key, valid, e.cfg.HotResultTTL, fn)
 		if err == nil {
 			var snap hotSnapshot
 			if json.Unmarshal(raw, &snap) != nil {
@@ -147,9 +129,9 @@ func (e *Engine) localHotResult(ctx context.Context, key string, fn func() ([]by
 			remaining := time.Duration(min(snap.ActiveUntil, snap.ExpiresAt)-e.cfg.Now().UnixMilli()) * time.Millisecond
 			if remaining <= 0 {
 				// A slow/shared read must not hand a fresh request an expired cursor.
-				if e.cache != nil {
-					_ = e.cache.Delete(ctx, key)
-				}
+				_ = e.tryCache(ctx, func(child context.Context) error {
+					return e.cache.Delete(child, key)
+				})
 				raw, err = fn()
 				if err != nil {
 					return nil, err
@@ -165,27 +147,22 @@ func (e *Engine) localHotResult(ctx context.Context, key string, fn func() ([]by
 	})
 }
 
-func (e *Engine) hotSnapshot(ctx context.Context, id string) (hotSnapshot, error) {
+func (e *pageRead) hotSnapshot(ctx context.Context, id string) (hotSnapshot, error) {
 	key := "hot:snapshot:" + id
-	var raw []byte
-	if e.cache != nil {
-		if got, err := e.cache.GetMany(ctx, []string{key}); err == nil {
-			raw = got[key]
-		}
+	decode := func(raw []byte) (hotSnapshot, bool) {
+		var snap hotSnapshot
+		ok := json.Unmarshal(raw, &snap) == nil && snap.ID == id && snap.ExpiresAt > e.cfg.Now().UnixMilli() && snap.valid()
+		return snap, ok
 	}
-	if raw == nil {
-		got, err := e.local.GetMany(ctx, []string{key})
-		if err != nil {
-			return hotSnapshot{}, err
-		}
-		raw = got[key]
+	if snap, ok := decode(e.cached(ctx, key)[key]); ok {
+		return snap, nil
 	}
-	if raw == nil {
-		return hotSnapshot{}, domain.ErrExpired
+	got, err := e.local.GetMany(ctx, []string{key})
+	if err != nil {
+		return hotSnapshot{}, err
 	}
-	var snap hotSnapshot
-	if err := json.Unmarshal(raw, &snap); err != nil {
-		return snap, domain.ErrExpired
+	if snap, ok := decode(got[key]); ok {
+		return snap, nil
 	}
-	return snap, nil
+	return hotSnapshot{}, domain.ErrExpired
 }

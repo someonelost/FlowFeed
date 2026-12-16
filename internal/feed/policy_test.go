@@ -42,7 +42,7 @@ func TestLayeredCachesExpireIndependently(t *testing.T) {
 	if _, err := e.Discover(ctx, 9, "", 2); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.candidates(ctx, "discover", domain.VideoQuery{Before: domain.Cursor{Time: 200, ID: 10}, Limit: 3}); err != nil {
+	if _, err := e.read().candidates(ctx, "discover", domain.VideoQuery{Before: domain.Cursor{Time: 200, ID: 10}, Limit: 3}); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.entries) != 4 {
@@ -92,7 +92,7 @@ func TestMetadataPayloadContainsOnlyAuthorAndCountInvalidationPreservesIt(t *tes
 	v := video(3, 7, 100)
 	r := &testRepo{videos: map[int64]domain.Video{3: v}, counters: map[int64]domain.Counts{3: {Likes: 10}}}
 	e := New(r, m, Config{})
-	cards, err := e.assemble(ctx, 9, []domain.Video{v}, nil)
+	cards, err := e.read().assemble(ctx, 9, []domain.Video{v})
 	if err != nil || len(cards) != 1 || !cards[0].Reaction.Liked || cards[0].Video.ID != v.ID {
 		t.Fatalf("bad assembled card: %+v %v", cards, err)
 	}
@@ -147,7 +147,7 @@ func TestMetadataProfileStalenessBoundedByCardTTL(t *testing.T) {
 	e.jitter = func() float64 { return 0 }
 	read := func(want string) {
 		t.Helper()
-		cards, err := e.assemble(ctx, 9, []domain.Video{v}, nil)
+		cards, err := e.read().assemble(ctx, 9, []domain.Video{v})
 		if err != nil || len(cards) != 1 || cards[0].Author.DisplayName != want || cards[0].Author.PasswordHash != "" {
 			t.Fatalf("profile: %+v %v", cards, err)
 		}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { useInteractionStore } from '../composables/useReactions'
+import { ref, watchEffect } from 'vue'
 import Icon from './Icon.vue'
 import { RouterLink } from 'vue-router'
 import { api, errorMessage } from '../api'
@@ -9,14 +10,18 @@ import type { Card } from '../types'
 const props = defineProps<{ card: Card }>()
 const emit = defineEmits<{ open: [card: Card]; deleted: [videoID: number] }>()
 const auth = useAuthStore()
+const interactions = useInteractionStore()
+watchEffect(() => interactions.sync(props.card))
 const deleting = ref(false), error = ref('')
 async function remove(): Promise<void> {
   if (deleting.value || !confirm('确定删除这条作品？')) return
-  const epoch = auth.epoch
+  const epoch = auth.epoch, id = props.card.video.id
   deleting.value = true; error.value = ''
   try {
-    await api('/videos/' + props.card.video.id, { method: 'DELETE' })
-    if (auth.epoch === epoch) emit('deleted', props.card.video.id)
+    await api('/videos/' + id, { method: 'DELETE' })
+    if (auth.epoch !== epoch) return
+    interactions.feedChange = { deleted: id }
+    emit('deleted', id)
   } catch (cause) { if (auth.epoch === epoch) error.value = errorMessage(cause) }
   finally { deleting.value = false }
 }

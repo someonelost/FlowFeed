@@ -35,7 +35,7 @@ func TestObservedSourceCountsOnlyLeaderLoadNotFlightFollowers(t *testing.T) {
 		work.Add(1)
 		go func() {
 			defer work.Done()
-			data, err := engine.loadTTL(context.Background(), "index:fixture", true, time.Minute, func() ([]byte, error) { loads.Add(1); <-release; return []byte(`[]`), nil })
+			data, err := engine.read().loadTTL(context.Background(), "index:fixture", nil, time.Minute, func() ([]byte, error) { loads.Add(1); <-release; return []byte(`[]`), nil })
 			if err != nil || string(data) != `[]` {
 				t.Errorf("%s %v", data, err)
 			}

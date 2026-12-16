@@ -335,11 +335,30 @@ func TestKafkaOffsetOutsideRangeIntegration(t *testing.T) {
 				}
 				bad = 0
 			}
-			offsets, err := client.OffsetCommit(ctx, &kafka.OffsetCommitRequest{
-				GroupID: group, GenerationID: -1, Topics: map[string][]kafka.OffsetCommit{topic: {{Partition: 0, Offset: bad}}},
+			// A fresh broker may still be electing the coordinator for its
+			// first offsets topic. Only retry the identical fixture write.
+			setup, stopSetup := context.WithTimeout(ctx, 5*time.Second)
+			defer stopSetup()
+			err = until(setup, func() bool {
+				offsets, commitErr := client.OffsetCommit(setup, &kafka.OffsetCommitRequest{
+					GroupID: group, GenerationID: -1, Topics: map[string][]kafka.OffsetCommit{topic: {{Partition: 0, Offset: bad}}},
+				})
+				if commitErr == nil {
+					if len(offsets.Topics[topic]) != 1 {
+						t.Fatalf("set test offset: unexpected partitions %+v", offsets)
+					}
+					commitErr = offsets.Topics[topic][0].Error
+				}
+				if errors.Is(commitErr, kafka.NotCoordinatorForGroup) || errors.Is(commitErr, kafka.GroupCoordinatorNotAvailable) || errors.Is(commitErr, kafka.GroupLoadInProgress) {
+					return false
+				}
+				if commitErr != nil {
+					t.Fatalf("set test offset: %v", commitErr)
+				}
+				return true
 			})
-			if err != nil || len(offsets.Topics[topic]) != 1 || offsets.Topics[topic][0].Error != nil {
-				t.Fatalf("set test offset: %+v %v", offsets, err)
+			if err != nil {
+				t.Fatalf("test coordinator not ready: %v", err)
 			}
 			metrics := &platform.Metrics{}
 			var unexpected atomic.Int64

@@ -86,6 +86,12 @@ func (s *Store) CreateUpload(ctx context.Context, u domain.Upload, available fun
 				}
 				existing.Status, existing.MediaPath, existing.ExpiresAt = "receiving", "", u.ExpiresAt
 			}
+			// Reusing a completed upload starts a fresh publication grace period.
+			if existing.Status == "completed" {
+				if _, err = tx.ExecContext(ctx, "UPDATE media_assets SET created_at=GREATEST(created_at,?) WHERE path=? AND released_at=0", u.CreatedAt, existing.MediaPath); err != nil {
+					return err
+				}
+			}
 			existing.Parts, err = uploadParts(ctx, tx, existing.ID)
 			u = existing
 			return err

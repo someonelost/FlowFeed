@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
-	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -34,7 +33,7 @@ type Config struct {
 
 func defaults(c Config) Config {
 	if c.FanoutThreshold <= 0 {
-		c.FanoutThreshold = 10000
+		c.FanoutThreshold = domain.DefaultFanoutThreshold
 	}
 	if c.FanoutBatch <= 0 || c.FanoutBatch > 1000 {
 		c.FanoutBatch = 200
@@ -52,8 +51,19 @@ func defaults(c Config) Config {
 	return c
 }
 
+// Reader is the storage contract for assembling timeline pages.
+type Reader interface {
+	Users(context.Context, []int64) (map[int64]domain.User, error)
+	Videos(context.Context, []int64) ([]domain.Video, error)
+	ListVideos(context.Context, domain.VideoQuery) ([]domain.Video, error)
+	Reactions(context.Context, int64, []int64) (map[int64]domain.Reaction, error)
+	Counts(context.Context, []int64) (map[int64]domain.Counts, error)
+	FollowingPage(context.Context, int64, domain.Cursor, int) ([]domain.Video, error)
+	HotScores(context.Context, int64, int64, int) ([]domain.Score, error)
+}
+
 type Engine struct {
-	repo    domain.Repository
+	repo    Reader
 	cache   Cache
 	local   *MemoryCache
 	cfg     Config
@@ -63,14 +73,12 @@ type Engine struct {
 
 // RoutingRepository persists authors promoted to pull mode. Sticky classification
 // prevents losing old non-fanned posts after an author's follower count drops.
-// Repositories without routing support use a correct but less efficient pull-all
-// repair query; the production MySQL implementation supplies this extension.
 type RoutingRepository interface {
 	PullAuthorIDs(context.Context, []int64, int64) ([]int64, error)
 	MarkPullAuthor(context.Context, int64) error
 }
 
-func New(repo domain.Repository, cache Cache, cfg Config) *Engine {
+func New(repo Reader, cache Cache, cfg Config) *Engine {
 	cfg = defaults(cfg)
 	local := NewMemoryCache()
 	local.now = cfg.Now
@@ -78,57 +86,35 @@ func New(repo domain.Repository, cache Cache, cfg Config) *Engine {
 }
 
 func (e *Engine) Discover(ctx context.Context, viewer int64, raw string, limit int) (domain.Page, error) {
-	return e.timeline(ctx, "discover", viewer, raw, limit, domain.VideoQuery{}, nil)
+	return e.timeline(ctx, "discover", viewer, raw, limit, domain.VideoQuery{})
 }
 func (e *Engine) Author(ctx context.Context, viewer, author int64, raw string, limit int) (domain.Page, error) {
 	if author <= 0 {
 		return domain.Page{}, domain.ErrInvalid
 	}
-	return e.timeline(ctx, "author", viewer, raw, limit, domain.VideoQuery{AuthorID: author}, nil)
+	return e.timeline(ctx, "author", viewer, raw, limit, domain.VideoQuery{AuthorID: author})
 }
 func (e *Engine) Favorites(ctx context.Context, viewer int64, raw string, limit int) (domain.Page, error) {
 	if viewer <= 0 {
 		return domain.Page{}, domain.ErrUnauthorized
 	}
-	return e.timeline(ctx, "favorites", viewer, raw, limit, domain.VideoQuery{ViewerID: viewer, Favorites: true}, nil)
+	return e.timeline(ctx, "favorites", viewer, raw, limit, domain.VideoQuery{ViewerID: viewer, Favorites: true})
 }
+
+// A database-backed timeline can apply the viewer relationship inside both
+// branches and return a bounded page without exporting the whole social graph.
 func (e *Engine) Following(ctx context.Context, viewer int64, raw string, limit int) (domain.Page, error) {
 	if viewer <= 0 {
 		return domain.Page{}, domain.ErrUnauthorized
 	}
-	if _, err := DecodeCursor(raw, "following:"+strconv.FormatInt(viewer, 10)); err != nil {
-		return domain.Page{}, err
-	}
-	if _, err := pageLimit(limit); err != nil {
-		return domain.Page{}, err
-	}
-	ids, err := e.repo.FollowingIDs(ctx, viewer)
-	if err != nil {
-		return domain.Page{}, err
-	}
-	if len(ids) == 0 {
-		return emptyPage(), nil
-	}
-	allowed := make(map[int64]bool, len(ids))
-	authors := make([]int64, 0, len(ids))
-	for _, id := range ids {
-		if id != viewer && !allowed[id] {
-			allowed[id] = true
-			authors = append(authors, id)
-		}
-	}
-	if len(authors) == 0 {
-		return emptyPage(), nil
-	}
-	slices.Sort(authors) // Canonical query/flight key; Following also uses this order for membership.
-	return e.timeline(ctx, "following", viewer, raw, limit, domain.VideoQuery{ViewerID: viewer, AuthorIDs: authors}, allowed)
+	return e.timeline(ctx, "following", viewer, raw, limit, domain.VideoQuery{ViewerID: viewer})
 }
 
 func emptyPage() domain.Page { return domain.Page{Items: []domain.Card{}} }
 
 // timeline advances its scan tuple even over stale/deleted IDs. A bounded scan
 // can return an underfilled page with a continuation instead of blocking a request.
-func (e *Engine) timeline(ctx context.Context, kind string, viewer int64, raw string, limit int, q domain.VideoQuery, allowed map[int64]bool) (domain.Page, error) {
+func (e *Engine) timeline(ctx context.Context, kind string, viewer int64, raw string, limit int, q domain.VideoQuery) (domain.Page, error) {
 	scope := kind
 	if q.AuthorID > 0 {
 		scope += ":" + strconv.FormatInt(q.AuthorID, 10)
@@ -144,24 +130,25 @@ func (e *Engine) timeline(ctx context.Context, kind string, viewer int64, raw st
 	if err != nil {
 		return domain.Page{}, err
 	}
+	read := e.read()
 	page := emptyPage()
 	scan := cursor
 	for attempt := 0; attempt < 10; attempt++ {
 		q.Before = scan
 		q.Limit = n + 1
-		candidates, err := e.candidates(ctx, kind, q)
+		candidates, err := read.candidates(ctx, kind, q)
 		if err != nil {
 			return page, err
 		}
 		if len(candidates) == 0 {
 			return page, nil
 		}
-		cards, err := e.assemble(ctx, viewer, candidates, allowed)
+		cards, err := read.assemble(ctx, viewer, candidates)
 		if err != nil {
 			return page, err
 		}
 		for _, card := range cards {
-			if !before(card.Video, scan) || (kind == "favorites" && !card.Reaction.Favorited) {
+			if (kind == "author" && q.AuthorID != card.Video.AuthorID) || (kind == "following" && !card.Reaction.Following) || !before(card.Video, scan) || (kind == "favorites" && !card.Reaction.Favorited) {
 				continue
 			}
 			page.Items = append(page.Items, card)
@@ -197,7 +184,13 @@ type indexRef struct {
 	PublishedAt int64 `json:"t"`
 }
 
-func (e *Engine) candidates(ctx context.Context, kind string, q domain.VideoQuery) ([]domain.Video, error) {
+func (e *pageRead) candidates(ctx context.Context, kind string, q domain.VideoQuery) ([]domain.Video, error) {
+	if kind == "following" {
+		started := time.Now()
+		rows, err := e.repo.FollowingPage(ctx, q.ViewerID, q.Before, q.Limit)
+		e.observeSource("index", started, err)
+		return rows, err
+	}
 	if kind == "favorites" {
 		started := time.Now()
 		rows, err := e.repo.ListVideos(ctx, q)
@@ -210,55 +203,36 @@ func (e *Engine) candidates(ctx context.Context, kind string, q domain.VideoQuer
 	}{kind, q})
 	sum := sha256.Sum256(b)
 	key := "index:" + hex.EncodeToString(sum[:])
-	// Following/favorite membership can change independently of metadata. Fresh
-	// relation queries keep read-your-unfollow and read-your-unfavorite semantics.
-	useCache := kind != "following"
 	ttl := e.cfg.HeadIndexTTL
 	if q.Before != (domain.Cursor{}) {
 		ttl = e.cfg.PageIndexTTL
 	}
-	raw, err := e.loadTTL(ctx, key, useCache, ttl, func() ([]byte, error) {
-		var rows []domain.Video
-		var err error
-		if kind == "following" {
-			pull := q.AuthorIDs
-			if routing, ok := e.repo.(RoutingRepository); ok {
-				pull, err = routing.PullAuthorIDs(ctx, q.AuthorIDs, e.cfg.FanoutThreshold)
-				if err != nil {
-					return nil, err
-				}
+	valid := func(data []byte) bool {
+		var refs []indexRef
+		if json.Unmarshal(data, &refs) != nil || refs == nil || len(refs) > q.Limit {
+			return false
+		}
+		seen := make(map[int64]bool, len(refs))
+		cursor := q.Before
+		for _, ref := range refs {
+			if ref.ID <= 0 || seen[ref.ID] || ref.AuthorID <= 0 || ref.PublishedAt <= 0 || (q.AuthorID != 0 && ref.AuthorID != q.AuthorID) ||
+				!before(domain.Video{ID: ref.ID, PublishedAt: ref.PublishedAt}, cursor) {
+				return false
 			}
-			rows = nil
-			if len(pull) > 0 {
-				pullQuery := q
-				pullQuery.AuthorIDs = pull
-				rows, err = e.repo.ListVideos(ctx, pullQuery)
-				if err != nil {
-					return nil, err
-				}
-			}
-			inbox, err := e.repo.Inbox(ctx, q.ViewerID, q.Before, q.Limit)
-			if err != nil {
-				return nil, err
-			}
-			// Large/sticky-pull authors are queried directly; normal authors use the
-			// durable inbox populated by fanout and follow-history backfill.
-			rows = append(rows, inbox...)
-		} else {
-			rows, err = e.repo.ListVideos(ctx, q)
-			if err != nil {
-				return nil, err
-			}
+			seen[ref.ID] = true
+			cursor = domain.Cursor{Time: ref.PublishedAt, ID: ref.ID}
+		}
+		return true
+	}
+	raw, err := e.loadTTL(ctx, key, valid, ttl, func() ([]byte, error) {
+		rows, err := e.repo.ListVideos(ctx, q)
+		if err != nil {
+			return nil, err
 		}
 		byID := map[int64]domain.Video{}
 		for _, v := range rows {
 			if !before(v, q.Before) {
 				continue
-			}
-			if kind == "following" {
-				if _, ok := slices.BinarySearch(q.AuthorIDs, v.AuthorID); !ok {
-					continue
-				}
 			}
 			byID[v.ID] = v
 		}
@@ -290,13 +264,9 @@ func (e *Engine) candidates(ctx context.Context, kind string, q domain.VideoQuer
 	return rows, nil
 }
 
-func (e *Engine) load(ctx context.Context, key string, useCache bool, fn func() ([]byte, error)) ([]byte, error) {
-	return e.loadTTL(ctx, key, useCache, e.cfg.CacheTTL, fn)
-}
-
-func (e *Engine) loadTTL(ctx context.Context, key string, useCache bool, ttl time.Duration, fn func() ([]byte, error)) ([]byte, error) {
-	if useCache && e.cache != nil {
-		if got, err := e.cache.GetMany(ctx, []string{key}); err == nil && got[key] != nil {
+func (e *pageRead) loadTTL(ctx context.Context, key string, valid func([]byte) bool, ttl time.Duration, fn func() ([]byte, error)) ([]byte, error) {
+	if e.cacheAvailable() {
+		if got := e.cached(ctx, key); got[key] != nil && (valid == nil || valid(got[key])) {
 			return got[key], nil
 		}
 	}
@@ -304,22 +274,22 @@ func (e *Engine) loadTTL(ctx context.Context, key string, useCache bool, ttl tim
 		// A cache lookup can have started before another leader completed its
 		// fill. Recheck after becoming leader so that late stale misses do not
 		// trigger a second database load as soon as the first flight disappears.
-		if useCache && e.cache != nil {
-			if got, err := e.cache.GetMany(ctx, []string{key}); err == nil && got[key] != nil {
+		if e.cacheAvailable() {
+			if got := e.cached(ctx, key); got[key] != nil && (valid == nil || valid(got[key])) {
 				return got[key], nil
 			}
 		}
 		started := time.Now()
 		b, err := fn()
 		e.observeSource(observedCategory(key), started, err)
-		if err == nil && useCache && e.cache != nil {
-			_ = e.cache.Set(ctx, key, b, e.cacheTTL(ttl))
+		if err == nil && e.cacheAvailable() {
+			_ = e.store(ctx, key, b, e.cacheTTL(ttl))
 		}
 		return b, err
 	})
 }
 
-func (e *Engine) assemble(ctx context.Context, viewer int64, refs []domain.Video, allowed map[int64]bool) ([]domain.Card, error) {
+func (e *pageRead) assemble(ctx context.Context, viewer int64, refs []domain.Video) ([]domain.Card, error) {
 	ids := make([]int64, 0, len(refs))
 	for _, v := range refs {
 		ids = append(ids, v.ID)
@@ -337,9 +307,12 @@ func (e *Engine) assemble(ctx context.Context, viewer int64, refs []domain.Video
 	}
 	byID := map[int64]domain.Video{}
 	for _, v := range live {
-		if v.Status == "published" && (allowed == nil || allowed[v.AuthorID]) {
+		if v.Status == "published" {
 			byID[v.ID] = v
 		}
+	}
+	if len(byID) == 0 {
+		return []domain.Card{}, nil
 	}
 	// Visibility remains request-local and authoritative. Only shared metadata
 	// and counters are coalesced; a viewer's reactions never enter this flight.
@@ -370,7 +343,7 @@ func (e *Engine) assemble(ctx context.Context, viewer int64, refs []domain.Video
 	return out, nil
 }
 
-func (e *Engine) sharedCards(ctx context.Context, byID map[int64]domain.Video) (map[int64]domain.Card, error) {
+func (e *pageRead) sharedCards(ctx context.Context, byID map[int64]domain.Video) (map[int64]domain.Card, error) {
 	ids := make([]int64, 0, len(byID))
 	for id := range byID {
 		ids = append(ids, id)
@@ -398,17 +371,12 @@ func (e *Engine) sharedCards(ctx context.Context, byID map[int64]domain.Video) (
 	return cards, nil
 }
 
-func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Video) (map[int64]domain.Card, error) {
+func (e *pageRead) fillSharedCards(ctx context.Context, byID map[int64]domain.Video) (map[int64]domain.Card, error) {
 	keys := make([]string, 0, len(byID)*2)
 	for id := range byID {
 		keys = append(keys, cardKey(id), countKey(id))
 	}
-	cached := map[string][]byte{}
-	if e.cache != nil {
-		if got, err := e.cache.GetMany(ctx, keys); err == nil {
-			cached = got
-		}
-	}
+	cached := e.cached(ctx, keys...)
 	metadata := map[int64]domain.User{}
 	missingAuthors := []int64{}
 	missingCounts := []int64{}
@@ -447,7 +415,7 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 		}
 		for _, id := range missingCounts {
 			counts[id] = fresh[id]
-			if e.cache != nil {
+			if e.cacheAvailable() {
 				b, _ := json.Marshal(fresh[id])
 				writes = append(writes, cacheWrite{countKey(id), b, e.cacheTTL(e.cfg.CountTTL)})
 			}
@@ -463,7 +431,7 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 				continue
 			}
 			author.PasswordHash = ""
-			if e.cache != nil {
+			if e.cacheAvailable() {
 				b, _ := json.Marshal(cachedAuthor{Author: author})
 				writes = append(writes, cacheWrite{cardKey(v.ID), b, e.cacheTTL(e.cfg.CardTTL)})
 			}
@@ -471,7 +439,9 @@ func (e *Engine) fillSharedCards(ctx context.Context, byID map[int64]domain.Vide
 		out[v.ID] = domain.Card{Author: author, Counts: displayCounts(counts[v.ID])}
 	}
 	if len(writes) > 0 {
-		_ = writeCacheBatch(ctx, e.cache, writes)
+		_ = e.tryCache(ctx, func(child context.Context) error {
+			return writeCacheBatch(child, e.cache, writes)
+		})
 	}
 	return out, nil
 }
@@ -512,7 +482,9 @@ func (e *Engine) Invalidate(ctx context.Context, videoID int64) error {
 	if e.cache == nil {
 		return nil
 	}
-	return e.cache.Delete(ctx, cardKey(videoID), countKey(videoID))
+	child, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	return e.cache.Delete(child, cardKey(videoID), countKey(videoID))
 }
 
 // InvalidateCounts leaves infrequently changing author metadata intact.
@@ -520,7 +492,9 @@ func (e *Engine) InvalidateCounts(ctx context.Context, videoID int64) error {
 	if e.cache == nil {
 		return nil
 	}
-	return e.cache.Delete(ctx, countKey(videoID))
+	child, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	return e.cache.Delete(child, countKey(videoID))
 }
 
 func sortScores(totals map[int64]float64) []domain.Score {

@@ -6,6 +6,6 @@ export function makeUser(id: number): User {
 export function makeCard(id = 1, authorID = 8): Card {
   return {
     video: { id, author_id: authorID, title: '作品 ' + id, description: '', media_path: '/media/' + authorID + '/video.webm', cover_path: '', status: 'published', published_at: 1, created_at: 1 },
-    author: makeUser(authorID), counts: { likes: 0, comments: 0, favorites: 0, views: 0 }, reaction: { liked: false, favorited: false },
+    author: makeUser(authorID), counts: { likes: 0, comments: 0, favorites: 0, views: 0 }, reaction: { liked: false, favorited: false, following: false },
   }
 }

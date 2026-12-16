@@ -44,3 +44,22 @@ it('a follow receipt from an earlier session cannot alter the same account after
   expect(wrapper.text()).not.toContain('已关注 · 取消')
   wrapper.unmount()
 })
+
+it('applies a successful follow after switching to followers on the same profile', async () => {
+  let finish!: (value: unknown) => void
+  vi.mocked(api).mockImplementation(async path => {
+    if (path.endsWith('/profile')) return profile(8) as never
+    if (path.endsWith('/follow')) return new Promise(yes => { finish = yes })
+    return { items: [], has_more: false } as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.get('.profile-actions .primary').trigger('click')
+  await wrapper.findAll('.tab-list button')[2]!.trigger('click')
+  await flushPromises()
+  const before = vi.mocked(api).mock.calls.length
+  finish({ active: true }); await flushPromises()
+  expect(vi.mocked(api).mock.calls.length).toBe(before + 1)
+  expect(wrapper.text()).toContain('已关注 · 取消')
+  expect(wrapper.findAll('.profile-stats strong')[2]!.text()).toBe('1')
+  wrapper.unmount()
+})

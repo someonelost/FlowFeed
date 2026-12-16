@@ -5,6 +5,11 @@ beforeEach(() => { setSessionHooks({ epoch: () => 1, unauthorized: () => {} }) }
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API boundary', () => {
+  it('refuses a rounded numeric ID before it can be used for a different work', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ items: [{ video: { id: 2 ** 53 } }] })))
+    await expect(api('/feed')).rejects.toMatchObject({ code: 'unsafe_id' })
+  })
+
   it('serializes JSON without changing caller options and sends same-origin cookies', async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ ok: true }))
     vi.stubGlobal('fetch', fetch)
@@ -24,6 +29,22 @@ describe('API boundary', () => {
       expect(options.body).toBe(body)
       expect(new Headers(options.headers).get('Content-Type')).toBeNull()
     }
+  })
+
+  it('distinguishes timeouts from navigation cancellations and allows slow chunk requests', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn((_url: string, { signal }: RequestInit) =>
+      new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason)))))
+    try {
+      const request = expect(api('/feed')).rejects.toMatchObject({ code: 'timeout' })
+      const controller = new AbortController()
+      const upload = expect(api('/uploads/one/parts/0', { signal: controller.signal })).rejects.toHaveProperty('name', 'AbortError')
+      await vi.advanceTimersByTimeAsync(15001)
+      await request
+      controller.abort()
+      await upload
+      expect(vi.getTimerCount()).toBe(0)
+    } finally { vi.useRealTimers() }
   })
 
   it('preserves aborts and translates transport and legacy server failures', async () => {

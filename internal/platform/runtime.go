@@ -22,8 +22,11 @@ func OpenDB(ctx context.Context, c Config) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(30)
-	db.SetMaxIdleConns(10)
+	if c.SQLMaxOpen == 0 {
+		c.SQLMaxOpen, c.SQLMaxIdle = 30, 10
+	}
+	db.SetMaxOpenConns(c.SQLMaxOpen)
+	db.SetMaxIdleConns(c.SQLMaxIdle)
 	db.SetConnMaxLifetime(5 * time.Minute)
 	pingctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

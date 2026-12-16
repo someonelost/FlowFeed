@@ -19,7 +19,7 @@ type projectionCache interface {
 	ApplyProjection(context.Context, domain.HeatUpdate) error
 }
 
-func (e *Engine) hotScores(ctx context.Context, minute int64) ([]domain.Score, error) {
+func (e *pageRead) hotScores(ctx context.Context, minute int64) ([]domain.Score, error) {
 	if repo, ok := e.repo.(projectionRepository); ok {
 		version, err := repo.HeatVersion(ctx)
 		if err != nil {
@@ -27,7 +27,13 @@ func (e *Engine) hotScores(ctx context.Context, minute int64) ([]domain.Score, e
 		}
 		cache, canProject := e.cache.(projectionCache)
 		if canProject {
-			if scores, err := cache.ProjectedScores(ctx, version, minute, e.cfg.HotResultTTL); err == nil {
+			var scores []domain.Score
+			err := e.tryCache(ctx, func(child context.Context) error {
+				var err error
+				scores, err = cache.ProjectedScores(child, version, minute, e.cfg.HotResultTTL)
+				return err
+			})
+			if err == nil {
 				return scores, nil
 			}
 		}
@@ -38,7 +44,9 @@ func (e *Engine) hotScores(ctx context.Context, minute int64) ([]domain.Score, e
 			return nil, err
 		}
 		if canProject {
-			_ = cache.ReplaceProjection(ctx, snap)
+			_ = e.tryCache(ctx, func(child context.Context) error {
+				return cache.ReplaceProjection(child, snap)
+			})
 		}
 		totals := map[int64]float64{}
 		for at, rows := range snap.Buckets {

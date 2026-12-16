@@ -1,6 +1,18 @@
 # STRATA · 叠境
 
-本地入口：[推荐](http://localhost:8080/) · [最新](http://localhost:8080/latest)。桌面端点击左右预览、滚轮或方向键切片，手机端上下滑动。清屏可隐藏互动与文字，按 Esc 或点击退出清屏恢复。桌面仅加载最多两个相邻预览，当前作品负责播放和观看上报；横竖片按实际视频比例布局。发布页在选择文件后即可本地预览。
+STRATA 是一套短视频社区应用。Vue 3 用户端与 Go API 同源发布，发布、浏览、互动和私信共享 MySQL 数据，后台进程分别处理消息投递、业务任务和行为统计。
+
+| 想了解什么 | 从这里开始 |
+|---|---|
+| 系统如何运行，哪些能力已经成熟 | [架构、模块关系与成熟度评估](docs/architecture.md) |
+| 请求参数、返回值与分页约定 | [OpenAPI](docs/openapi.yaml) · [推荐、搜索与私信](docs/discovery-social.md) |
+| 怎样启动和验证 | [本地启动](#local-start) · [验证](#验证) · [最近一次隔离环境验收](docs/strata-optimization-2026-12-13.md) |
+
+以下本地链接需要服务启动后才能访问。历史验收记录只描述对应版本和当时的运行环境。
+
+本地入口：[推荐](http://localhost:8080/) · [最新](http://localhost:8080/latest)。桌面端可直接点击左右卡片、拖动、使用滚轮或方向键切片，手机端上下滑动。右上角「更多操作」提供刷新和清屏，按 Esc 或选择退出清屏恢复。窄屏也可通过「更多操作」切换上一条或下一条。桌面最多加载两个相邻预览，当前作品负责播放和观看上报；横竖片按实际视频比例布局。发布页在选择文件后即可本地预览。
+
+2026-12-13 本地优化记录见 [Feed 全栈验收与回滚](docs/strata-optimization-2026-12-13.md)。包含推荐与关注流、互动回执、播放位置恢复、响应式播放器及隔离环境验证。本次没有替换现有 8080 服务。
 
 STRATA 是网页品牌，仓库、Go 模块、Compose 项目、会话与存储标识仍沿用 FlowFeed。下方历史验收对应各自版本。
 
@@ -71,11 +83,18 @@ internal/
   storage/mysql/      真实 SQL、事务、幂等、Outbox 与路由
   messaging/          RabbitMQ / Kafka 协议适配与运行循环
   httpapi/            HTTP 路由、会话、输入限制、错误映射
+  localhttp/          本机验收与负载工具的回环 HTTP 客户端
   media/              媒体存储接口与本地文件实现
   platform/           配置、生命周期、数据库连接和指标
   realtime/           有界订阅、Redis 唤醒和持久事件补偿
 migrations/           嵌入式 SQL 迁移
 frontend/             Vue 3 + TypeScript 源码、测试和锁文件
+  src/views/          五个频道共用 FeedView，其他页面按路由加载
+  src/components/     播放器、互动栏、评论、认证与作品卡片
+  src/composables/    分页、手势、互动命令、上传与文件校验
+  src/stores/         登录状态、实时消息与全局界面状态
+scripts/              统一构建、构建测试与浏览器实验工具
+web/                  静态资源嵌入与前端路由回退
 web/dist/             前端生产构建产物，由 Go embed 提供
 deploy/observability/ Prometheus、告警与 Grafana 预置配置
 docs/                 接口、架构、学习、故障与扩展材料
@@ -94,7 +113,7 @@ node scripts/build.mjs
 
 统一入口执行构建脚本回归、Vue 类型/行为检查、临时前端构建、来源及逐文件摘要清单、Go test/vet/module verify 和全部命令编译；Go 检查失败时恢复旧前端产物。默认输出 `bin/<本机系统>-<架构>/`。真实中间件测试是否执行取决于显式配置的隔离测试环境，清单不会把未配置的集成环境写成已通过。
 
-仅更新前端可用 `node scripts/build.mjs --frontend-only`，检查来源和产物是否陈旧可用 `node scripts/build.mjs --verify-web`。普通 `go build` 可用于开发，但会绕过这套来源检查，不能代替正式构建入口。详见 [构建协议](docs/optimization-build.md)。
+仅更新前端可在 `frontend/` 运行 `pnpm build`，也可在根目录运行 `node scripts/build.mjs --frontend-only`。两个入口都会生成清单。直接调用 Vite 会跳过清单生成，缺少清单时 Go embed 和源码镜像构建都会失败。检查来源和产物是否陈旧可用 `node scripts/build.mjs --verify-web`。普通 `go build` 可用于开发，但会绕过这套来源检查，不能代替正式构建入口。详见 [构建协议](docs/optimization-build.md)。
 
 开发时先启动下文 Go API，在另一个 `frontend/` 终端执行 `pnpm dev`，默认访问 `http://127.0.0.1:5173`；Vite 将 `/api` 和 `/media` 代理到 `127.0.0.1:8080`。页面与 API 始终按同源入口访问，不需要开放任意 CORS。
 
@@ -106,6 +125,8 @@ node scripts/build.mjs
 | 私信会话/指定用户 | `/messages`、`/messages/:id` |
 
 个人页面由登录路由守卫保护；直接刷新页面路径由 Go 返回 SPA 入口。未知 API、缺失媒体和未知静态文件仍返回相应错误，不伪装成成功页面。
+
+<a id="local-start"></a>
 
 ## 快速启动：基础设施容器＋本机 Go
 
@@ -181,6 +202,8 @@ Grafana 登录后的默认首页即 **FlowFeed · 用户体验与可靠性** 看
 
 本轮新增目标隔离投递、四进程 SQL 连接池、缓存与实际 Feed 回源批次、真实 Rabbit ready/unacked/DLQ 和 Kafka offset lag 指标。`/statusz` 返回只读后台快照；`/healthz` 表示存活，`/readyz` 独立检查关键 SQL。能力与采样限制见 [诊断说明](docs/optimization-health.md) 和 [监控升级](docs/optimization-observability.md)。
 
+升级到当前版本前应备份数据库与媒体卷，并通过现有迁移入口执行到 016。可单独运行 `maintenance -inbox-stats` 只读统计失效收件箱记录，或用 `maintenance -retired-media` 预览软删除至少 7 天的媒体。详见[回收与回滚](docs/optimization-retention.md)。
+
 历史数据维护默认仅预览，可用 `docker compose --profile app run --rm --no-deps --pull never api maintenance`。显式 `-apply` 前须确认所有写入进程已支持压缩后的 Outbox 身份；去重键、命令/发布回执、消息事实和媒体引用不会被此工具删除，详见 [安全维护说明](docs/optimization-retention.md)。
 
 ## 验证
@@ -230,4 +253,4 @@ go test ./internal/storage/mysql -run Integration -v
 - [可复现实验](docs/experiments.md)：真实冒烟、HTTP 负载、十万行深翻页、pprof 与死信恢复。
 - [验收记录](docs/verification.md)：本次实际执行的命令、结果和适用范围。
 
-当前热榜只包含快照前 1000 个正热度作品，默认有效 60 秒；规则推荐从最新 1000 个候选召回，使用另一个默认 5 分钟的 viewer 绑定快照，过期/不可用返回 410。搜索仅覆盖视频标题/描述，采用字面 `LIKE`，没有全文索引。规则推荐不是机器学习推荐，也没有验证推荐效果优于参考项目。忘记密码、转码/自动封面、对象存储/CDN、管理员与正式审核、外部推送、生产高可用、业务微服务/RPC、K8s 均未作为现有完成项；不宣称已全面追平参考项目。
+当前热榜只包含快照前 1000 个正热度作品，默认有效 60 秒；规则推荐合并最新、关注、近期互动作者和近一小时热度，候选去重后最多 1000 条。游客短时共享排序 ID，分页快照绑定 viewer，有效期 5 分钟，过期或不可用返回 410。搜索仅覆盖视频标题/描述，采用字面 `LIKE`，没有全文索引。规则推荐不是机器学习推荐，也没有验证推荐效果优于参考项目。忘记密码、转码/自动封面、对象存储/CDN、管理员与正式审核、外部推送、生产高可用、业务微服务/RPC、K8s 均未作为现有完成项；不宣称已全面追平参考项目。

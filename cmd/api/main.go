@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"flowfeed/internal/core"
@@ -47,20 +48,23 @@ func run() error {
 	}
 	redis := platform.Redis(cfg)
 	defer redis.Close()
+	ctx, cancelTasks := context.WithCancel(ctx)
+	var tasks sync.WaitGroup
+	defer stopBackground(cancelTasks, &tasks, 5*time.Second)
 	repo := store.New(db)
 	stream := realtime.New(redis)
 	repo.SetRealtimeNotifier(stream.Notify)
-	go stream.Run(ctx)
+	tasks.Go(func() { stream.Run(ctx) })
 	metrics := &platform.Metrics{}
 	metrics.SetDBStats(db.Stats)
-	go platform.TrackBacklog(ctx, db, metrics)
+	tasks.Go(func() { platform.TrackBacklog(ctx, db, metrics) })
 	brokerMetrics, err := platform.NewBrokerMonitor(platform.BrokerMonitorConfig{RabbitManagementURL: cfg.RabbitManagementURL, RabbitURL: cfg.RabbitURL, KafkaBrokers: cfg.KafkaBrokers, KafkaTopic: cfg.KafkaTopic, Interval: 30 * time.Second}, metrics)
 	if err != nil {
 		return err
 	}
-	go brokerMetrics.Run(ctx)
+	tasks.Go(func() { brokerMetrics.Run(ctx) })
 	diagnostics := platform.NewStatusReporter(platform.StatusProbes{SQL: db.PingContext, Redis: func(ctx context.Context) error { return redis.Ping(ctx).Err() }, Dependencies: metrics.DependencySamples, Backlog: metrics.BacklogStatus, MediaWritesPaused: func() bool { return metrics.MediaWritesDisabled.Load() }})
-	go diagnostics.Run(ctx)
+	tasks.Go(func() { diagnostics.Run(ctx) })
 	engine := feed.New(repo, feed.ObserveCache(feed.NewRedisCache(redis), metrics.ObserveCache), feed.Config{
 		OnSourceRead:    metrics.ObserveSourceRead,
 		FanoutThreshold: cfg.FanoutThreshold,
@@ -80,7 +84,7 @@ func run() error {
 		}
 	}})
 	repo.SetPublicationFileCheck(files.Exists)
-	go func() {
+	tasks.Go(func() {
 		ticker := time.NewTicker(10 * time.Minute)
 		defer ticker.Stop()
 		for {
@@ -114,7 +118,7 @@ func run() error {
 			case <-ticker.C:
 			}
 		}
-	}()
+	})
 	app := &httpapi.Server{Repo: repo, Core: service, Feed: engine, Media: files, Metrics: metrics, Stream: stream, SecureCookie: cfg.SecureCookie, PublicOrigin: cfg.PublicOrigin, TrustedProxies: cfg.TrustedProxies, StreamContext: ctx, Diagnostics: diagnostics.Report}
 	server := &http.Server{Addr: cfg.Addr, Handler: app.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	listener, err := net.Listen("tcp", cfg.Addr)
@@ -123,6 +127,17 @@ func run() error {
 	}
 	slog.Info("api listening", "addr", cfg.Addr)
 	return serve(ctx, server, listener, 10*time.Second)
+}
+
+func stopBackground(cancel context.CancelFunc, tasks *sync.WaitGroup, grace time.Duration) {
+	cancel()
+	done := make(chan struct{})
+	go func() { tasks.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(grace):
+		slog.Warn("API background shutdown deadline exceeded")
+	}
 }
 
 func serve(ctx context.Context, server *http.Server, listener net.Listener, grace time.Duration) error {

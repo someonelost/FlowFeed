@@ -11,10 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"flowfeed/internal/domain"
+
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 type Config struct {
+	SQLMaxOpen, SQLMaxIdle                                               int
 	Addr, DSN, RedisAddr, RedisPassword, RabbitURL, KafkaTopic, MediaDir string
 	KafkaBrokers                                                         []string
 	SessionTTL                                                           time.Duration
@@ -67,7 +70,7 @@ func Load() (Config, error) {
 	if err := LoadEnv(".env"); err != nil {
 		return Config{}, err
 	}
-	c := Config{Addr: env("HTTP_ADDR", "127.0.0.1:8080"), DSN: env("MYSQL_DSN", "flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed?charset=utf8mb4&parseTime=true"), RedisAddr: env("REDIS_ADDR", "127.0.0.1:6379"), RedisPassword: os.Getenv("REDIS_PASSWORD"), RabbitURL: env("RABBIT_URL", "amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/"), KafkaBrokers: strings.Split(env("KAFKA_BROKERS", "127.0.0.1:9092"), ","), KafkaTopic: env("KAFKA_TOPIC", "flowfeed.behavior.v1"), MediaDir: env("MEDIA_DIR", "data/media"), SessionTTL: 7 * 24 * time.Hour, FanoutThreshold: 1000}
+	c := Config{Addr: env("HTTP_ADDR", "127.0.0.1:8080"), DSN: env("MYSQL_DSN", "flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed?charset=utf8mb4&parseTime=true"), RedisAddr: env("REDIS_ADDR", "127.0.0.1:6379"), RedisPassword: os.Getenv("REDIS_PASSWORD"), RabbitURL: env("RABBIT_URL", "amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/"), KafkaBrokers: strings.Split(env("KAFKA_BROKERS", "127.0.0.1:9092"), ","), KafkaTopic: env("KAFKA_TOPIC", "flowfeed.behavior.v1"), MediaDir: env("MEDIA_DIR", "data/media"), SessionTTL: 7 * 24 * time.Hour, FanoutThreshold: domain.DefaultFanoutThreshold}
 	var err error
 	if err = ValidateRabbitURL(c.RabbitURL); err != nil {
 		return c, err
@@ -87,6 +90,20 @@ func Load() (Config, error) {
 				return c, fmt.Errorf("invalid %s: expected 1..8", setting.name)
 			}
 			*setting.value = value
+		}
+	}
+	c.SQLMaxOpen, c.SQLMaxIdle = 30, 10
+	if raw := os.Getenv("SQL_MAX_OPEN"); raw != "" {
+		c.SQLMaxOpen, err = strconv.Atoi(raw)
+		if err != nil || c.SQLMaxOpen < 1 || c.SQLMaxOpen > 1000 {
+			return c, fmt.Errorf("invalid SQL_MAX_OPEN")
+		}
+		c.SQLMaxIdle = min(10, c.SQLMaxOpen)
+	}
+	if raw := os.Getenv("SQL_MAX_IDLE"); raw != "" {
+		c.SQLMaxIdle, err = strconv.Atoi(raw)
+		if err != nil || c.SQLMaxIdle < 0 || c.SQLMaxIdle > c.SQLMaxOpen {
+			return c, fmt.Errorf("invalid SQL_MAX_IDLE")
 		}
 	}
 	if raw := os.Getenv("FANOUT_THRESHOLD"); raw != "" {

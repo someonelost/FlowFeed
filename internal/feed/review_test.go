@@ -33,7 +33,7 @@ func TestLoadRechecksCacheAfterBecomingFlightLeader(t *testing.T) {
 	c := &delayedMissCache{value: []byte(`[]`)}
 	e := New(nil, c, Config{})
 	called := false
-	got, err := e.load(context.Background(), "index:example", true, func() ([]byte, error) {
+	got, err := e.read().loadTTL(context.Background(), "index:example", nil, e.cfg.CacheTTL, func() ([]byte, error) {
 		called = true
 		return []byte(`[{"i":1}]`), nil
 	})
@@ -186,7 +186,7 @@ func TestHotCardMissesCoalescedAcrossViewers(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		cards, err := e.assemble(context.Background(), 9, []domain.Video{v}, nil)
+		cards, err := e.read().assemble(context.Background(), 9, []domain.Video{v})
 		if err != nil || len(cards) != 1 || !cards[0].Reaction.Liked || cards[0].Counts.Likes != 3 {
 			failures.Add(1)
 		}
@@ -194,7 +194,7 @@ func TestHotCardMissesCoalescedAcrossViewers(t *testing.T) {
 	<-r.started
 	go func() {
 		defer wg.Done()
-		cards, err := e.assemble(context.Background(), 8, []domain.Video{v}, nil)
+		cards, err := e.read().assemble(context.Background(), 8, []domain.Video{v})
 		if err != nil || len(cards) != 1 || cards[0].Reaction.Liked || cards[0].Counts.Likes != 3 {
 			failures.Add(1)
 		}

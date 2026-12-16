@@ -14,7 +14,7 @@ const kinds: Record<string, string> = { follow: '关注了你', like: '赞了你
 let sequence = 0, revision = 0, controller: AbortController | null = null, mounted = true
 const current = (epoch: number, version: number) => mounted && auth.epoch === epoch && sequence === version && Boolean(auth.user)
 
-async function load(reset = false): Promise<void> {
+async function load(reset = false, preserve = false): Promise<void> {
   if (!auth.user || (busy.value && !reset)) return
   const epoch = auth.epoch, version = ++sequence, readVersion = revision
   controller?.abort(); controller = new AbortController()
@@ -24,6 +24,13 @@ async function load(reset = false): Promise<void> {
     if (!reset && before.value) query.set('before_id', String(before.value))
     const page = await api<NotificationPage>('/me/notification-center?' + query, { signal: controller.signal })
     if (!current(epoch, version) || readVersion !== revision) return
+    if (preserve && items.value.length && page.items.some(entry => items.value.some(item => item.id === entry.id))) {
+      const recent = new Set(page.items.map(item => item.id))
+      const older = items.value.filter(item => !recent.has(item.id) && item.id < (page.items.at(-1)?.id || 0))
+      items.value = [...page.items, ...older]
+      through.value = page.through_id; unread.value = page.unread_count
+      if (older.length) return
+    }
     if (reset) items.value = page.items
     else { const seen = new Set(items.value.map(item => item.id)); items.value.push(...page.items.filter(item => !seen.has(item.id))) }
     before.value = page.next_before_id || 0; through.value = page.through_id; hasMore.value = page.has_more; unread.value = page.unread_count
@@ -40,7 +47,7 @@ async function mark(item?: Notification): Promise<boolean> {
     if (!mounted || auth.epoch !== epoch) return false
     revision++
     for (const entry of items.value) if (item ? entry.id === item.id : entry.id <= fence) entry.read = true
-    await Promise.all([load(true), activity.refresh()])
+    await Promise.all([load(true, true), activity.refresh()])
     return true
   } catch (cause) { if (mounted && auth.epoch === epoch) error.value = errorMessage(cause, '标记已读失败，请重试。'); return false }
   finally { if (auth.epoch === epoch) marking.value = false }
@@ -56,7 +63,7 @@ watch(() => auth.epoch, () => {
   items.value = []; before.value = 0; through.value = 0; unread.value = 0; hasMore.value = false; busy.value = false; marking.value = false
   void load(true)
 }, { immediate: true })
-watch(() => activity.notificationVersion, () => { void load(true) })
+watch(() => activity.notificationVersion, () => { void load(true, true) })
 onBeforeUnmount(() => { mounted = false; sequence++; controller?.abort() })
 </script>
 

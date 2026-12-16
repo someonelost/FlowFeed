@@ -38,7 +38,7 @@ export const useAuthStore = defineStore('auth', () => {
       } catch (error) {
         if (epoch.value !== version) return
         if (error instanceof ApiError && error.status === 401) setUser(null)
-        else { ready.value = true; ui.toast('暂时无法读取登录状态，可以稍后重试。') }
+        else { ready.value = false; ui.toast('暂时无法读取登录状态，可以稍后重试。') }
       } finally { initializing = null }
     })()
     return initializing

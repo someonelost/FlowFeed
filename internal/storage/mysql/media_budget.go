@@ -171,9 +171,17 @@ func (s *Store) CollectMedia(ctx context.Context, owner int64, path string, befo
 	return s.releaseMedia(ctx, owner, path, before, remove)
 }
 
+// Keep unknown deletion dates protected. A re-upload can reuse a retired
+// path without inheriting the references from its previous lifetime.
+const noCurrentMediaRefs = `NOT EXISTS(SELECT 1 FROM videos v WHERE v.media_path=a.path
+    AND (v.status<>'deleted' OR v.deleted_at=0 OR v.deleted_at>a.retired_at))
+    AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.cover_path=a.path
+    AND (v.status<>'deleted' OR v.deleted_at=0 OR v.deleted_at>a.retired_at))`
+
 func mediaIsReferenced(ctx context.Context, tx *sql.Tx, path string) (bool, error) {
 	var referenced bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM videos WHERE media_path=?) OR EXISTS(SELECT 1 FROM videos WHERE cover_path=?)`, path, path).Scan(&referenced)
+	err := tx.QueryRowContext(ctx, `SELECT NOT (`+noCurrentMediaRefs+`)
+        FROM (SELECT ? AS path,COALESCE((SELECT retired_at FROM media_assets WHERE path=?),0) AS retired_at) a`, path, path).Scan(&referenced)
 	return referenced, err
 }
 
@@ -223,7 +231,7 @@ func (s *Store) ExpiredMedia(ctx context.Context, before, now int64, limit int) 
 	if limit < 1 || limit > 100 {
 		return nil, domain.ErrInvalid
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT path,user_id,size,created_at FROM media_assets a WHERE a.protected=FALSE AND a.released_at=0 AND a.created_at<=? AND a.cleanup_retry_at<=? AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.media_path=a.path) AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.cover_path=a.path) ORDER BY created_at,path LIMIT ?`, before, now, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT path,user_id,size,created_at FROM media_assets a WHERE a.protected=FALSE AND a.released_at=0 AND a.created_at<=? AND a.cleanup_retry_at<=? AND `+noCurrentMediaRefs+` ORDER BY created_at,path LIMIT ?`, before, now, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -251,8 +259,7 @@ func (s *Store) MediaCleanupStats(ctx context.Context, now, cutoff int64) (int64
 			WHERE (status='receiving' AND expires_at<=?) OR status IN ('cancelling','expiring')),0),
 		COALESCE(?-(SELECT MIN(created_at) FROM media_assets a
 			WHERE a.released_at=0 AND a.protected=FALSE AND a.created_at<=?
-				AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.media_path=a.path)
-				AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.cover_path=a.path)),0),0)
+				AND `+noCurrentMediaRefs+`),0),0)
 		FROM media_budget WHERE singleton=1`, now, now, cutoff, cutoff).Scan(&bytes, &objects, &ageMS)
 	return bytes, objects, ageMS / 1000, err
 }

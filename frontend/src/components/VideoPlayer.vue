@@ -5,12 +5,13 @@ import { api } from '../api'
 import { useAuthStore } from '../stores/auth'
 import type { Card } from '../types'
 
-const props = defineProps<{ card: Card; active: boolean; muted: boolean }>()
+const props = defineProps<{ card: Card; active: boolean; muted: boolean; resume?: number }>()
 const emit = defineEmits<{ muted: [value: boolean]; frame: [ratio: number, tint: string] }>()
 function reportFrame(sample: boolean): void {
   const video = player.value
   if (!video?.videoHeight || disposed) return
   if (!sample) {
+    if (props.resume && props.resume < video.duration - 0.4) video.currentTime = props.resume
     emit('frame', video.videoWidth / video.videoHeight, '')
     return
   }
@@ -30,6 +31,7 @@ function reportFrame(sample: boolean): void {
 }
 const auth = useAuthStore()
 const player = ref<HTMLVideoElement>()
+const buffering = ref(false)
 const paused = ref(true), failure = ref('')
 const epoch = auth.epoch
 let disposed = false, impression = false, viewed = false, startup = false
@@ -63,20 +65,29 @@ function sampleFrames(): void {
   previousFrames = quality.totalVideoFrames; previousDropped = quality.droppedVideoFrames
 }
 function onPlaying(): void {
+  buffering.value = false
   if (disposed) return
   if (!props.active || document.hidden) { player.value?.pause(); return }
   if (player.value?.paused) return
   failure.value = ''; paused.value = false
-  if (!startup) { startup = true; qos('startup', performance.now() - attemptAt) }
+  if (!startup) {
+    startup = true
+    qos('startup', performance.now() - attemptAt)
+    // Keep only the latest sample in the browser performance timeline.
+    performance.clearMeasures?.('strata:playback-start')
+    performance.measure?.('strata:playback-start', { start: attemptAt })
+  }
   if (!impression) { impression = true; behavior('impression') }
   flushStall()
   if (!watchAt) watchAt = performance.now()
 }
 function onPause(): void {
+  buffering.value = false
   if (paused.value || disposed) return
   flushWatch(); flushStall(); sampleFrames(); paused.value = true
 }
 function onWaiting(): void {
+  buffering.value = true
   if (startup && !paused.value && !stallAt && props.active && !document.hidden) { flushWatch(); stallAt = performance.now() }
 }
 function onTime(): void {
@@ -136,13 +147,14 @@ onBeforeUnmount(() => {
   clearInterval(timer); document.removeEventListener('visibilitychange', syncPlayback)
   if (player.value) { player.value.pause(); player.value.removeAttribute('src'); player.value.load() }
 })
-defineExpose({ toggle, fullscreen })
+defineExpose({ toggle, fullscreen, position: () => player.value?.currentTime ?? 0 })
 </script>
 
 <template>
   <div class="video-player">
     <video ref="player" :src="card.video.media_path" :poster="card.video.cover_path || undefined" :muted="muted" controls playsinline preload="auto" :aria-label="card.video.title" @loadedmetadata="reportFrame(false)" @loadeddata="reportFrame(true)" @playing="onPlaying" @pause="onPause" @waiting="onWaiting" @timeupdate="onTime" @volumechange="emit('muted', player?.muted ?? muted)" @ended="onPause" @error="onError"></video>
-    <button v-if="active && !failure && paused" class="center-play" aria-label="播放当前视频" @click="play"><Icon name="Play" /></button>
+    <span v-if="buffering && active && !failure" class="buffering" role="status">正在缓冲</span>
+    <button v-if="active && !failure && paused && !buffering" class="center-play" aria-label="播放当前视频" @click="play"><Icon name="Play" /></button>
     <div v-if="failure" class="player-error" role="alert"><p>{{ failure }}</p><button class="button ghost" @click="retry">重试播放</button></div>
   </div>
 </template>
@@ -150,6 +162,7 @@ defineExpose({ toggle, fullscreen })
 <style scoped>
 .video-player { position: absolute; inset: 0; overflow: hidden; background: transparent; }
 video { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.buffering { position: absolute; inset: 45% auto auto 50%; translate: -50% -50%; background: #03080cbd; padding: 9px 18px; border-radius: 40px; font-size: 13px; pointer-events: none; }
 .center-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 76px; height: 76px; border: 1px solid #ffffff60; border-radius: 50%; background: #14151875; color: white; font-size: 28px; padding: 0; backdrop-filter: blur(8px); }
 .player-error { position: absolute; inset: 25% 12%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; color: #e4e7ee; background: #14151bd9; border-radius: 8px; padding: 20px; }
 </style>

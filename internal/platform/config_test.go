@@ -115,3 +115,25 @@ func TestDispatcherWorkerConfigHasBoundedDefaults(t *testing.T) {
 		t.Setenv(name, "1")
 	}
 }
+
+func TestSQLPoolLimits(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("SQL_MAX_OPEN", "4")
+	t.Setenv("SQL_MAX_IDLE", "")
+	cfg, err := Load()
+	if err != nil || cfg.SQLMaxOpen != 4 || cfg.SQLMaxIdle != 4 {
+		t.Fatalf("pool=%d/%d err=%v", cfg.SQLMaxOpen, cfg.SQLMaxIdle, err)
+	}
+	t.Setenv("SQL_MAX_IDLE", "0")
+	if cfg, err = Load(); err != nil || cfg.SQLMaxIdle != 0 {
+		t.Fatalf("idle=%d err=%v", cfg.SQLMaxIdle, err)
+	}
+	t.Setenv("SQL_MAX_IDLE", "5")
+	if _, err = Load(); err == nil {
+		t.Fatal("idle > open accepted")
+	}
+	t.Setenv("SQL_MAX_OPEN", "0")
+	if _, err = Load(); err == nil {
+		t.Fatal("unbounded pool accepted")
+	}
+}

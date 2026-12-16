@@ -12,7 +12,7 @@ func (e *Engine) Detail(ctx context.Context, viewer, videoID int64) (domain.Card
 	if videoID <= 0 || viewer < 0 {
 		return domain.Card{}, domain.ErrInvalid
 	}
-	cards, err := e.assemble(ctx, viewer, []domain.Video{{ID: videoID}}, nil)
+	cards, err := e.read().assemble(ctx, viewer, []domain.Video{{ID: videoID}})
 	if err != nil {
 		return domain.Card{}, err
 	}

@@ -8,7 +8,7 @@ import type { Card } from '../types'
 const card: Card = {
   video: { id: 1, author_id: 8, title: '验收视频', description: '', media_path: '/media/8/video.webm', cover_path: '', status: 'published', published_at: 1, created_at: 1 },
   author: { id: 8, username: 'author', display_name: '作者', bio: '', role: 'user', created_at: 1 },
-  counts: { likes: 0, comments: 0, favorites: 0, views: 0 }, reaction: { liked: false, favorited: false },
+  counts: { likes: 0, comments: 0, favorites: 0, views: 0 }, reaction: { liked: false, favorited: false, following: false },
 }
 let now = 100
 const requests: Array<{ path: string; body: Record<string, unknown> }> = []

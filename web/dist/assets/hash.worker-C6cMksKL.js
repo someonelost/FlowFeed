@@ -1,0 +1,1 @@
+(function(){async function e(e){let t=await crypto.subtle.digest(`SHA-256`,await e.arrayBuffer());return Array.from(new Uint8Array(t),e=>e.toString(16).padStart(2,`0`)).join(``)}self.onmessage=async({data:t})=>{try{self.postMessage(await e(t))}catch{self.postMessage(null)}}})();

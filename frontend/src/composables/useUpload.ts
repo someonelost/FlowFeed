@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { api, ApiError, errorMessage, isAbort } from '../api'
 import { useAuthStore } from '../stores/auth'
+import { hashBlob } from './sha256'
 import type { Video } from '../types'
 
 export interface UploadPart { number: number; size: number; sha256: string }
@@ -14,9 +15,28 @@ export interface PublishInput { video: File; cover?: File; title: string; descri
 type Phase = 'idle' | 'hash' | 'upload' | 'assemble' | 'publish' | 'paused' | 'error' | 'done'
 const MIB = 1024 * 1024
 
-export async function hashBlob(blob: Blob): Promise<string> {
-  const result = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
-  return Array.from(new Uint8Array(result), byte => byte.toString(16).padStart(2, '0')).join('')
+async function hashFile(file: File, signal: AbortSignal): Promise<string> {
+  if (signal.aborted) throw aborted()
+  if (file.size < 8 * MIB || typeof Worker === 'undefined') return hashBlob(file)
+  let worker: Worker
+  try { worker = new Worker(new URL('./hash.worker.ts', import.meta.url), { type: 'module' }) }
+  catch { return hashBlob(file) }
+
+  let stop: () => void
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      stop = () => reject(aborted())
+      signal.addEventListener('abort', stop, { once: true })
+      const fail = () => reject(new Error('文件校验失败，请重新选择文件。'))
+      worker.onerror = fail
+      worker.onmessageerror = fail
+      worker.onmessage = ({ data }) => typeof data === 'string' ? resolve(data) : fail()
+      worker.postMessage(file)
+    })
+  } finally {
+    signal.removeEventListener('abort', stop!)
+    worker.terminate()
+  }
 }
 
 export function validateUploadFile(file: File, kind: 'video' | 'cover'): void {
@@ -36,6 +56,7 @@ function readIntent(actor: number): StoredIntent | undefined {
     const value = JSON.parse(raw) as Partial<StoredIntent>
     if (typeof value.key === 'string' && typeof value.id === 'string' && /^[a-f0-9]{64}$/.test(value.key) && /^[a-f0-9-]{36}$/.test(value.id)) return value as StoredIntent
   } catch { /* Private browsing may disable local persistence. */ }
+  return undefined
 }
 
 export function useUpload() {
@@ -107,7 +128,7 @@ export function useUpload() {
 
     async function upload(file: File, kind: 'video' | 'cover'): Promise<string> {
       phase.value = 'hash'; fileLabel.value = file.name
-      const sha256 = await hashBlob(file); assertCurrent()
+      const sha256 = await hashFile(file, signal); assertCurrent()
       const session = await retryRateLimit(() => api<UploadSession>('/uploads', { method: 'POST', body: { filename: file.name, size: file.size, mime: file.type, kind, sha256 }, signal }))
       assertCurrent()
       if (session.status === 'completed' && session.media_path) { confirmed += file.size; setProgress(0); return session.media_path }
