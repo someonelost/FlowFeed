@@ -9,9 +9,9 @@ import (
 	"net"
 	"time"
 
+	amqp "github.com/rabbitmq/amqp091-go"
 	"strata/internal/domain"
 	"strata/internal/platform"
-	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 const TaskQueue = "strata.tasks.v1"
@@ -281,6 +281,7 @@ func consumeTopology(ctx context.Context, url string, h Handler, m *platform.Met
 			}
 			m.Tasks.Add(1)
 			if err == nil {
+				m.ObserveTaskCompletion(e.Type, e.OccurredAt, time.Now())
 				if err = ackDelivery(d); err != nil {
 					return err
 				}

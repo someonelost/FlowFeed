@@ -47,7 +47,7 @@ export function frontendSnapshot(root) {
   return snapshot(root, inputs)
 }
 
-function goSnapshot(root) {
+export function goSnapshot(root) {
   const inputs = ['go.mod', 'go.sum'].map(name => path.join(root, name))
   for (const directory of ['cmd', 'internal', 'migrations', 'web']) {
     inputs.push(...filesUnder(path.join(root, directory), (name, entry) => entry.isDirectory() && name === 'dist')

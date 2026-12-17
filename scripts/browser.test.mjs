@@ -127,6 +127,10 @@ async function watch(page, id, width, height, latency) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const buttons = await page.locator('.actions button').evaluateAll(all => all.map(b => [b.offsetWidth, b.offsetHeight]))
   assert.ok(buttons.length >= 3 && buttons.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(buttons))
+  if (process.env.STRATA_SCREENSHOTS) {
+    await page.waitForFunction(() => document.querySelector('.video-player video')?.currentTime >= 0.25)
+    await page.screenshot({ path: process.env.STRATA_SCREENSHOTS + '/feed-' + width + '.png', animations: 'disabled' })
+  }
   if (latency) await page.unroute('**/media/**')
   console.log('PASS viewport', width, height, 'media delay', latency, 'ms, first frame at', ms, 'ms')
 }

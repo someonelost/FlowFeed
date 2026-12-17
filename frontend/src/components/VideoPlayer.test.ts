@@ -45,6 +45,19 @@ describe('playback intent', () => {
       .toEqual([{ kind: 'recommendation', duration_ms: 2500, viewed: true, interacted: true }])
   })
 
+  it('offers replay only after ending and clears the end action on playback', async () => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
+    const video = wrapper.get('video')
+    await video.trigger('playing')
+    await video.trigger('ended')
+    expect(wrapper.get('.center-play').attributes('aria-label')).toBe('重新播放')
+    await wrapper.get('.center-play').trigger('click')
+    await video.trigger('playing')
+    expect(wrapper.emitted('finished')).toEqual([[true], [false]])
+    wrapper.unmount()
+    expect(requests.some(r => r.body.kind === 'recommendation')).toBe(false)
+  })
+
   it.each(['native', 'shortcut', 'ended'])('does not restart after %s pause', async action => {
     const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
     const video = wrapper.get('video')

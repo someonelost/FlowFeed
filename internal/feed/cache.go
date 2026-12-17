@@ -251,33 +251,36 @@ func (m *MemoryCache) Aggregate(ctx context.Context, key string, buckets map[int
 	return sortScores(totals), nil
 }
 
-type flight struct {
+type flight[T any] struct {
 	done chan struct{}
-	data []byte
+	data T
 	err  error
 }
-type flights struct {
+type flights = flightGroup[[]byte]
+
+type flightGroup[T any] struct {
 	mu      sync.Mutex
-	running map[string]*flight
+	running map[string]*flight[T]
 }
 
-func (g *flights) Do(ctx context.Context, key string, fn func() ([]byte, error)) ([]byte, error) {
+func (g *flightGroup[T]) Do(ctx context.Context, key string, fn func() (T, error)) (T, error) {
 	return g.do(ctx, key, fn, true)
 }
 
-func (g *flights) do(ctx context.Context, key string, fn func() ([]byte, error), canRetry bool) ([]byte, error) {
+func (g *flightGroup[T]) do(ctx context.Context, key string, fn func() (T, error), canRetry bool) (T, error) {
+	var zero T
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return zero, err
 	}
 	g.mu.Lock()
 	if g.running == nil {
-		g.running = map[string]*flight{}
+		g.running = map[string]*flight[T]{}
 	}
 	if call, ok := g.running[key]; ok {
 		g.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return zero, ctx.Err()
 		case <-call.done:
 			if canRetry && ctx.Err() == nil && (errors.Is(call.err, context.Canceled) || errors.Is(call.err, context.DeadlineExceeded)) {
 				return g.do(ctx, key, fn, false)
@@ -285,7 +288,7 @@ func (g *flights) do(ctx context.Context, key string, fn func() ([]byte, error),
 			return call.data, call.err
 		}
 	}
-	call := &flight{done: make(chan struct{})}
+	call := &flight[T]{done: make(chan struct{})}
 	g.running[key] = call
 	g.mu.Unlock()
 	call.data, call.err = fn()

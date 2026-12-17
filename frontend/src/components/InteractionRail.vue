@@ -107,7 +107,11 @@ time { font-size: 12px; line-height: 1.8; color: #b0bfc7; }
   h1 { font-size: 18px; }
   time { display: none; }
   .actions { flex-direction: column; bottom: max(90px, 18dvh); right: 8px; gap: 10px; filter: drop-shadow(0 1px 3px #000); }
-  .actions button { font-size: 12px; gap: 1px; }
+  .actions button { font-size: 12px; gap: 1px; min-height: 44px; }
+  .creator-link, .follow-control { min-height: 44px; }
+  .follow-control { padding-inline: 10px; }
+  .video-info { overflow-wrap: anywhere; }
+  .actions .action-icon { border: 1px solid #ffffff33; }
   .rail-feedback, .share-fallback { right: 64px; bottom: 130px; max-width: calc(100% - 78px); }
   .interaction-rail.landscape .actions { position: static; flex-direction: row; justify-content: space-between; margin-top: 8px; }
   .interaction-rail.landscape .actions button { flex-direction: row; min-height: 44px; }

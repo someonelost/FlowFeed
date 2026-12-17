@@ -32,6 +32,10 @@ type CommentReader interface {
 }
 
 type RequestStore interface {
+	PublishingRepository
+	ReactionRequests
+	CommunityRepository
+	FollowerCount(context.Context, int64) (int64, error)
 	UserStore
 	ContentStore
 	RelationStore

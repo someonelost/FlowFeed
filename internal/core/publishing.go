@@ -17,9 +17,5 @@ func (s *Service) PublishVideoOnce(ctx context.Context, actor int64, v domain.Vi
 	if err != nil {
 		return domain.Video{}, err
 	}
-	repo, ok := s.repo.(domain.PublishingRepository)
-	if !ok {
-		return domain.Video{}, domain.ErrInvalid
-	}
-	return repo.CreateVideoOnce(ctx, v, requestID)
+	return s.repo.CreateVideoOnce(ctx, v, requestID)
 }

@@ -42,6 +42,21 @@ async function renderFeed(path = '/') {
   return wrapper
 }
 
+it('keeps the last recommendation unobstructed until playback ends', async () => {
+  vi.mocked(api).mockResolvedValueOnce({ items: [card], has_more: false })
+  const wrapper = await renderFeed()
+  try {
+    const player = wrapper.getComponent({ name: 'VideoPlayer' })
+    expect(wrapper.find('.end-mark').exists()).toBe(false)
+    player.vm.$emit('finished', true)
+    await flushPromises()
+    expect(wrapper.get('.end-mark a').attributes('href')).toBe('/latest')
+    player.vm.$emit('finished', false)
+    await flushPromises()
+    expect(wrapper.find('.end-mark').exists()).toBe(false)
+  } finally { wrapper.unmount() }
+})
+
 it('excludes only the shared video from recommendation telemetry', async () => {
   const next = { ...card, video: { ...card.video, id: 77, title: '下一条推荐' } }
   vi.mocked(api).mockResolvedValueOnce(card).mockResolvedValueOnce({ items: [card, next], has_more: false })

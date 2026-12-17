@@ -186,7 +186,12 @@ dialog::backdrop { background: #07080bb8; backdrop-filter: blur(5px); }
   .search-form:focus-within input { width: 100%; color: white; padding: 10px 40px 10px 14px; background: var(--surface); }
   .page-panel { padding: 24px 16px; }
   .surface { padding: 18px; }
-  .page-heading { margin-bottom: 20px; }
+  .page-heading { margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+  .page-heading h1 { overflow-wrap: anywhere; font-size: clamp(22px, 6vw, 28px); }
+  .page-panel :is(.button, .text-button, .tab-list button), .profile-stats button { min-height: 44px; }
+  .page-panel :is(input:not([type=checkbox]), textarea), .auth-dialog input { font-size: 16px; }
+  .empty-state { padding: 44px 18px; }
+  .page-panel .load-more { width: 100%; }
   .card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   dialog { padding: 28px 22px; }
 }

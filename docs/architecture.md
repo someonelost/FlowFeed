@@ -11,6 +11,12 @@
 | [领域契约](../internal/domain/repository.go) | [迁移脚本](../migrations/) → [事务事件](../internal/storage/mysql/outbox.go) → [投递器](../internal/messaging/dispatcher.go) → [消费处理器](../internal/feed/processor.go) | 为什么发布成功后关注流、计数和通知可能稍后出现 |
 | [启动拓扑](../compose.yaml) | [统一构建](../scripts/build.mjs) · [持续集成](../.github/workflows/go.yml) · [监控采集](../deploy/observability/prometheus.yml) | 如何形成可运行版本，如何检查各个进程 |
 
+## 接口与实现边界
+
+- HTTP 路由统一注册，账号与关系、时间线、作品、互动分别在 `internal/httpapi/{handlers,timeline,videos,interactions}.go`。简版用户资料由 `Core.UserSummary` 统一查询并清除私有字段。简单只读查询仍允许直接使用存储接口。
+- `domain.RequestStore` 显式要求发布、互动接收和社区读接口。Worker 单独负责互动命令的执行。账号扩展、上传等可选能力保留原有兼容路径。
+- [时间线](../internal/feed/engine.go) 获取候选，[卡片组装](../internal/feed/cards.go) 按视频 ID 集合合并并发请求。作者和计数的只读结果按值复制，作品可见性和用户互动单独读取。新增可变嵌套字段时须重新评估共享边界。
+
 ## 运行边界
 
 应用采用模块化单体架构。API、Dispatcher、Rabbit Worker、Kafka Consumer 分别部署，通过 MySQL、RabbitMQ 和 Kafka 协作。

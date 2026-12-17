@@ -1365,6 +1365,69 @@
           "mode": "multi"
         }
       }
+    },
+    {
+      "id": 32,
+      "title": "任务完成时的事件年龄 P95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "strata-prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 70
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le,task) (rate(strata_task_completion_age_seconds_bucket{job=\"worker\"}[5m])))",
+          "legendFormat": "{{task}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 33,
+      "title": "推荐播放汇总 · 近 5 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "strata-prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 70
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(strata_recommendation_views_total{job=\"api\"}[5m])) / (sum(rate(strata_recommendation_watch_seconds_count{job=\"api\"}[5m])) > 0)",
+          "legendFormat": "达标观看"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(strata_recommendation_interactions_total{job=\"api\"}[5m])) / (sum(rate(strata_recommendation_watch_seconds_count{job=\"api\"}[5m])) > 0)",
+          "legendFormat": "净互动"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      }
     }
   ]
 }

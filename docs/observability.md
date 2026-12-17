@@ -17,7 +17,7 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 - [Compose](../compose.yaml)：镜像、端口、环境变量和卷。
 - [prometheus.yml](../deploy/observability/prometheus.yml)：5 秒抓取、15 秒规则评估。
 - [alerts.yml](../deploy/observability/alerts.yml)：9 条告警规则。
-- [看板 JSON](../deploy/observability/grafana/dashboards/strata.json)：31 个面板。
+- [看板 JSON](../deploy/observability/grafana/dashboards/strata.json)：33 个面板。
 - [数据源](../deploy/observability/grafana/provisioning/datasources/prometheus.yml) 与 [看板 provisioning](../deploy/observability/grafana/provisioning/dashboards/strata.yml)：固定 Prometheus 数据源，文件维护看板；不在 UI 编辑。
 
 ## 抓取与真实验收
@@ -49,8 +49,9 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 | 投递诊断 | Dispatcher 成功/失败、按目标发布 P95、在途发布 |
 | 数据库与缓存 | 四进程 SQL 池使用/等待、固定类别缓存命中/错误、Feed 合并后实际回源 |
 | 代理积压 | Rabbit work/retry/dead 的 ready/unacked、Kafka lag/未提交分区、采样状态与新鲜度 |
+| 消费与推荐 | Worker 完成时的事件年龄 P95，推荐达标观看率与净互动率 |
 
-这是 **31 个面板的一套看板**。后台处理速率与真实积压分别展示；broker 数据通过已有驱动与管理 API 采样，没有新增 exporter 镜像。Feed 回源指标只覆盖实际接入的读取批次，不是整个应用 SQL QPS；尚未接入全量 SQL 追踪或分布式链路追踪。
+这是 **33 个面板的一套看板**。后台处理速率与真实积压分别展示；broker 数据通过已有驱动与管理 API 采样，没有新增 exporter 镜像。Feed 回源指标只覆盖实际接入的读取批次，不是整个应用 SQL QPS；尚未接入全量 SQL 追踪或分布式链路追踪。
 
 ## 告警规则
 
@@ -73,6 +74,11 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 最后三条规则要求同一实例最近一次采样成功，且代理样本不超过 60 秒、API 积压样本不超过 30 秒。采样失效时查看采样告警，业务告警消失不代表积压已清空。在 `deploy/observability` 目录运行 `promtool test rules alerts.test.yml` 可复测这些条件。
 
 规则可在 Prometheus 中观察 pending/firing；**没有部署 Alertmanager，也未配置邮件、短信、Webhook 或其他外部通知**。这些是本地起始阈值，尚无生产告警噪声和故障响应验证。
+
+## 任务延迟与推荐质量
+
+- Worker 成功处理任务后、发送 ACK 前记录 `strata_task_completion_age_seconds`。起点为原始事件时间，包含队列等待和处理时间。`reaction` 覆盖已处理的互动请求，可能包括已被取代的请求。`fanout_batch` 是单个分发任务，后续批次沿用原始发布时间。重投可能重复采样。此指标无法证明所有粉丝都已看见作品或客户端已经刷新。跨机部署需同步时钟。
+- 推荐播放分母是同一窗口内 `strata_recommendation_watch_seconds_count` 的增长量。分子分别取达标观看和净互动计数的增长量。零样本时留空。客户端关闭可能丢失汇总，分享首条与非推荐频道不计入，互动以卸载时客户端状态为准。
 
 ## 读取指标时的边界
 

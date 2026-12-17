@@ -17,6 +17,7 @@ type Metrics struct {
 	MediaWritesDisabled                                                           atomic.Bool
 	StreamsActive, StreamsClosed                                                  atomic.Int64
 	Requests, Errors, Tasks, TaskErrors, Events, EventErrors                      atomic.Int64
+	reactionAge, fanoutAge                                                        distribution
 	timingMu                                                                      sync.Mutex
 	httpTiming                                                                    map[requestLabel]*distribution
 	recommendViews, recommendInteractions                                         uint64

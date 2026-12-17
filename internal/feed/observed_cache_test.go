@@ -139,3 +139,40 @@ func TestObservedCacheCountsKeysWithoutExposingIdentity(t *testing.T) {
 		t.Fatal("transport failure was counted as a cache miss", observed)
 	}
 }
+
+func TestDiscoverSourceBudgetAndViewerIsolation(t *testing.T) {
+	repo := &testRepo{videos: map[int64]domain.Video{}}
+	for i := int64(1); i <= 13; i++ {
+		v := video(i, i+1, 100-i)
+		repo.listed = append(repo.listed, v)
+		repo.videos[v.ID] = v
+	}
+	reads := map[string]int{}
+	gets := 0
+	cache := ObserveCache(NewMemoryCache(), func(_, op, _ string, n int) {
+		if op == "get" {
+			gets += n
+		}
+	})
+	engine := New(repo, cache, Config{OnSourceRead: func(category string, _ time.Duration, _ error) { reads[category]++ }})
+	for _, viewer := range []int64{9, 8, 0} {
+		clear(reads)
+		gets = 0
+		page, err := engine.Discover(t.Context(), viewer, "", 12)
+		if err != nil || len(page.Items) != 12 || page.Items[0].Reaction.Liked != (viewer == 9) {
+			t.Fatalf("viewer %d: %v", viewer, err)
+		}
+		expected := map[string]int{"content": 1}
+		if viewer != 0 {
+			expected["reactions"] = 1
+		}
+		wantKeys := 27
+		if viewer == 9 {
+			expected["index"], expected["author"], expected["count"] = 1, 1, 1
+			wantKeys++
+		}
+		if !reflect.DeepEqual(reads, expected) || gets != wantKeys {
+			t.Fatalf("viewer %d: reads %v keys %d", viewer, reads, gets)
+		}
+	}
+}

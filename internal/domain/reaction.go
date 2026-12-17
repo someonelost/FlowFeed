@@ -17,8 +17,11 @@ type ReactionCommand struct {
 	CompletedAt   int64  `json:"completed_at,omitempty"`
 }
 
-type ReactionCommands interface {
+type ReactionRequests interface {
 	AcceptReaction(context.Context, string, int64, int64, bool, string) (ReactionCommand, error)
 	ReactionCommand(context.Context, int64, string) (ReactionCommand, error)
+}
+type ReactionCommands interface {
+	ReactionRequests
 	ApplyReactionCommand(context.Context, Event) error
 }

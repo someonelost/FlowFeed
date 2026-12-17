@@ -2,7 +2,10 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { backup, growth, verify } from './strata.mjs'
 import { mixed } from './mixed.mjs'
 import { verifyWeb } from './build.mjs'
 
@@ -43,18 +46,68 @@ try {
   compose('up', '-d', '--pull', 'never', '--wait', '--wait-timeout', '150', 'mysql', 'redis', 'rabbitmq', 'kafka')
   compose('run', '--rm', '--no-deps', 'api', 'migrate')
   compose('up', '-d', '--pull', 'never', '--no-deps', 'api', 'worker', 'consumer', 'dispatcher')
-  const address = compose('port', 'api', '8080')
-  if (!/^127\.0\.0\.1:\d+$/.test(address) || address.endsWith(':8080')) throw Error('Unsafe API address')
-  const base = 'http://' + address
-  for (let i = 0; ; i++) {
-    if (await fetch(base + '/readyz', { signal: AbortSignal.timeout(2500) }).then(r => r.ok, () => false)) break
-    if (i >= 40) throw Error('API not ready')
-    await delay(1000)
+  async function waitReady() {
+    // A stopped container can acquire a different ephemeral host port on restart.
+    const address = compose('port', 'api', '8080')
+    if (!/^127\.0\.0\.1:\d+$/.test(address) || address.endsWith(':8080')) throw Error('Unsafe API address')
+    const base = 'http://' + address
+    console.log('Checking isolated API', address)
+    for (let i = 0; ; i++) {
+      if (await fetch(base + '/readyz', { signal: AbortSignal.timeout(2500) }).then(r => r.ok, () => false)) return base
+      if (i >= 40) throw Error('API not ready')
+      await delay(1000)
+    }
   }
+  const base = await waitReady()
+  await verify(compose, base)
   run('node', ['scripts/browser.test.mjs'], { env: { ...process.env, STRATA_TEST_PORT: new URL(base).port } })
   run('go', ['run', './cmd/smoke', '-base', base])
-  if (process.env.STRATA_MIXED_SECONDS) await mixed(base, Number(process.env.STRATA_MIXED_SECONDS))
+  if (process.env.STRATA_STEPS === '1') {
+    const url = base + '/api/v1/feed?mode=discover&limit=12'
+    const page = async () => {
+      const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(5000) })
+      if (!response.ok) throw Error('Latest page HTTP ' + response.status)
+      const items = (await response.json()).items
+      if (!items.length) throw Error('Expected published fixtures')
+      return items.map(item => item.video.id)
+    }
+    // Allow the last smoke write to outlive the five-second head cache.
+    await delay(6500)
+    const expected = await page()
+    const metrics = () => compose('exec', '-T', 'worker', 'wget', '-qO-', 'http://127.0.0.1:9091/metrics')
+    if (!/strata_task_completion_age_seconds_count\{task="fanout_batch"\} [1-9]/.test(metrics())) throw Error('Missing publication sample')
+    for (const workers of [10, 50, 100, 200]) {
+      const result = JSON.parse(run('go', ['run', './cmd/load', '-url', url, '-n', '600', '-c', String(workers), '-warmup', '4'], {
+        stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, STRATA_LOAD_TOKEN: '' },
+      }))
+      console.log(JSON.stringify({ workers, requests: result.requests, failed: result.failed, p50: result.p50_ms, p95: result.p95_ms, p99: result.p99_ms }))
+      if (result.failed) throw Error('Failed load step')
+    }
+    compose('pause', 'redis')
+    try {
+      if (String(await page()) !== String(expected)) throw Error('Redis fallback changed page')
+    } finally { compose('unpause', 'redis') }
+    if (String(await page()) !== String(expected)) throw Error('Redis recovery changed page')
+    console.log('PASS Redis outage and recovery', expected.length, 'latest items')
+    await mixed(base, Number(process.env.STRATA_MIXED_SECONDS || 2), async check => {
+      compose('pause', 'worker')
+      try { await check() } finally { compose('unpause', 'worker') }
+    })
+    if (!/strata_task_completion_age_seconds_count\{task="reaction"\} [1-9]/.test(metrics())) throw Error('Missing reaction sample')
+    console.log('PASS pending command recovered after Worker pause')
+  } else if (process.env.STRATA_MIXED_SECONDS) await mixed(base, Number(process.env.STRATA_MIXED_SECONDS))
   if (minutes) await soak(base, minutes)
+  if (process.env.STRATA_STEPS === '1') {
+    growth(compose)
+    const scratch = mkdtempSync(join(tmpdir(), 'strata-backup-check-'))
+    try {
+      const dir = await backup(compose, scratch)
+      run('docker', ['run', '--rm', '--pull', 'never', '--network', 'none', '--mount', 'type=bind,src=' + dir + ',dst=/backup,readonly',
+        '-w', '/backup', image, 'sh', '-ec', 'sha256sum -c SHA256SUMS; grep -q "INSERT INTO .*videos" strata.sql; tar -tf media.tar | grep -q webm'])
+      await verify(compose, await waitReady())
+      console.log('PASS disposable backup and restart')
+    } finally { rmSync(scratch, { recursive: true, force: true }) }
+  }
 } finally {
   compose('down', '--volumes', '--timeout', '20')
   run('docker', ['image', 'rm', image])

@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"strconv"
 
 	"strata/internal/domain"
@@ -12,11 +11,7 @@ func (s *Service) PublicProfile(ctx context.Context, target, viewer int64) (doma
 	if target < 1 || viewer < 0 {
 		return domain.UserProfile{}, domain.ErrInvalid
 	}
-	repo, ok := s.repo.(domain.CommunityRepository)
-	if !ok {
-		return domain.UserProfile{}, errors.New("community repository unavailable")
-	}
-	profile, err := repo.PublicProfile(ctx, target, viewer)
+	profile, err := s.repo.PublicProfile(ctx, target, viewer)
 	profile.User = publicUser(profile.User)
 	return profile, err
 }
@@ -34,16 +29,12 @@ func (s *Service) Connections(ctx context.Context, target, viewer int64, kind, c
 			return page, invalid("connection cursor")
 		}
 	}
-	repo, ok := s.repo.(domain.CommunityRepository)
-	if !ok {
-		return page, errors.New("community repository unavailable")
-	}
 	// An empty relation page must not make a missing account look like an
 	// existing account with zero followers.
 	if _, err := s.repo.User(ctx, target); err != nil {
 		return page, err
 	}
-	items, err := repo.UserConnections(ctx, target, viewer, kind, after, limit+1)
+	items, err := s.repo.UserConnections(ctx, target, viewer, kind, after, limit+1)
 	if err != nil {
 		return page, err
 	}
@@ -59,4 +50,20 @@ func (s *Service) Connections(ctx context.Context, target, viewer int64, kind, c
 		page.Items = items
 	}
 	return page, nil
+}
+
+// UserSummary serves the compact profile used by the original user endpoint.
+func (s *Service) UserSummary(ctx context.Context, id int64) (domain.User, int64, error) {
+	if id <= 0 {
+		return domain.User{}, 0, domain.ErrInvalid
+	}
+	user, err := s.repo.User(ctx, id)
+	if err != nil {
+		return domain.User{}, 0, err
+	}
+	followers, err := s.repo.FollowerCount(ctx, id)
+	if err != nil {
+		return domain.User{}, 0, err
+	}
+	return publicUser(user), followers, nil
 }

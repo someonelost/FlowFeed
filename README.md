@@ -42,6 +42,10 @@ docker compose --profile app --profile observability up -d --no-build
 | [RabbitMQ](http://localhost:15672) | 观察任务、重试与死信队列 |
 | [OpenAPI](docs/openapi.yaml) · [接口约定](docs/contracts.md) | HTTP 端点、游标、幂等和错误处理 |
 
+## 日常使用与演示
+
+已有容器可用 `node scripts/strata.mjs start` 恢复运行，首次安装或升级仍按上节操作。执行 `node scripts/strata.mjs status` 检查依赖，执行 `node scripts/strata.mjs verify` 核对本地源码、构建包和运行版本。[复测、备份和演示指南](docs/release-check.md) 列出完整操作和实测边界。
+
 ## 开发与验证
 
 ```powershell

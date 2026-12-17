@@ -2,7 +2,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
-export async function mixed(base, seconds) {
+export async function mixed(base, seconds, pauseWorker) {
   if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/.test(base) || new URL(base).port === '8080' ||
       !Number.isInteger(seconds) || seconds < 1 || seconds > 180) throw Error('Invalid disposable mixed test settings')
   let token
@@ -20,6 +20,22 @@ export async function mixed(base, seconds) {
   token = (await call('/auth/login', credentials)).token
   const id = (await call('/feed?mode=discover&limit=1')).items[0]?.video.id
   if (!id) throw Error('Publish a test video first')
+  if (pauseWorker) {
+    let command
+    await pauseWorker(async () => {
+      command = (await call('/videos/' + id + '/reactions/favorite', { active: true, request_id: randomUUID() }, 'PUT')).command.id
+      await delay(1500)
+      if ((await call('/reaction-commands/' + command)).status !== 'pending') throw Error('Expected pending command')
+    })
+    await waitApplied(command)
+  }
+  async function waitApplied(command) {
+    for (let i = 0; i < 40; i++) {
+      if ((await call('/reaction-commands/' + command)).status === 'applied') return
+      await delay(500)
+    }
+    throw Error('Reaction did not converge')
+  }
   const times = [], started = performance.now()
   let last, windowStart = 0
   const quantile = (sorted, p) => Number(sorted[Math.ceil(p * sorted.length) - 1].toFixed(2))
@@ -51,13 +67,7 @@ export async function mixed(base, seconds) {
     }
   }
   const elapsed = performance.now() - started
-  for (let i = 0; i < 40; i++) {
-    if ((await call('/reaction-commands/' + last)).status === 'applied') {
-      times.sort((a, b) => a - b)
-      console.log(JSON.stringify({ requests: times.length, elapsed_ms: Math.round(elapsed), p50_ms: quantile(times, .5), p95_ms: quantile(times, .95), p99_ms: quantile(times, .99), last_command: 'applied' }))
-      return
-    }
-    await delay(500)
-  }
-  throw Error('Last reaction did not converge')
+  await waitApplied(last)
+  times.sort((a, b) => a - b)
+  console.log(JSON.stringify({ requests: times.length, elapsed_ms: Math.round(elapsed), p50_ms: quantile(times, .5), p95_ms: quantile(times, .95), p99_ms: quantile(times, .99), last_command: 'applied' }))
 }

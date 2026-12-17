@@ -22,7 +22,7 @@ func (r *communityStub) User(context.Context, int64) (domain.User, error) {
 	if r.missing {
 		return domain.User{}, domain.ErrNotFound
 	}
-	return domain.User{ID: 2}, nil
+	return domain.User{ID: 2, PasswordHash: "private"}, nil
 }
 func (r *communityStub) PublicProfile(_ context.Context, target, viewer int64) (domain.UserProfile, error) {
 	r.viewer = viewer
@@ -73,5 +73,22 @@ func TestCommunityRejectsInvalidParametersBeforePersistence(t *testing.T) {
 		if _, err := s.Connections(context.Background(), c.target, c.viewer, c.kind, "", c.limit); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("case=%+v err=%v", c, err)
 		}
+	}
+}
+
+func (r *communityStub) FollowerCount(context.Context, int64) (int64, error) {
+	return r.profile.FollowerCount, nil
+}
+
+func TestUserSummary(t *testing.T) {
+	r := &communityStub{profile: domain.UserProfile{FollowerCount: 3}}
+	s := testService(r)
+	user, count, err := s.UserSummary(t.Context(), 2)
+	if err != nil || count != 3 || user.ID != 2 || user.PasswordHash != "" {
+		t.Fatalf("summary: %+v %d %v", user, count, err)
+	}
+	r.missing = true
+	if _, _, err = s.UserSummary(t.Context(), 2); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatal(err)
 	}
 }

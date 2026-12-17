@@ -81,6 +81,23 @@ func (m *Metrics) ObserveRecommendation(watched time.Duration, viewed, interacte
 	}
 }
 
+// ObserveTaskCompletion samples successful deliveries, including redeliveries.
+// Each fanout batch retains the publication timestamp of the root event.
+func (m *Metrics) ObserveTaskCompletion(kind string, occurredMS int64, now time.Time) {
+	if occurredMS <= 0 || occurredMS > now.UnixMilli() {
+		return
+	}
+	age := now.Sub(time.UnixMilli(occurredMS))
+	m.timingMu.Lock()
+	defer m.timingMu.Unlock()
+	switch kind {
+	case "reaction.requested":
+		m.reactionAge.observe(age)
+	case "video.published":
+		m.fanoutAge.observe(age)
+	}
+}
+
 func histogram(w io.Writer, name, labels string, d distribution) {
 	for i, bound := range latencyBounds {
 		fmt.Fprintf(w, "%s_bucket{%sle=%q} %d\n", name, labels, strconv.FormatFloat(float64(bound)/1000, 'f', -1, 64), d.Buckets[i])
@@ -109,6 +126,7 @@ func (m *Metrics) writeObservability(w io.Writer) {
 	for label, value := range m.httpTiming {
 		rows = append(rows, timing{label, *value})
 	}
+	reaction, fanout := m.reactionAge, m.fanoutAge
 	watched, views, interactions := m.recommendedWatch, m.recommendViews, m.recommendInteractions
 	startup, stall, frames, dropped, failures := m.startup, m.stall, m.frames, m.dropped, m.playbackErrors
 	m.timingMu.Unlock()
@@ -121,6 +139,11 @@ func (m *Metrics) writeObservability(w io.Writer) {
 	fmt.Fprintln(w, "# TYPE strata_http_duration_seconds histogram")
 	for _, row := range rows {
 		histogram(w, "strata_http_duration_seconds", "route="+strconv.Quote(row.Label.Route)+",status="+strconv.Quote(row.Label.Status)+",", row.Distribution)
+	}
+	if reaction.Count+fanout.Count > 0 {
+		fmt.Fprintln(w, "# TYPE strata_task_completion_age_seconds histogram")
+		histogram(w, "strata_task_completion_age_seconds", `task="reaction",`, reaction)
+		histogram(w, "strata_task_completion_age_seconds", `task="fanout_batch",`, fanout)
 	}
 	fmt.Fprintln(w, "# TYPE strata_recommendation_watch_seconds histogram")
 	histogram(w, "strata_recommendation_watch_seconds", "", watched)

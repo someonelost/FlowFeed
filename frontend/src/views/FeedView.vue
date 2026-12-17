@@ -46,6 +46,10 @@ const emptyTitle = computed(() => {
 })
 const atEnd = computed(() => !hasMore.value && index.value + 1 >= items.value.length)
 const clean = ref(false)
+const finished = ref(false)
+const position = computed(() => String(feed.offset.value + index.value + 1).padStart(2, '0'))
+const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+const previewVideo = !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType ?? '')
 const wide = ref(false)
 const aspect = ref(9 / 16)
 const tint = ref('')
@@ -102,6 +106,7 @@ function commentCountChanged(delta: number): void {
 watch(() => current.value?.video.id, () => {
   closeMenu()
   commentsOpen.value = false
+  finished.value = false
   tint.value = ''
   if (!current.value) clean.value = false
 })
@@ -137,29 +142,31 @@ onBeforeUnmount(() => {
         @pointerdown="gesture.start" @pointermove="gesture.move" @pointerup="gesture.finish"
         @pointercancel="gesture.finish" @lostpointercapture.self="gesture.finish" @pointerleave="gesture.finish"
         @click.capture="gesture.click" @wheel="gesture.wheel">
-        <div v-if="!clean && !commentsOpen" class="channel-stamp">
+        <div v-if="!clean && !commentsOpen && (desktop || mode === 'hot')" class="channel-stamp">
           <span class="signal" aria-hidden="true"></span>{{ channel }}
           <b v-if="mode === 'hot'">#{{ feed.offset.value + index + 1 }}</b>
         </div>
         <div v-if="!clean && desktop && !commentsOpen" class="transport" aria-label="切换作品">
           <button aria-label="上一条" :disabled="!index" @click="advance(-1)"><Icon name="ChevronDown" /></button>
-          <output>{{ String(feed.offset.value + index + 1).padStart(2,'0') }}</output>
+          <output aria-label="当前作品序号">{{ position }}</output>
           <button :aria-label="atEnd ? '刷新列表' : '下一条'" @click="atEnd ? feed.reset() : advance(1)">
             <Icon :name="atEnd ? 'RefreshCw' : 'ChevronDown'" />
           </button>
         </div>
-        <div v-if="atEnd && !clean && !commentsOpen && !error" class="end-mark">
-          已到底 <button class="text-button" @click="feed.reset()">刷新</button>
+        <div v-if="finished && !clean && !commentsOpen && !error" class="end-mark">
+          <button v-if="!atEnd" :disabled="loading" @click="advance(1)">下一条 <Icon name="ChevronDown" /></button>
+          <RouterLink v-else-if="mode === 'feed'" to="/latest">浏览最新作品</RouterLink>
+          <button v-else :disabled="loading" @click="feed.reset()"><Icon name="RefreshCw" /> 刷新列表</button>
         </div>
         <div v-for="{ card, at, slot } in slides" :key="card.video.id" class="film"
           :class="slot === 1 ? 'watch-stage' : slot === 0 ? 'left' : 'right'">
           <VideoPlayer v-if="slot === 1" ref="players"
             :recommended="mode === 'feed' && card.video.id !== Number(route.query.video)"
             :card="card" :resume="feed.resume.value" :active="!ui.authOpen && !commentsOpen" :muted="muted"
-            @muted="muted = $event" @frame="frame" />
+            @finished="finished = $event" @muted="muted = $event" @frame="frame" />
           <button v-else class="wing" :aria-label="'切换到 ' + card.video.title" @click="feed.select(at)">
             <img v-if="card.video.cover_path" :src="card.video.cover_path" alt="" draggable="false">
-            <video v-else :src="card.video.media_path" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>
+            <video v-else-if="previewVideo" :src="card.video.media_path" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>
             <span><em>{{ slot === 0 ? '上一条' : '接下来' }}</em><strong>{{ card.video.title }}</strong><small>@{{ card.author.display_name || card.author.username }}</small></span>
           </button>
         </div>
@@ -191,7 +198,7 @@ onBeforeUnmount(() => {
 }
 .feed-view::before {
   content: ""; position: absolute; inset: 0; z-index: -1;
-  background: radial-gradient(ellipse at 50% 36%, color-mix(in srgb, var(--tint) 54%, #06111a), #080e16 72%);
+  background: radial-gradient(ellipse at 50% 36%, color-mix(in srgb, var(--tint) 32%, #06111a), #080e16 72%);
   mask-image: linear-gradient(#000, #000 52%, transparent);
 }
 .feed-workspace { display: flex; height: 100%; }
@@ -249,9 +256,9 @@ onBeforeUnmount(() => {
 .clean .film { --y: 0px; --corners: none; }
 .clean .film::before, .clean .film::after { display: none; }
 .tools-menu { position: absolute; top: 14px; right: 3%; z-index: 6; }
-.tools-menu summary { display: grid; place-items: center; width: 40px; height: 36px; font-size: 21px; background: #06101696; cursor: pointer; border-radius: 6px; }
+.tools-menu summary { display: grid; place-items: center; width: 44px; height: 44px; font-size: 21px; background: #061016bf; border: 1px solid var(--rim); cursor: pointer; border-radius: 50%; }
 .tools-menu summary::-webkit-details-marker { display: none; }
-.tools-menu div { position: absolute; right: 0; top: 40px; display: grid; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.tools-menu div { position: absolute; right: 0; top: 48px; display: grid; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .tools-menu button, .tools-menu a { display: flex; align-items: center; gap: 10px; white-space: nowrap; padding: 11px 15px; min-height: 44px; border: 0; background: none; font-size: 14px; }
 .tools-menu .up { transform: rotate(180deg); }
 .tools-menu button:hover, .tools-menu a:hover { background: var(--accent-soft); color: var(--accent); }
@@ -306,7 +313,7 @@ onBeforeUnmount(() => {
   background: radial-gradient(ellipse at 50% 90%, color-mix(in srgb, var(--tint) 38%, transparent), transparent 56%);
 }
 .light-field::before {
-  background-image: radial-gradient(#a6d9e433 .8px, transparent 1px);
+  background-image: radial-gradient(#a6d9e423 .8px, transparent 1px);
   background-size: 22px 22px;
   mask-image: linear-gradient(90deg,#000,transparent 38%,transparent 62%,#000);
 }
@@ -325,13 +332,18 @@ onBeforeUnmount(() => {
   width: 21px; height: 14px; transform: skew(-22deg);
   background: linear-gradient(90deg,var(--accent) 25%,transparent 25% 37%,#67f6e4a8 37% 62%,transparent 62% 75%,#67f6e452 75%);
 }
-.transport { left: 50%; translate: -50% 0; bottom: 0; gap: 15px; }
-.transport output { font: 600 13px ui-monospace,monospace; letter-spacing: 2px; color: var(--accent); }
+.transport { left: 50%; translate: -50% 0; bottom: 0; gap: 8px; }
+.transport output { display: flex; align-items: center; gap: 10px; font: 600 13px ui-monospace,monospace; letter-spacing: 2px; color: var(--accent); }
+.transport output::before, .transport output::after { content: ''; width: 36px; height: 1px; background: linear-gradient(90deg, transparent, #62e5d588); }
+.transport output::after { rotate: 180deg; }
 .transport button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; font-size: 22px; }
 .transport button:hover:enabled { color: var(--accent); }
 .transport button:first-child svg { transform: rotate(90deg); }
 .transport button:last-child svg { transform: rotate(-90deg); }
-.end-mark { right: calc(3% + 55px); top: 14px; background: #080e16d9; padding: 9px 14px; border-radius: 40px; }
+.end-mark { right: calc(3% + 55px); top: 14px; }
+.end-mark > * { display: flex; align-items: center; justify-content: center; min-height: 44px; gap: 7px; background: #061016ee; border: 1px solid #63f5df66; padding-inline: 16px; color: var(--accent); border-radius: 24px; }
+.end-mark > :hover { background: var(--accent); color: #071518; }
+.wing:not(:has(img,video)) { background: linear-gradient(145deg,var(--surface),var(--accent-soft)); }
 .wing em { font-size: 12px; color: var(--accent); font-style: normal; margin-bottom: 6px; }
 .wing:focus-visible { outline-offset: -6px; }
 .film-loader {
@@ -353,7 +365,8 @@ onBeforeUnmount(() => {
 }
 @media (max-width:920px), (max-height:600px) {
   .channel-stamp { top: 9px; left: 10px; background: #050709ad; padding: 8px 12px; border-radius: 5px; font-size: 12px; gap: 8px; }
-  .end-mark { top: 8px; right: 58px; font-size: 12px; gap: 6px; }
+  .end-mark { top: 8px; right: 64px; font-size: 13px; }
+  .watch-layout:has(.end-mark) .channel-stamp { display: none; }
   .signal { width: 14px; height: 11px; }
   .light-field::after { display: none; }
 }

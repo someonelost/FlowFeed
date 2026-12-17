@@ -2,6 +2,20 @@
 
 更新于 2026-12-16。维护是显式运行的辅助命令，不在 API 启动时自动删除历史数据；默认仅预览。
 
+## 数据增长巡检
+
+每周在相近业务时段运行 `node scripts/strata.mjs growth`，保留时间、各表估算行数和 MiB。InnoDB 统计可能滞后，估算为零也不能当作空表。容量变化同时结合媒体卷与磁盘余量判断。
+
+| 区域 | 增长时先查 | 处理边界 |
+|---|---|---|
+| feed_inbox | 作者发布频率、失效关系、已下架作品 | 先只读统计，不批量删除历史收件箱 |
+| behavior_events、heat_buckets、behavior_contribution_windows | 行为速率和分区积压 | 使用已有保留策略预览，确认恢复窗口后再决定是否执行 |
+| outbox、consumer_inbox、reaction_commands、publish_requests | 终态失败、重试、积压和回执重放范围 | 保留幂等身份，禁止按年龄直接清空。Outbox 仅对符合条件的载荷压缩 |
+| sessions、realtime_events | 到期量和客户端重新连接窗口 | 默认预览，不自动清理活动会话 |
+| media_assets、upload_sessions | 未完成上传、删除时间、仍公开的引用 | 分开核对文件、账本与媒体预算，保留时间不明的旧资源 |
+
+若连续两周增长，按近两次采样差值估算剩余空间能覆盖的周数，先复核数据源、磁盘和备份空间，再安排维护窗口。本轮未调整保留时长或执行删除。
+
 ## 媒体回收和收件箱统计
 
 升级前备份数据库、迁移账本与同一时点的媒体卷。通过既有 migrate 命令应用 [016](../migrations/016_retired_media.sql)。`videos.deleted_at` 记录首次软删除时间，旧记录默认 0，不能据此推算删除日期。`media_assets.retired_at` 保存上一次回收覆盖的删除截止时间，让同一路径后续重新上传时不受旧引用永久阻挡。

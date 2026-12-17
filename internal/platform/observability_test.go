@@ -48,3 +48,31 @@ func TestConcurrentObservabilityHasBoundedSeriesAndAccurateCounts(t *testing.T) 
 		t.Fatalf("observed %d", count)
 	}
 }
+
+func TestCompletionAgeAndRecommendationDenominators(t *testing.T) {
+	m := &Metrics{}
+	end := time.UnixMilli(10000)
+	m.ObserveTaskCompletion("video.published", 7500, end)
+	m.ObserveTaskCompletion("reaction.requested", 9000, end)
+	m.ObserveTaskCompletion("reaction.requested", 10001, end)
+	m.ObserveTaskCompletion("unbounded", 9000, end)
+	m.ObserveRecommendation(0, false, false)
+	m.ObserveRecommendation(3*time.Second, true, true)
+	w := httptest.NewRecorder()
+	m.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	for _, want := range []string{
+		`strata_task_completion_age_seconds_sum{task="fanout_batch"} 2.5`,
+		`strata_task_completion_age_seconds_count{task="reaction"} 1`,
+		`strata_recommendation_watch_seconds_count 2`,
+		`strata_recommendation_watch_seconds_sum 3`,
+		`strata_recommendation_views_total 1`,
+		`strata_recommendation_interactions_total 1`,
+	} {
+		if !strings.Contains(w.Body.String(), want+"\n") {
+			t.Error("missing", want)
+		}
+	}
+	if strings.Contains(w.Body.String(), "unbounded") {
+		t.Error("unexpected task label")
+	}
+}

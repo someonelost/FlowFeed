@@ -78,22 +78,14 @@ func (s *Service) SubmitReaction(ctx context.Context, actor, videoID int64, kind
 	if videoID <= 0 || (kind != "like" && kind != "favorite") || !validBehaviorID(requestID) {
 		return domain.ReactionCommand{}, invalid("reaction command")
 	}
-	commands, ok := s.repo.(domain.ReactionCommands)
-	if !ok {
-		return domain.ReactionCommand{}, domain.ErrInvalid
-	}
-	return commands.AcceptReaction(ctx, kind, actor, videoID, active, requestID)
+	return s.repo.AcceptReaction(ctx, kind, actor, videoID, active, requestID)
 }
 
 func (s *Service) ReactionCommand(ctx context.Context, actor int64, id string) (domain.ReactionCommand, error) {
 	if err := checkActor(actor); err != nil {
 		return domain.ReactionCommand{}, err
 	}
-	commands, ok := s.repo.(domain.ReactionCommands)
-	if !ok {
-		return domain.ReactionCommand{}, domain.ErrInvalid
-	}
-	return commands.ReactionCommand(ctx, actor, id)
+	return s.repo.ReactionCommand(ctx, actor, id)
 }
 
 func (s *Service) CreateComment(ctx context.Context, actor, videoID int64, body, requestID string) (domain.Comment, error) {
