@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"strata/internal/domain"
 	"github.com/segmentio/kafka-go"
+	"strata/internal/domain"
 )
 
 // DispatchObservation contains bounded labels only. OnObservation can be called
@@ -49,7 +49,7 @@ func (c DispatcherConfig) normalized() (DispatcherConfig, error) {
 }
 
 // RunDispatcher preserves the original entrypoint and uses one lane per broker.
-func RunDispatcher(ctx context.Context, repo domain.Repository, rabbit *RabbitPublisher, kafkaWriter *kafka.Writer) error {
+func RunDispatcher(ctx context.Context, repo domain.OutboxStore, rabbit *RabbitPublisher, kafkaWriter *kafka.Writer) error {
 	return RunDispatcherWithConfig(ctx, repo, rabbit, kafkaWriter, DispatcherConfig{})
 }
 
@@ -57,7 +57,7 @@ func RunDispatcher(ctx context.Context, repo domain.Repository, rabbit *RabbitPu
 // each own a publisher/channel; Kafka's writer supports concurrent writes.
 // Target-specific claims are required: an old repository fails explicitly rather
 // than silently leasing and delaying another broker's events.
-func RunDispatcherWithConfig(ctx context.Context, repo domain.Repository, rabbit *RabbitPublisher, kafkaWriter *kafka.Writer, cfg DispatcherConfig) error {
+func RunDispatcherWithConfig(ctx context.Context, repo domain.OutboxStore, rabbit *RabbitPublisher, kafkaWriter *kafka.Writer, cfg DispatcherConfig) error {
 	if rabbit == nil || kafkaWriter == nil {
 		return fmt.Errorf("dispatcher requires both publishers")
 	}

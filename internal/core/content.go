@@ -126,3 +126,40 @@ func (s *Service) DeleteComment(ctx context.Context, actor, commentID int64) err
 	}
 	return s.repo.DeleteComment(ctx, commentID, actor)
 }
+
+// ListComments only fetches public authors for visible rows, excluding the lookahead.
+func (s *Service) ListComments(ctx context.Context, videoID int64, cursor domain.Cursor, limit int) ([]domain.Comment, map[int64]domain.User, bool, error) {
+	if videoID <= 0 || limit < 1 || limit > 50 {
+		return nil, nil, false, domain.ErrInvalid
+	}
+	rows, err := s.repo.Comments(ctx, videoID, cursor, limit+1)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	more := len(rows) > limit
+	if more {
+		rows = rows[:limit]
+	}
+	authors := make(map[int64]domain.User)
+	if len(rows) == 0 {
+		return []domain.Comment{}, authors, false, nil
+	}
+	ids := make([]int64, 0, len(rows))
+	seen := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		if !seen[row.AuthorID] {
+			seen[row.AuthorID] = true
+			ids = append(ids, row.AuthorID)
+		}
+	}
+	users, err := s.repo.Users(ctx, ids)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	for _, id := range ids {
+		if u, ok := users[id]; ok {
+			authors[id] = publicUser(u)
+		}
+	}
+	return rows, authors, more, nil
+}

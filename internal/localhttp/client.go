@@ -98,3 +98,15 @@ func NewClient(timeout time.Duration, connections int) *http.Client {
 		IdleConnTimeout: 30 * time.Second, ResponseHeaderTimeout: timeout}
 	return &http.Client{Transport: &transport{t}, Timeout: timeout, CheckRedirect: CheckRedirect}
 }
+
+// TestURL requires an explicit loopback port and excludes the daily API.
+func TestURL(raw string) (*url.URL, error) {
+	u, err := ValidateURL(raw)
+	if err != nil {
+		return nil, err
+	}
+	if port, err := strconv.Atoi(u.Port()); err != nil || port < 1024 || port == 8080 {
+		return nil, errors.New("use an isolated API port >=1024; 8080 is reserved")
+	}
+	return u, nil
+}

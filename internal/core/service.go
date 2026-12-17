@@ -17,14 +17,14 @@ type Config struct {
 }
 
 type Service struct {
-	repo             domain.Repository
+	repo             domain.RequestStore
 	now              func() time.Time
 	ttl              time.Duration
 	iterations       int
 	onCleanupFailure func(string)
 }
 
-func New(repo domain.Repository, cfg Config) *Service {
+func New(repo domain.RequestStore, cfg Config) *Service {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}

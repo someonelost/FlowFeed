@@ -68,6 +68,7 @@ func TestCommentAuthorsAreBatchedAndPublic(t *testing.T) {
 	s, _, base, _ := testServer(t)
 	r := &detailRepository{httpRepository: base}
 	s.Repo = r
+	s.Core = core.New(r, core.Config{})
 	response := request(s.Handler(), "GET", "/api/v1/videos/42/comments", "", "", "", false)
 	if response.Code != 200 || r.authorBatches != 1 {
 		t.Fatalf("comment authors: status=%d batches=%d", response.Code, r.authorBatches)

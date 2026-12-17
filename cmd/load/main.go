@@ -46,7 +46,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	var urls urlsFlag
 	fs := flag.NewFlagSet("load", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.Var(&urls, "url", "GET loopback URL; repeat for round-robin targets (default http://localhost:8080/api/v1/feed?limit=12)")
+	fs.Var(&urls, "url", "required isolated loopback URL, excluding 8080; repeat for round-robin targets")
 	fs.IntVar(&c.Requests, "n", 200, "request limit 1..100000; default 100000 in duration mode")
 	fs.IntVar(&c.Workers, "c", 8, "concurrency 1..200")
 	fs.DurationVar(&c.Duration, "duration", 0, "measurement scheduling duration up to 10m; zero uses request count")
@@ -73,7 +73,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 		}
 	}
 	if len(urls) == 0 {
-		urls = []string{"http://localhost:8080/api/v1/feed?limit=12"}
+		return c, errors.New("supply -url for an isolated test API")
 	}
 	c.URLs = urls
 	if !set["token"] {
@@ -88,7 +88,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 		return c, errors.New("invalid Bearer token")
 	}
 	for index, raw := range c.URLs {
-		if _, err := localhttp.ValidateURL(raw); err != nil {
+		if _, err := localhttp.TestURL(raw); err != nil {
 			return c, fmt.Errorf("target %d: %w", index+1, err)
 		}
 	}

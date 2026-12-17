@@ -42,6 +42,15 @@ async function renderFeed(path = '/') {
   return wrapper
 }
 
+it('offers chronological browsing without silently recycling exhausted recommendations', async () => {
+  vi.mocked(api).mockResolvedValue({ items: [], has_more: false })
+  const wrapper = await renderFeed()
+  expect(wrapper.get('.feed-empty').text()).toContain('近期看过')
+  expect(wrapper.get('.feed-empty a').attributes('href')).toBe('/latest')
+  expect(api).toHaveBeenCalledTimes(1)
+  wrapper.unmount()
+})
+
 it('uses the private card state without fetching the profile for each author', async () => {
   vi.mocked(api).mockResolvedValue({ items: [{ ...card, reaction: { ...card.reaction, following: true } }], has_more: false })
   const wrapper = await renderFeed()

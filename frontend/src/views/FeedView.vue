@@ -126,6 +126,7 @@ onBeforeUnmount(() => {
       <Icon name="Play" />
       <h1>{{ loading ? '正在加载…' : error ? '暂时没能加载作品' : hasMore ? '这一页没有可展示的作品' : emptyTitle }}</h1>
       <p v-if="error">{{ error }}</p>
+      <p v-else-if="mode === 'feed' && !hasMore">推荐会跳过近期看过的作品。想重温之前的内容，可以按发布时间浏览。</p>
       <button v-if="error" class="button primary" :disabled="loading" @click="feed.retry()">{{ expired ? '刷新列表' : '重新加载' }}</button>
       <button v-else-if="hasMore && !loading" class="button primary" @click="feed.loadMore()">继续加载</button>
       <RouterLink v-else-if="!loading" class="button primary" :to="mode === 'latest' ? '/publish' : '/latest'">{{ mode === 'latest' ? '发布第一条作品' : '浏览最新作品' }}</RouterLink>

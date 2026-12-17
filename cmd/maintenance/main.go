@@ -28,6 +28,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	apply := flags.Bool("apply", false, "apply changes; default only previews one bounded batch per area")
 	retired := flags.Bool("retired-media", false, "preview media whose last publication was deleted at least 168h ago; -apply removes files")
+	unknown := flags.Bool("unknown-media-stats", false, "read-only totals for protected files blocked by missing deletion dates")
 	inbox := flags.Bool("inbox-stats", false, "count stale inbox rows, read only")
 	importMedia := flags.Bool("import-media", false, "inspect the local media directory; with -apply, adopt untracked files")
 	retain := flags.Duration("retain", 7*24*time.Hour, "historical-data retention, minimum 48h")
@@ -43,7 +44,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if flags.NArg() != 0 || *retain < 48*time.Hour || *batch < 1 || *batch > 1000 || *batches < 1 || *batches > 100 || *timeout <= 0 || *timeout > 30*time.Minute {
 		return fmt.Errorf("invalid maintenance bounds: retain>=48h, batch=1..1000, batches=1..100, timeout=(0,30m]")
 	}
-	if (*inbox && (*apply || *retired || *importMedia)) || (*retired && (*importMedia || *retain < store.MediaRetention)) {
+	if (*unknown && (*apply || *inbox || *retired || *importMedia)) || (*inbox && (*apply || *retired || *importMedia)) || (*retired && (*importMedia || *retain < store.MediaRetention)) {
 		return fmt.Errorf("choose one maintenance mode; inbox stats are read only and retired media require retention >=168h")
 	}
 	ctx, stop := platform.Context()
@@ -59,11 +60,18 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer db.Close()
-	if *inbox || *retired {
+	if *inbox || *retired || *unknown {
 		if err = platform.CheckSchema(ctx, db); err != nil {
 			return err
 		}
 		repo := store.New(db)
+		if *unknown {
+			stats, err := repo.UnknownDeletionStats(ctx)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(stdout).Encode(stats)
+		}
 		if *inbox {
 			stats, err := repo.InboxStats(ctx)
 			if err != nil {

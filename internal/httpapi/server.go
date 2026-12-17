@@ -28,7 +28,7 @@ import (
 )
 
 type Server struct {
-	Repo           domain.Repository
+	Repo           domain.APIStore
 	Core           *core.Service
 	Feed           *feed.Engine
 	Media          media.Store

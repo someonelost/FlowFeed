@@ -13,12 +13,12 @@ import (
 )
 
 type Processor struct {
-	repo   domain.Repository
+	repo   domain.TaskStore
 	engine *Engine
 	cfg    Config
 }
 
-func NewProcessor(repo domain.Repository, engine *Engine, cfg Config) *Processor {
+func NewProcessor(repo domain.TaskStore, engine *Engine, cfg Config) *Processor {
 	return &Processor{repo, engine, defaults(cfg)}
 }
 
@@ -185,12 +185,12 @@ func (p *Processor) backfill(ctx context.Context, event domain.Event) error {
 }
 
 type BehaviorProcessor struct {
-	repo  domain.Repository
+	repo  domain.BehaviorStore
 	cache Cache
 	now   func() time.Time
 }
 
-func NewBehaviorProcessor(repo domain.Repository, cache Cache) *BehaviorProcessor {
+func NewBehaviorProcessor(repo domain.BehaviorStore, cache Cache) *BehaviorProcessor {
 	return &BehaviorProcessor{repo: repo, cache: cache, now: time.Now}
 }
 func (p *BehaviorProcessor) Handle(ctx context.Context, event domain.Event) error {

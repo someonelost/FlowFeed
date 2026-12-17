@@ -21,6 +21,23 @@ const retiredWhere = `a.protected=TRUE AND a.released_at=0 AND a.created_at<=?
     AND (EXISTS(SELECT 1 FROM videos v WHERE v.media_path=a.path AND v.deleted_at>a.retired_at)
         OR EXISTS(SELECT 1 FROM videos v WHERE v.cover_path=a.path AND v.deleted_at>a.retired_at))`
 
+// UnknownDeletionReport is informational only. Missing dates never imply eligibility.
+type UnknownDeletionReport struct {
+	Files int64 `json:"blocked_files"`
+	Bytes int64 `json:"blocked_bytes"`
+}
+
+func (s *Store) UnknownDeletionStats(ctx context.Context) (UnknownDeletionReport, error) {
+	var report UnknownDeletionReport
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(a.size),0)
+ FROM media_assets a WHERE a.protected=TRUE AND a.released_at=0
+ AND (EXISTS(SELECT 1 FROM videos WHERE media_path=a.path AND status='deleted' AND deleted_at=0)
+   OR EXISTS(SELECT 1 FROM videos WHERE cover_path=a.path AND status='deleted' AND deleted_at=0))
+ AND NOT EXISTS(SELECT 1 FROM videos WHERE media_path=a.path AND status<>'deleted')
+ AND NOT EXISTS(SELECT 1 FROM videos WHERE cover_path=a.path AND status<>'deleted')`).Scan(&report.Files, &report.Bytes)
+	return report, err
+}
+
 type RetiredReport struct {
 	Apply      bool  `json:"apply"`
 	CutoffMS   int64 `json:"cutoff_ms"`

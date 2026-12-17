@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { api, ApiError } from '../api'
+import { useActivityStore } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
 import MessagesView from './MessagesView.vue'
 import type { DirectMessage } from '../types'
@@ -23,6 +24,27 @@ function response(path: string): unknown {
   return { items: [], has_more: false, next_before_id: 0 }
 }
 const render = () => mount(MessagesView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
+
+it('does not cancel an in-flight peer profile on realtime reconnect', async () => {
+  let resolveProfile!: () => void
+  let signal: AbortSignal | undefined
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path.endsWith('/profile')) {
+      signal = options?.signal ?? undefined
+      await new Promise<void>(resolve => { resolveProfile = resolve })
+    }
+    return response(path) as never
+  })
+  const wrapper = render()
+  useActivityStore().messageVersion++
+  await flushPromises()
+  expect(signal?.aborted).toBe(false)
+  resolveProfile()
+  await flushPromises()
+  expect(wrapper.get('#message-draft').attributes('disabled')).toBeUndefined()
+  expect(vi.mocked(api).mock.calls.filter(([path]) => path.includes('/messages?'))).toHaveLength(1)
+  wrapper.unmount()
+})
 
 it('retries an uncertain send with the original request identity and inserts the receipt once', async () => {
   let attempts = 0

@@ -83,7 +83,7 @@ MySQL、Redis、RabbitMQ、Kafka 是四类基础设施；Prometheus、Grafana �
 | `localhttp` | 为本地开发工具约束回环 HTTP 请求 | 线上业务路由和登录授权 |
 | `frontend` | Vue 路由、账号/视图状态、播放器及接口交互 | 代替服务器授权、在共享状态泄漏其他账号数据 |
 
-调用路径取决于请求类型。发布、关注和私信等写入由 `core` 校验业务约束，列表和排序交给 `feed`。部分查询直接使用仓储，例如 [评论列表](../internal/httpapi/handlers.go) 批量读取评论及作者。事务边界在 MySQL 实现中。基础仓储接口覆盖领域较多，后续可沿用推荐、上传等扩展契约的做法，按调用方需要收窄接口。
+调用路径取决于请求类型。发布、关注和私信等写入由 `core` 校验业务约束，列表和排序交给 `feed`。[评论列表](../internal/core/content.go) 在服务层处理分页和作者去重，HTTP 层负责游标编码及响应。事务边界在 MySQL 实现中。[仓储契约](../internal/domain/repository.go) 按调用方拆分，HTTP 层依赖 APIStore，核心服务依赖 RequestStore，任务、行为消费和投递分别依赖 TaskStore、BehaviorStore、OutboxStore。完整 Repository 用于适配器检查和测试替身。
 
 ## 业务分工与数据归属
 

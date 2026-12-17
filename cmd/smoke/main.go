@@ -107,9 +107,9 @@ func must(err error) {
 	}
 }
 func main() {
-	base := flag.String("base", "http://localhost:8080", "local running API")
+	base := flag.String("base", "", "required isolated loopback API origin (not port 8080)")
 	flag.Parse()
-	endpoint, err := localhttp.ValidateURL(*base)
+	endpoint, err := localhttp.TestURL(*base)
 	must(err)
 	if endpoint.Path != "" && endpoint.Path != "/" || endpoint.RawQuery != "" {
 		must(fmt.Errorf("smoke base must be a loopback origin without a path or query"))

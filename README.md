@@ -54,7 +54,9 @@ go vet ./...
 
 修改前端后用统一构建命令更新 `web/dist` 与二进制。缓存准备完成后，构建过程离线执行。没有配置专用测试服务时，依赖真实中间件的 Go 用例会跳过。
 
-[GitHub Actions](.github/workflows/go.yml) 在临时 MySQL、Redis、RabbitMQ、Kafka 中运行竞态检测和 HTTP 冒烟。集成用例会创建主题、队列及业务数据。请勿将 `STRATA_TEST_*` 或冒烟工具指向日常使用的实例。
+[GitHub Actions](.github/workflows/go.yml) 在临时 MySQL、Redis、RabbitMQ、Kafka 中运行竞态检测、双账号浏览器验收和 HTTP 冒烟。集成用例会创建主题、队列及业务数据。请勿将 `STRATA_TEST_*` 或冒烟工具指向日常使用的实例。
+
+完成 Linux 运行包构建后，将 `STRATA_CHROMIUM` 设为本地 Chrome 或 Chromium 可执行文件的完整路径，运行 `node scripts/acceptance.mjs`。脚本创建独立的 Compose 项目和随机回环端口，结束时清理本轮容器、卷、网络及临时镜像。日常 8080 端口不能用作测试目标。详见[隔离验收与实测记录](docs/acceptance.md)。
 
 ## 代码导读
 

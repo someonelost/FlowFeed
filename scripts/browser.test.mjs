@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { randomBytes } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const { chromium } = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright-core')
+const port = Number(process.env.STRATA_TEST_PORT)
+if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === 8080) throw Error('Use an isolated STRATA_TEST_PORT')
+const baseURL = 'http://127.0.0.1:' + port
+const suffix = randomBytes(5).toString('hex')
+const title = '浏览器验收 ' + suffix
+const errors = []
+const browser = await chromium.launch({ executablePath: process.env.STRATA_CHROMIUM })
+
+async function register(role) {
+  const page = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 } })
+  page.setDefaultTimeout(15000)
+  await page.route(/^https?:/, route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort())
+  await page.addInitScript(() => {
+    document.addEventListener('loadstart', event => {
+      const player = event.target
+      if (player instanceof HTMLVideoElement && player.closest('.video-player')) {
+        player.requestVideoFrameCallback(now => { player.dataset.firstFrame = String(Math.round(now)) })
+      }
+    }, true)
+  })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto('/')
+  await page.click('.login')
+  await page.click('dialog .text-button')
+  await page.fill('[autocomplete=username]', role + suffix)
+  await page.fill('[autocomplete=new-password]', 'Only-test-' + suffix)
+  await page.fill('[autocomplete=nickname]', role)
+  const login = page.waitForResponse('**/api/v1/auth/login')
+  await page.click('dialog button[type=submit]')
+  const { user } = await (await login).json()
+  await page.locator('dialog').waitFor({ state: 'hidden' })
+  await page.reload()
+  await page.locator('.account-trigger').waitFor()
+  return { page, id: user.id }
+}
+
+async function sample(page) {
+  // Real playable WebM. No external fixture or production media is needed.
+  return Buffer.from(await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 180
+    canvas.height = 320
+    const ctx = canvas.getContext('2d')
+    const stream = canvas.captureStream(12)
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' })
+    const chunks = []
+    recorder.ondataavailable = e => chunks.push(e.data)
+    const done = new Promise(resolve => { recorder.onstop = resolve })
+    recorder.start()
+    for (let i = 0; i < 15; i++) {
+      ctx.fillStyle = i % 2 ? '#14323a' : '#184853'
+      ctx.fillRect(0, 0, 180, 320)
+      await new Promise(resolve => setTimeout(resolve, 90))
+    }
+    recorder.stop()
+    await done
+    stream.getTracks().forEach(t => t.stop())
+    return [...new Uint8Array(await new Blob(chunks).arrayBuffer())]
+  }))
+}
+
+async function publish(page, buffer) {
+  await page.goto('/publish')
+  await page.setInputFiles('input[accept*="video"]', { name: 'sample.webm', mimeType: 'video/webm', buffer })
+  await page.fill('.upload-page input[maxlength="120"]', title)
+  let firstID
+  // Drop the acknowledgement after the server has committed the first request.
+  await page.route('**/api/v1/videos', async route => {
+    const response = await route.fetch()
+    firstID = (await response.json()).id
+    await route.abort('failed')
+  }, { times: 1 })
+  const submit = page.locator('.upload-page button[type=submit]')
+  await submit.click()
+  await page.locator('.upload-page .form-error').waitFor()
+  assert.ok(firstID)
+  await submit.click()
+  await page.waitForURL('/?video=' + firstID)
+  await page.getByRole('heading', { name: title }).waitFor()
+  console.log('PASS upload, lost acknowledgement, idempotent publish and share link')
+  return firstID
+}
+
+// Exercise transport limits without storing large binaries. Padding is for
+// byte accounting and resume tests, not a decoding or codec benchmark.
+async function uploadLimits(page, buffer) {
+  for (const mib of [1, 8, 50, 128, 129]) {
+    await page.goto('/publish')
+    await page.locator('input[type=file]').first().waitFor({ state: 'attached' })
+    await page.locator('input[accept*="video"]').evaluate((input, { bytes, mib }) => {
+      const transfer = new DataTransfer()
+      const padding = new Uint8Array(mib * 1048576 - bytes.length)
+      transfer.items.add(new File([new Uint8Array(bytes), padding], mib + '.webm', { type: 'video/webm' }))
+      input.files = transfer.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    }, { bytes: [...buffer], mib })
+    if (mib > 128) {
+      await page.locator('.form-error').filter({ hasText: '128' }).waitFor()
+      console.log('PASS oversized file rejected before upload')
+      continue
+    }
+    const start = Date.now()
+    const submit = page.locator('.upload-page button[type=submit]')
+    const parts = []
+    const record = request => {
+      if (request.method() === 'PUT' && request.url().includes('/parts/')) parts.push(request.url())
+    }
+    page.on('request', record)
+    if (mib === 8) {
+      await page.route('**/parts/1', route => route.abort(), { times: 1 })
+      await submit.click()
+      await page.locator('.form-error').waitFor()
+    }
+    await submit.click()
+    await page.waitForURL(/\?video=\d+$/, { timeout: 90000 })
+    page.off('request', record)
+    assert.equal(new Set(parts).size, Math.ceil(mib / 4))
+    assert.equal(parts.length, Math.ceil(mib / 4) + Number(mib === 8))
+    console.log('PASS upload MiB', mib, 'part attempts', parts.length, 'elapsed ms', Date.now() - start)
+  }
+}
+
+async function watch(page, id, width, height, latency) {
+  await page.setViewportSize({ width, height })
+  if (latency) await page.route('**/media/**', async route => { await delay(latency); await route.continue() })
+  await page.goto('/?video=' + id, { waitUntil: 'domcontentloaded' })
+  const player = page.locator('.video-player video')
+  await player.waitFor()
+  await page.locator('.video-player video[data-first-frame]').waitFor()
+  const ms = await player.getAttribute('data-first-frame')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  const buttons = await page.locator('.actions button').evaluateAll(all => all.map(b => [b.offsetWidth, b.offsetHeight]))
+  assert.ok(buttons.length >= 3 && buttons.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(buttons))
+  if (latency) await page.unroute('**/media/**')
+  console.log('PASS viewport', width, height, 'media delay', latency, 'ms, first frame at', ms, 'ms')
+}
+
+try {
+  const author = await register('author')
+  const reader = await register('reader')
+  const page = reader.page
+  console.log('PASS two isolated registrations, login and session restoration')
+  const buffer = await sample(author.page)
+  const id = await publish(author.page, buffer)
+  await watch(page, id, 1366, 768, 0)
+  await watch(page, id, 820, 1024, 0)
+  await watch(page, id, 390, 844, 250)
+  await page.click('[aria-label="关注作者"]')
+  await page.locator('[aria-label="取消关注作者"]:enabled').waitFor()
+  for (const name of ['点赞', '收藏']) {
+    await page.click('[aria-label="' + name + '"]')
+    await page.locator('[aria-label="' + name + '"][aria-pressed=true]:enabled').waitFor()
+  }
+  await page.click('[aria-label="查看评论"]')
+  await page.fill('#comment-draft', title)
+  await page.click('.comment-form button')
+  await page.locator('.comment-row p').filter({ hasText: title }).first().waitFor()
+  page.once('dialog', dialog => dialog.accept())
+  await page.click('.comment-row button')
+  await page.locator('.comment-row').waitFor({ state: 'hidden' })
+  await page.click('[aria-label="关闭评论"]')
+  for (const path of ['/favorites', '/following']) {
+    await page.goto(path)
+    await page.getByRole('heading', { name: title }).waitFor()
+    await page.locator('[aria-label="点赞"][aria-pressed=true]').waitFor()
+  }
+  console.log('PASS follow, reactions, comment create/delete, favorites and following')
+  await author.page.goto('/users/' + reader.id)
+  await author.page.click('.profile-actions .primary')
+  await author.page.locator('.profile-actions .ghost:enabled').filter({ hasText: /已关注|取消关注/ }).waitFor()
+  await page.goto('/messages/' + author.id)
+  await page.fill('#message-draft', title)
+  await page.click('.message-compose button')
+  await page.locator('.message-bubble').filter({ hasText: title }).waitFor()
+  await author.page.goto('/messages/' + reader.id)
+  await author.page.locator('.message-bubble').filter({ hasText: title }).waitFor()
+  console.log('PASS mutual follow and private message delivery')
+  await page.route('**/api/v1/feed?*', route => route.abort(), { times: 1 })
+  await page.goto('/latest')
+  await page.getByRole('button', { name: '重新加载' }).click()
+  await page.getByRole('heading', { name: title }).waitFor()
+  if (process.env.STRATA_UPLOAD_TEST === '1') await uploadLimits(author.page, buffer)
+  assert.deepEqual(errors, [])
+  console.log('PASS feed network failure and retry')
+} finally {
+  await browser.close()
+}

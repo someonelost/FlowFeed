@@ -5,7 +5,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
+const target = Number(process.env.STRATA_TEST_PORT)
 const port = Number(process.argv[2] || 18080)
+if (!Number.isInteger(target) || target < 1024 || target > 65535 || target === port || target === 8080) {
+  throw new Error('Set STRATA_TEST_PORT to an isolated API port, excluding 8080 and the proxy port')
+}
 if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === 8080) throw new Error('Choose an unused local port from 1024..65535, excluding 8080')
 const directory = path.resolve('bin/browser-lab')
 fs.mkdirSync(directory, { recursive: true })
@@ -43,7 +47,7 @@ const server = http.createServer(async (req, res) => {
   if (fault.action === 'not_found') { record({ id, phase: 'resource_missing', status: 404 }); res.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('Missing asset in local release rehearsal'); return }
 
   // Keep Host and Origin together so the application's same-origin checks stay active.
-  const upstream = http.request({ hostname: '127.0.0.1', port: 8080, path: req.url, method: req.method, headers: req.headers }, response => {
+  const upstream = http.request({ hostname: '127.0.0.1', port: target, path: req.url, method: req.method, headers: req.headers }, response => {
     const capture = req.method === 'POST' && pathname === '/api/v1/videos'
     let responseText = ''
     response.on('data', chunk => { if (capture && responseText.length < 32768) responseText += chunk.toString('utf8') })
@@ -73,5 +77,5 @@ const server = http.createServer(async (req, res) => {
 })
 
 server.on('error', error => { console.error(error.message); process.exitCode = 1 })
-server.listen(port, '127.0.0.1', () => console.log(`Browser fixture http://127.0.0.1:${port} -> http://127.0.0.1:8080; control ${control}`))
+server.listen(port, '127.0.0.1', () => console.log(`Browser fixture http://127.0.0.1:${port} -> http://127.0.0.1:${target}; control ${control}`))
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.closeAllConnections(); server.close(() => process.exit(0)) })

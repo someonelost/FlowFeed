@@ -50,7 +50,8 @@
 ```powershell
 $env:GOPROXY='off'
 $env:GOTOOLCHAIN='local'
-go run ./cmd/load -duration 60s -rate 4 -c 4 -warmup 4 -n 100000 -url 'http://127.0.0.1:8080/api/v1/feed?limit=12' -url 'http://127.0.0.1:8080/api/v1/recommendations?limit=12' -url 'http://127.0.0.1:8080/api/v1/hot?limit=12' -url 'http://127.0.0.1:8080/api/v1/search?q=Vue&limit=12' -out docs/evidence/optimization-http-60s-2026-12-02.json
+# 18710 仅为示例，替换为已核实的隔离实例端口。8080 已禁用于负载测试。
+go run ./cmd/load -duration 60s -rate 4 -c 4 -warmup 4 -n 100000 -url 'http://127.0.0.1:18710/api/v1/feed?limit=12' -url 'http://127.0.0.1:18710/api/v1/recommendations?limit=12' -url 'http://127.0.0.1:18710/api/v1/hot?limit=12' -url 'http://127.0.0.1:18710/api/v1/search?q=Vue&limit=12'
 ```
 
 四个目标各约 1 次/秒，是低干扰运行观察，不是容量压测。当前推荐接口限流 2/s、搜索 1/s，后台共享来源或同时操作仍可能产生 429；报告必须保留这个事实。不要把策略性拒绝解释为服务崩溃，也不要为了让结果好看静默忽略失败。

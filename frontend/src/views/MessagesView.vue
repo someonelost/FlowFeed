@@ -141,7 +141,7 @@ async function send(): Promise<void> {
 function open(id: number): void { void router.push('/messages/' + id) }
 watch([selected, () => auth.epoch], showConversation, { immediate: true })
 watch(() => auth.epoch, () => { void loadContacts(true) }, { immediate: true })
-watch(() => activity.messageVersion, () => { void loadContacts(true); if (selected.value) void loadMessages('latest') })
+watch(() => activity.messageVersion, () => { void loadContacts(true); if (peer.value?.id === selected.value) void loadMessages('latest') })
 onBeforeUnmount(() => { clearTimeout(readTimer); document.removeEventListener('visibilitychange', queueRead); mounted = false; contactsSequence++; messageSequence++; conversationGeneration++; contactsController?.abort(); messageController?.abort(); drafts.clear(); intents.clear(); draft.value = '' })
 </script>
 

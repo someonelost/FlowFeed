@@ -255,6 +255,16 @@ func TestIntegrationRetiredMediaGraceReuseAndRetry(t *testing.T) {
 	check(0)
 	exec("UPDATE videos SET deleted_at=0 WHERE id=?", v.ID)
 	check(0)
+	unknown, err := s.UnknownDeletionStats(ctx)
+	if err != nil || unknown.Files != 1 || unknown.Bytes != int64(len(data)) {
+		t.Fatal(unknown, err)
+	}
+	exec("INSERT INTO videos(author_id,title,media_path,cover_path,published_at,created_at) VALUES (?,'shared','/other',?,?,?)", user.ID, path, age, age)
+	unknown, err = s.UnknownDeletionStats(ctx)
+	if err != nil || unknown.Files != 0 || unknown.Bytes != 0 {
+		t.Fatal(unknown, err)
+	}
+	exec("DELETE FROM videos WHERE title='shared' AND author_id=?", user.ID)
 	exec("UPDATE videos SET deleted_at=? WHERE id=?", age, v.ID)
 	check(1)
 	if _, err = service.CreateUpload(ctx, user.ID, input, files); err != nil {

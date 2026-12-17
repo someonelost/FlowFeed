@@ -25,19 +25,19 @@ func testConfig(t *testing.T, args ...string) config {
 }
 
 func TestConfigPreservesCountModeAndBoundsDurationMode(t *testing.T) {
-	legacy := testConfig(t)
+	legacy := testConfig(t, "-url", "http://localhost:18710")
 	if legacy.Requests != 200 || legacy.Workers != 8 || legacy.Duration != 0 || legacy.Rate != 0 {
 		t.Fatal("legacy defaults changed")
 	}
-	duration := testConfig(t, "-duration", "60s")
+	duration := testConfig(t, "-duration", "60s", "-url", "http://localhost:18710")
 	if duration.Requests != 100000 || duration.Rate != 10 {
 		t.Fatal("duration defaults must allow the time window with conservative pacing")
 	}
-	c := testConfig(t, "-duration", "60s", "-n", "3", "-rate", "0", "-url", "http://localhost:8080/a", "-url", "http://localhost:8080/b")
+	c := testConfig(t, "-duration", "60s", "-n", "3", "-rate", "0", "-url", "http://localhost:18710/a", "-url", "http://localhost:18710/b")
 	if c.Requests != 3 || c.Rate != 0 || len(c.URLs) != 2 || !strings.HasSuffix(c.URLs[1], "/b") {
 		t.Fatal("explicit limits/targets lost")
 	}
-	anonymous, err := parseConfig([]string{"-token", ""}, io.Discard, func(string) string { return "environment-token" })
+	anonymous, err := parseConfig([]string{"-url", "http://localhost:18710", "-token", ""}, io.Discard, func(string) string { return "environment-token" })
 	if err != nil || anonymous.Token != "" {
 		t.Fatal("explicit anonymous mode must override an environment token")
 	}
@@ -45,8 +45,16 @@ func TestConfigPreservesCountModeAndBoundsDurationMode(t *testing.T) {
 		{"-n", "0"}, {"-c", "201"}, {"-duration", "11m"}, {"-rate", "NaN"}, {"-rate", "0.00001"},
 		{"-warmup", "101"}, {"-max-body", "0"}, {"-timeout", "31s"}, {"-url", "http://localhost:8080@evil.example/"}, {"unexpected"},
 	} {
-		if _, err := parseConfig(args, io.Discard, func(string) string { return "" }); err == nil {
+		if _, err := parseConfig(append([]string{"-url", "http://localhost:18710"}, args...), io.Discard, func(string) string { return "" }); err == nil {
 			t.Errorf("unbounded config accepted: %v", args)
+		}
+	}
+}
+
+func TestRejectMissingOrDailyTarget(t *testing.T) {
+	for _, args := range [][]string{nil, {"-url", "http://localhost"}, {"-url", "http://127.0.0.1:8080/"}, {"-url", "http://localhost:18710", "-url", "http://[::1]:08080/"}} {
+		if _, err := parseConfig(args, io.Discard, func(string) string { return "" }); err == nil {
+			t.Errorf("unsafe target accepted: %v", args)
 		}
 	}
 }

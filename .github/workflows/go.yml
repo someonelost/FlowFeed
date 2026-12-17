@@ -23,7 +23,7 @@ jobs:
       STRATA_TEST_RABBIT: amqp://strata:strata_dev@127.0.0.1:5672/
       KAFKA_BROKERS: 127.0.0.1:9092
       STRATA_TEST_KAFKA: 127.0.0.1:9092
-      HTTP_ADDR: 127.0.0.1:8080
+      HTTP_ADDR: 127.0.0.1:18710
       MEDIA_DIR: /tmp/strata-ci-media
     services:
       mysql:
@@ -108,14 +108,15 @@ jobs:
           trap cleanup EXIT
           ready=false
           for attempt in {1..40}; do
-            if curl -fsS http://127.0.0.1:8080/readyz >/dev/null; then
+            if curl -fsS http://127.0.0.1:18710/readyz >/dev/null; then
               ready=true
               break
             fi
             sleep 1
           done
           test "$ready" = true
-          "$binary_dir/smoke"
+          STRATA_TEST_PORT=18710 STRATA_CHROMIUM="$(command -v google-chrome)" node scripts/browser.test.mjs
+          "$binary_dir/smoke" -base http://127.0.0.1:18710
       - name: Preserve application diagnostics
         if: always()
         uses: actions/upload-artifact@v4

@@ -442,39 +442,15 @@ func (s *Server) comments(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	rows, err := s.Repo.Comments(r.Context(), vid, c, n+1)
+	rows, authors, more, err := s.Core.ListComments(r.Context(), vid, c, n)
 	if err != nil {
 		fail(w, err)
 		return
-	}
-	more := len(rows) > n
-	if more {
-		rows = rows[:n]
 	}
 	next := ""
 	if more {
 		last := rows[len(rows)-1]
 		next = feed.EncodeCursor(domain.Cursor{Time: last.CreatedAt, ID: last.ID}, scope)
-	}
-	authorIDs := make([]int64, 0, len(rows))
-	seen := make(map[int64]bool, len(rows))
-	for _, row := range rows {
-		if !seen[row.AuthorID] {
-			seen[row.AuthorID] = true
-			authorIDs = append(authorIDs, row.AuthorID)
-		}
-	}
-	authors := map[int64]domain.User{}
-	if len(authorIDs) > 0 {
-		authors, err = s.Repo.Users(r.Context(), authorIDs)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		for uid, author := range authors {
-			author.PasswordHash = ""
-			authors[uid] = author
-		}
 	}
 	respond(w, 200, map[string]any{"items": rows, "authors": authors, "has_more": more, "next_cursor": next})
 }
