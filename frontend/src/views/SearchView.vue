@@ -49,6 +49,6 @@ onBeforeUnmount(() => { generation++; controller?.abort() })
     <p v-if="busy" class="status-text" role="status">正在搜索…</p>
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     <button v-if="error" class="button ghost" @click="load(!cursor)">重试搜索</button>
-    <button v-if="hasMore" class="button ghost load-more" :disabled="busy" @click="load()">{{ busy ? '正在加载…' : '继续搜索更早的作品' }}</button>
+    <button v-else-if="hasMore" class="button ghost load-more" :disabled="busy" @click="load()">{{ busy ? '正在加载…' : '继续搜索更早的作品' }}</button>
   </section>
 </template>

@@ -17,11 +17,11 @@
 - `Run` 在后台每 5 秒探测 SQL/Redis，两个探针共享 500ms 的 context 预算，并向下传递退出/取消。实际探针须遵守 context；错误文本立即丢弃。
 - 同时只允许一个后台 Run 和一次 Refresh，重复调用不会堆叠采样器。
 - `Report` 只读取小型内存快照；消息代理和 Outbox 采样由既有观测模块提供。采样超过 90 秒、尚未产生样本或未接入时返回 `unknown`。
-- `DependencyObservation` 包含 Enabled、OK、CheckedAt、LastSuccess；时间统一为 Unix 秒。`BacklogObservation` 另外包含 Pending、Terminal 和 OldestSeconds。
+- `DependencyObservation` 包含 Enabled、OK、CheckedAt、LastSuccess 及可选的 Consumers、Pending，时间统一为 Unix 秒。`BacklogObservation` 还记录终态失败数、最老待投递事件和最老待处理互动命令的等待秒数。
 - 失败采样保留最近成功的数值及时间，但组件状态会标为失败；读者能区分真实零值和从未成功采样。非法计数、非有限数和不合理时间不标为健康。
 - 诊断报告只含固定组件、固定原因码、时间和计数。不包含 DSN、代理地址、密码、SQL、事件正文或原始驱动错误。
 
-组件固定为 `mysql`、`redis`、`rabbitmq`、`kafka`、`media`、`outbox`，状态为 `up`、`degraded`、`unavailable`、`unknown`。其中 media 反映已有媒体写入保护开关，不声称验证磁盘剩余容量或完整上传；Outbox 新鲜样本出现终态失败或最老等待超过 60 秒时标为 degraded，与现有等待阈值保持一致。
+组件固定为 `mysql`、`redis`、`rabbitmq`、`kafka`、`media`、`outbox`，状态为 `up`、`degraded`、`unavailable`、`unknown`。media 反映媒体写入保护开关，未验证磁盘剩余容量或完整上传。Outbox 有效样本出现终态失败、最老待投递事件等待超过 60 秒或互动命令等待超过 30 秒时标为 degraded。两类延迟同时出现时，组件优先显示 `delivery_delayed`，互动命令延迟仍参与任务消费能力判断。
 
 API 复用同一套只读 broker 采样实现，以较低频率在后台取得自己的观察结果；Dispatcher 的指标仍由 Dispatcher 采集。报告不跨进程解析 Prometheus 文本。具体采样启动和配置由观测模块接入，缺少实际来源时依然保持 unknown。
 
@@ -33,6 +33,7 @@ API 复用同一套只读 broker 采样实现，以较低频率在后台取得�
 | `reliable_command_acceptance` | 依赖 SQL；Redis/Rabbit/Kafka 故障不阻断可靠命令接收 |
 | `cached_reads` | SQL 可用时仍能读；Redis 不可用/未知则 degraded，提示使用回源能力 |
 | `async_delivery` | SQL、Rabbit/Kafka 可达性与 Outbox 采样；有失败/超时积压则 degraded，缺样本则 unknown |
+| `task_consumption` | 优先反映 SQL 异常。SQL 正常时，RabbitMQ 不可用则 unavailable，消费者为零或有效样本中互动命令等待超过 30 秒则 degraded，其他情况沿用 RabbitMQ 状态 |
 | `media_uploads` | SQL 加媒体写入保护开关；停写时 unavailable，不影响其他可靠命令接收 |
 | `realtime_wakeup` | SQL 加 Redis；Redis 不可用时 degraded，仍可由持久事件/心跳补查 |
 

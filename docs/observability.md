@@ -65,6 +65,12 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 | `STRATABrokerSamplingFailed` | Dispatcher 观测的 broker 样本持续失败 | 1 分钟 |
 | `STRATABrokerSamplingStale` | Dispatcher 的 broker 最近成功采样超过 60 秒 | 1 分钟 |
 | `STRATARabbitDeadLetters` | 真实 Rabbit dead 队列 ready 大于 0 | 1 分钟 |
+| `STRATAKafkaOffsetBlocked` | 消费偏移超出保留范围的分区数大于 0 | 30 秒 |
+| `STRATANoTaskConsumers` | Rabbit 工作队列消费者为零 | 30 秒 |
+| `STRATAReactionProcessingDelayed` | 最老待处理互动命令等待超过 30 秒 | 30 秒 |
+| `STRATAKafkaLagPersistent` | Kafka 消费积压超过 1000 条 | 5 分钟 |
+
+最后三条规则要求同一实例最近一次采样成功，且代理样本不超过 60 秒、API 积压样本不超过 30 秒。采样失效时查看采样告警，业务告警消失不代表积压已清空。在 `deploy/observability` 目录运行 `promtool test rules alerts.test.yml` 可复测这些条件。
 
 规则可在 Prometheus 中观察 pending/firing；**没有部署 Alertmanager，也未配置邮件、短信、Webhook 或其他外部通知**。这些是本地起始阈值，尚无生产告警噪声和故障响应验证。
 
@@ -73,7 +79,7 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 - HTTP 使用静态路由模式与状态类别作为标签，不使用用户 ID、视频 ID 或查询字符串。共享延迟桶为 5/10/25/50/100/250/500/1000/2500/5000/10000/30000ms 和 `+Inf`；直方图 P95 是桶估计，不能与短样本客户端排序分位数混为一谈。
 - API 请求速率与错误率排除长连接 `GET /api/v1/events` 和 QoS 自上报接口，避免其影响普通业务接口的含义。
 - Outbox 每 5 秒采样，SQL 超时 2 秒；失败时保留上次值，同时暴露最后成功时间与失败次数。先看采样新鲜度，再解读 backlog 为零。
-- Rabbit/Kafka 在 Dispatcher 每 15 秒、API 每 30 秒后台采样，两代理独立运行，单次总预算 5 秒；看板固定选择 Dispatcher，不能把两份样本求和。首次成功前不输出伪造的深度或 lag；失败保留旧值并标明失败及成功时间。Kafka 无提交 offset 依照本消费者 FirstOffset 策略计算，并额外暴露 missing_commits。
+- Dispatcher 和 API 均每 15 秒在后台采样 Rabbit/Kafka，两代理独立运行，单次总预算 5 秒。看板固定选择 Dispatcher，不能把两份样本求和。首次成功前不输出伪造的深度或 lag，失败保留旧值并标明失败及成功时间。Kafka 无提交 offset 依照本消费者 FirstOffset 策略计算，并额外暴露 missing_commits。
 - `/statusz` 只读缓存，HTTP 200 表示报告生成成功，组件和能力须读 JSON；SQL/Redis 探测与 broker 样本分别有时间与语义边界，90 秒过期转 unknown。它不替代 `/readyz` 的关键 SQL 检查，详见 [能力诊断](optimization-health.md)。
 - 播放 QoS 仅接收枚举事件及有界数值，匿名也有速率限制；没有视频/用户维度。它只用于观测，**不写权威行为或热度**。没有真实播放样本时图表可为空；冒烟合成上报只能验证链路，不构成用户体验 SLO。
 - 指标保存在各进程内，重启会归零；短时间窗口可能样本不足。Prometheus 负责历史时序，不会使应用内计数变成耐久业务事实。

@@ -38,9 +38,13 @@ test('fingerprint ignores installed dependencies but covers source, lockfile and
 })
 
 test('source fingerprints normalize Git CRLF checkouts while binary resources retain their bytes', () => {
-  const { root } = fixture(), original = frontendSnapshot(root)
-  const source = path.join(root, 'frontend/src/main.ts')
-  fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replace(/\n/g, '\r\n'))
+  const { root } = fixture()
+  fs.writeFileSync(path.join(root, 'frontend/src/logo.svg'), '<svg/>\n')
+  const original = frontendSnapshot(root)
+  for (const name of ['main.ts', 'logo.svg']) {
+    const source = path.join(root, 'frontend/src', name)
+    fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replace(/\n/g, '\r\n'))
+  }
   assert.deepEqual(frontendSnapshot(root), original)
   const binary = path.join(root, 'frontend/src/image.bin')
   fs.writeFileSync(binary, Buffer.from([0, 10, 255]))

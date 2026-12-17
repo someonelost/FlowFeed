@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
         <div v-for="{ card, at, slot } in slides" :key="card.video.id" class="film"
           :class="slot === 1 ? 'watch-stage' : slot === 0 ? 'left' : 'right'">
           <VideoPlayer v-if="slot === 1" ref="players"
-            :recommended="mode === 'feed' && !route.query.video"
+            :recommended="mode === 'feed' && card.video.id !== Number(route.query.video)"
             :card="card" :resume="feed.resume.value" :active="!ui.authOpen && !commentsOpen" :muted="muted"
             @muted="muted = $event" @frame="frame" />
           <button v-else class="wing" :aria-label="'切换到 ' + card.video.title" @click="feed.select(at)">

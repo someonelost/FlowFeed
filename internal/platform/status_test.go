@@ -266,3 +266,32 @@ func TestWorkerOfflineAndDelayedCommand(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCommandDelayWithOtherFailures(t *testing.T) {
+	r, _, deps, b, _ := healthyStatusReporter(t)
+	sample := (*deps)["rabbitmq"]
+	consumers := int64(1)
+	sample.Consumers = &consumers
+	(*deps)["rabbitmq"] = sample
+	b.CommandSeconds = 41
+	for _, terminal := range []int64{0, 1} {
+		b.Terminal, b.OldestSeconds = terminal, 0
+		if terminal == 0 {
+			b.OldestSeconds = 65
+		}
+		got := r.Report(t.Context())
+		if got.Components["outbox"].Reason != "delivery_delayed" || got.Capabilities["task_consumption"] != ComponentDegraded || got.Capabilities["async_delivery"] != ComponentDegraded {
+			t.Errorf("combined delay: %+v", got)
+		}
+	}
+	b.CommandSeconds = 30
+	if got := r.Report(t.Context()); got.Capabilities["task_consumption"] != ComponentUp {
+		t.Fatal("unrelated delivery delay must not mark task consumption degraded", got)
+	}
+	b.CommandSeconds, b.Terminal = 41, 0
+	sample.OK = false
+	(*deps)["rabbitmq"] = sample
+	if got := r.Report(t.Context()); got.Capabilities["task_consumption"] != ComponentUnavailable {
+		t.Fatal("command delay masked a broker outage", got)
+	}
+}

@@ -42,6 +42,22 @@ async function renderFeed(path = '/') {
   return wrapper
 }
 
+it('excludes only the shared video from recommendation telemetry', async () => {
+  const next = { ...card, video: { ...card.video, id: 77, title: '下一条推荐' } }
+  vi.mocked(api).mockResolvedValueOnce(card).mockResolvedValueOnce({ items: [card, next], has_more: false })
+  const wrapper = await renderFeed('/?video=11')
+  try {
+    const recommended = () => wrapper.get('video-player-stub').attributes('recommended')
+    expect(recommended()).toBe('false')
+    expect(vi.mocked(api).mock.calls[1][0]).toContain('/recommendations')
+    await wrapper.get('.tools-menu button:nth-of-type(2)').trigger('click')
+    expect(wrapper.get('h1').text()).toBe(next.video.title)
+    expect(recommended()).toBe('true')
+    await wrapper.get('.tools-menu button:first-of-type').trigger('click')
+    expect(recommended()).toBe('false')
+  } finally { wrapper.unmount() }
+})
+
 it('offers chronological browsing without silently recycling exhausted recommendations', async () => {
   vi.mocked(api).mockResolvedValue({ items: [], has_more: false })
   const wrapper = await renderFeed()

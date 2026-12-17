@@ -1,0 +1,3 @@
+frontend/**/*.svg text eol=lf
+# Preserve the exact bytes verified by the embedded frontend manifest.
+web/dist/** -text

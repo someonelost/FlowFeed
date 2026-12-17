@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const webManifestName = 'build-manifest.json'
 const excludedSourceDirectories = new Set(['node_modules', '.pnpm-store', 'coverage', 'dist', '.git'])
-const textExtensions = new Set(['.vue', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css', '.scss', '.sass', '.less', '.json', '.yaml', '.yml', '.html', '.md', '.txt', '.go', '.sql', '.mod', '.sum'])
+const textExtensions = new Set(['.vue', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css', '.scss', '.sass', '.less', '.json', '.yaml', '.yml', '.html', '.svg', '.md', '.txt', '.go', '.sql', '.mod', '.sum'])
 
 function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex') }
 function portable(relative) { return relative.split(path.sep).join('/') }

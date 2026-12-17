@@ -194,15 +194,19 @@ func (r *StatusReporter) Report(_ context.Context) StatusReport {
 		}
 		components["media"] = media
 	}
+	commandDelayed := false
 	if r.probes.Backlog != nil {
 		backlog := r.probes.Backlog()
 		status := r.component(DependencyObservation{Enabled: backlog.Enabled, OK: backlog.OK, CheckedAt: backlog.CheckedAt, LastSuccess: backlog.LastSuccess}, now)
 		if backlog.Enabled && backlog.LastSuccess > 0 && backlog.CommandSeconds >= 0 && !math.IsInf(backlog.CommandSeconds, 0) && backlog.Pending >= 0 && backlog.Terminal >= 0 && backlog.OldestSeconds >= 0 && !math.IsNaN(backlog.OldestSeconds) && !math.IsInf(backlog.OldestSeconds, 0) {
 			status.CommandSeconds = &backlog.CommandSeconds
 			status.Pending, status.Terminal, status.OldestSeconds = &backlog.Pending, &backlog.Terminal, &backlog.OldestSeconds
+			// A delivery failure can take precedence in the displayed reason,
+			// but it must not hide a simultaneous delay in task consumption.
+			commandDelayed = status.Status == ComponentUp && backlog.CommandSeconds > 30
 			if status.Status == ComponentUp && (backlog.Terminal > 0 || backlog.OldestSeconds > 60) {
 				status.Status, status.Reason = ComponentDegraded, "delivery_delayed"
-			} else if status.Status == ComponentUp && backlog.CommandSeconds > 30 {
+			} else if commandDelayed {
 				status.Status, status.Reason = ComponentDegraded, "command_delayed"
 			}
 		} else if status.Status == ComponentUp {
@@ -238,7 +242,7 @@ func (r *StatusReporter) Report(_ context.Context) StatusReport {
 	capabilities["task_consumption"] = components["rabbitmq"].Status
 	if components["mysql"].Status != ComponentUp {
 		capabilities["task_consumption"] = components["mysql"].Status
-	} else if components["outbox"].Reason == "command_delayed" {
+	} else if commandDelayed && components["rabbitmq"].Status != ComponentUnavailable {
 		capabilities["task_consumption"] = ComponentDegraded
 	}
 	status := components["mysql"].Status

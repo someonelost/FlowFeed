@@ -62,19 +62,28 @@ groups:
         annotations:
           summary: 'Kafka partition blocked by an offset outside the retained range'
       - alert: STRATANoTaskConsumers
-        expr: strata_rabbit_consumers{job="dispatcher"} == 0 and on(job,instance) strata_broker_sample_ok{job="dispatcher",broker="rabbitmq"} == 1
+        expr: |
+          strata_rabbit_consumers{job="dispatcher"} == 0
+          and on(job,instance) strata_broker_sample_ok{job="dispatcher",broker="rabbitmq"} == 1
+          and on(job,instance) time() - strata_broker_sample_last_success_seconds{job="dispatcher",broker="rabbitmq"} <= 60
         for: 30s
         labels: {severity: critical}
         annotations:
           summary: 'Rabbit work queue has no consumers'
       - alert: STRATAReactionProcessingDelayed
-        expr: strata_reaction_oldest_pending_seconds{job="api"} > 30
+        expr: |
+          strata_reaction_oldest_pending_seconds{job="api"} > 30
+          and on(job,instance) strata_backlog_sample_ok{job="api"} == 1
+          and on(job,instance) time() - strata_backlog_last_success_seconds{job="api"} <= 30
         for: 30s
         labels: {severity: warning}
         annotations:
           summary: 'Oldest pending reaction is over 30 seconds old'
       - alert: STRATAKafkaLagPersistent
-        expr: strata_kafka_consumer_lag{job="dispatcher"} > 1000
+        expr: |
+          strata_kafka_consumer_lag{job="dispatcher"} > 1000
+          and on(job,instance) strata_broker_sample_ok{job="dispatcher",broker="kafka"} == 1
+          and on(job,instance) time() - strata_broker_sample_last_success_seconds{job="dispatcher",broker="kafka"} <= 60
         for: 5m
         labels: {severity: warning}
         annotations:
