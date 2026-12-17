@@ -90,7 +90,8 @@ async function publish(page, buffer) {
 // Exercise transport limits without storing large binaries. Padding is for
 // byte accounting and resume tests, not a decoding or codec benchmark.
 async function uploadLimits(page, buffer) {
-  for (const mib of [1, 8, 50, 128, 129]) {
+  const sizes = process.env.STRATA_UPLOAD_TEST === '1' ? [1, 8, 50, 128, 129] : [8]
+  for (const mib of sizes) {
     await page.goto('/publish')
     await page.locator('input[type=file]').first().waitFor({ state: 'attached' })
     await page.locator('input[accept*="video"]').evaluate((input, { bytes, mib }) => {
@@ -121,7 +122,8 @@ async function uploadLimits(page, buffer) {
     await page.waitForURL(/\?video=\d+$/, { timeout: 90000 })
     page.off('request', record)
     assert.equal(new Set(parts).size, Math.ceil(mib / 4))
-    assert.equal(parts.length, Math.ceil(mib / 4) + Number(mib === 8))
+    if (mib === 8) assert.deepEqual(parts.map(url => url.split('/').at(-1)), ['0', '1', '1'])
+    else assert.equal(parts.length, Math.ceil(mib / 4))
     console.log('PASS upload MiB', mib, 'part attempts', parts.length, 'elapsed ms', Date.now() - start)
   }
 }
@@ -185,9 +187,9 @@ try {
   await page.goto('/latest')
   await page.getByRole('button', { name: '重新加载' }).click()
   await page.getByRole('heading', { name: title }).waitFor()
-  if (process.env.STRATA_UPLOAD_TEST === '1') await uploadLimits(author.page, buffer)
-  assert.deepEqual(errors, [])
   console.log('PASS feed network failure and retry')
+  await uploadLimits(author.page, buffer)
+  assert.deepEqual(errors, [])
 } finally {
   await browser.close()
 }

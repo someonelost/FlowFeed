@@ -1,6 +1,6 @@
-import { hashBlob } from './sha256'
+import { hashStream } from './hashStream'
 
 self.onmessage = async ({ data }: MessageEvent<Blob>) => {
-  try { self.postMessage(await hashBlob(data)) }
+  try { self.postMessage(await hashStream(data.stream())) }
   catch { self.postMessage(null) }
 }
