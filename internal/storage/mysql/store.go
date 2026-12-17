@@ -10,14 +10,15 @@ import (
 	"fmt"
 	"strings"
 
-	"strata/internal/domain"
 	driver "github.com/go-sql-driver/mysql"
+	"strata/internal/domain"
 )
 
 type Store struct {
 	db                    *sql.DB
 	realtimeNotifier      func(context.Context, int64)
 	publicationFileExists func(int64, string) bool
+	videoProbe            func(context.Context, int64, string) error
 }
 
 func New(db *sql.DB) *Store { return &Store{db: db} }

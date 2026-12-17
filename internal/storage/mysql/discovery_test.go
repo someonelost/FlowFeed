@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"strata/internal/domain"
+	"strata/internal/feed"
 )
 
 func TestIntegrationDiscoveryLiteralSearchAndExposureExclusion(t *testing.T) {
@@ -17,7 +18,7 @@ func TestIntegrationDiscoveryLiteralSearchAndExposureExclusion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.SearchVideos(ctx, "%_!", domain.Cursor{}, 20)
+	rows, _, err := s.SearchVideos(ctx, "%_!", domain.Cursor{}, 20)
 	if err != nil || len(rows) != 1 || rows[0].Title != "原创50%_!片" {
 		t.Fatalf("literal search %+v %v", rows, err)
 	}
@@ -48,8 +49,45 @@ func TestIntegrationDiscoveryLiteralSearchAndExposureExclusion(t *testing.T) {
 	if err = s.DeleteVideo(ctx, video.ID, author.ID); err != nil {
 		t.Fatal(err)
 	}
-	rows, err = s.SearchVideos(ctx, "sample", domain.Cursor{}, 20)
+	rows, _, err = s.SearchVideos(ctx, "sample", domain.Cursor{}, 20)
 	if err != nil || len(rows) != 0 {
 		t.Fatal("deleted item searchable", rows, err)
+	}
+}
+
+func TestIntegrationDeepDiscoveryAndSearchContinuation(t *testing.T) {
+	s := integrationStore(t)
+	ctx := t.Context()
+	author, viewer, oldest := fixtureUsersVideo(t, s)
+	// A tie on published_at exercises the ID part of both window boundaries.
+	_, err := s.db.ExecContext(ctx, `INSERT INTO videos(author_id,title,media_path,published_at,created_at)
+ WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<512)
+ SELECT ?, 'recent', ?, ?, ? FROM seq JOIN (SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4) x`, author.ID, oldest.MediaPath, oldest.PublishedAt+1, oldest.CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := domain.NowMS()
+	_, err = s.db.ExecContext(ctx, `INSERT INTO behavior_events(event_id,video_id,actor_id,kind,duration_ms,delta,occurred_at,received_at)
+ SELECT CONCAT('seen-',id),id,?,'impression',0,1,?,? FROM videos ORDER BY published_at DESC,id DESC LIMIT 1000`, viewer.ID, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidates, err := s.RecommendationCandidates(ctx, viewer.ID, now, 1000)
+	if err != nil || len(candidates) != 1000 {
+		t.Fatalf("remaining=%d err=%v", len(candidates), err)
+	}
+	for _, c := range candidates {
+		if c.Video.ID > oldest.ID+1048 {
+			t.Fatalf("seen video %d", c.Video.ID)
+		}
+	}
+	engine := feed.New(s, nil, feed.Config{})
+	p, err := engine.Search(ctx, viewer.ID, "sample", "", 12)
+	if err != nil || len(p.Items) != 0 || !p.HasMore || p.NextCursor == "" {
+		t.Fatalf("first window %+v err=%v", p, err)
+	}
+	p, err = engine.Search(ctx, viewer.ID, "sample", p.NextCursor, 12)
+	if err != nil || len(p.Items) != 1 || p.Items[0].Video.ID != oldest.ID || p.HasMore {
+		t.Fatalf("continuation %+v err=%v", p, err)
 	}
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, RouterLink } from 'vue-router'
+import { onBeforeRouteLeave, RouterLink, useRoute } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import { useUIStore } from '../stores/ui'
 import { useFeed } from '../composables/useFeed'
@@ -9,6 +9,7 @@ import VideoPlayer from '../components/VideoPlayer.vue'
 import InteractionRail from '../components/InteractionRail.vue'
 import CommentsPanel from '../components/CommentsPanel.vue'
 
+const route = useRoute()
 const ui = useUIStore(), feed = useFeed()
 const { current, mode, error, expired, index, items, loading, hasMore } = feed
 const players = ref<InstanceType<typeof VideoPlayer>[]>([])
@@ -153,6 +154,7 @@ onBeforeUnmount(() => {
         <div v-for="{ card, at, slot } in slides" :key="card.video.id" class="film"
           :class="slot === 1 ? 'watch-stage' : slot === 0 ? 'left' : 'right'">
           <VideoPlayer v-if="slot === 1" ref="players"
+            :recommended="mode === 'feed' && !route.query.video"
             :card="card" :resume="feed.resume.value" :active="!ui.authOpen && !commentsOpen" :muted="muted"
             @muted="muted = $event" @frame="frame" />
           <button v-else class="wing" :aria-label="'切换到 ' + card.video.title" @click="feed.select(at)">

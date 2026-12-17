@@ -279,8 +279,8 @@ Prometheus 配置了 API、Dispatcher、Worker 和 Kafka Consumer 四个采集�
 
 密码采用 PBKDF2-HMAC-SHA256，默认 600000 次迭代、随机盐和恒时比较。会话使用随机令牌，数据库只保存 SHA-256 摘要；Cookie 带 HttpOnly、SameSite，可配置 Secure。Cookie 写操作要求同源 Origin，Bearer 客户端可无 Origin。反向代理 TLS 终止场景需要明确受信外部来源配置。
 
-JSON 严格限长、拒绝未知字段与多值；媒体检查类型、大小、所有者及路径。当前本地媒体 URL 为公开地址，软删除内容不等同于立即删除媒体文件和 CDN 缓存；A 阶段审核/私有访问需要扩展媒体授权与生命周期。
+JSON 严格限长、拒绝未知字段与多值；媒体检查类型、大小、所有者及路径。新发布在事务外用 FFmpeg 验证首个可解码视频帧。每次媒体读取都在 MySQL 检查仍有已发布作品引用该路径，成功响应采用 private, no-store。最后一个公开引用删除后拒绝新读取，既有下载和旧缓存不能撤回。物理回收仍有独立保留期。
 
-Compose 是单机联调环境：单 MySQL、单 Redis、单 Rabbit、单 Kafka，不提供高可用保证。/readyz 保留关键 SQL 检查；/statusz 缓存化报告各组件、积压与能力，新鲜度过期转 unknown，不因 MQ 临时故障拒绝可靠接收。maintenance 默认预览，有界清理历史原始行为、热度桶、过期会话与实时失效事件；Outbox 原行压缩仍保留唯一身份，Inbox、命令/发布回执及其他受保护证据不删除。
+Compose 是单机联调环境：单 MySQL、单 Redis、单 Rabbit、单 Kafka，不提供高可用保证。/readyz 保留关键 SQL 检查；/statusz 缓存化报告各组件、积压与能力，Rabbit 工作队列消费者为零或最老待处理互动超过 30 秒会使任务消费能力降级，新鲜度过期转 unknown，不因 MQ 临时故障拒绝可靠接收。maintenance 默认预览，有界清理历史原始行为、热度桶、过期会话与实时失效事件；Outbox 原行压缩仍保留唯一身份，Inbox、命令/发布回执及其他受保护证据不删除。
 
 忘记密码按用户明确要求暂缓；未提供恢复凭证体系。管理员/审核流、生产高可用、业务微服务/RPC 与 K8s 仍是后续需求，不因具有角色字段、模块接口或 Compose 配置就视为完成。

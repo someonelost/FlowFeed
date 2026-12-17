@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
@@ -40,31 +41,6 @@ async function register(role) {
   return { page, id: user.id }
 }
 
-async function sample(page) {
-  // Real playable WebM. No external fixture or production media is needed.
-  return Buffer.from(await page.evaluate(async () => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 180
-    canvas.height = 320
-    const ctx = canvas.getContext('2d')
-    const stream = canvas.captureStream(12)
-    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' })
-    const chunks = []
-    recorder.ondataavailable = e => chunks.push(e.data)
-    const done = new Promise(resolve => { recorder.onstop = resolve })
-    recorder.start()
-    for (let i = 0; i < 15; i++) {
-      ctx.fillStyle = i % 2 ? '#14323a' : '#184853'
-      ctx.fillRect(0, 0, 180, 320)
-      await new Promise(resolve => setTimeout(resolve, 90))
-    }
-    recorder.stop()
-    await done
-    stream.getTracks().forEach(t => t.stop())
-    return [...new Uint8Array(await new Blob(chunks).arrayBuffer())]
-  }))
-}
-
 async function publish(page, buffer) {
   await page.goto('/publish')
   await page.setInputFiles('input[accept*="video"]', { name: 'sample.webm', mimeType: 'video/webm', buffer })
@@ -80,10 +56,22 @@ async function publish(page, buffer) {
   await submit.click()
   await page.locator('.upload-page .form-error').waitFor()
   assert.ok(firstID)
+  // Publishing B between two A attempts must not replace A's lost receipt.
+  await page.fill('.upload-page input[maxlength="120"]', 'B ' + suffix)
+  await submit.click()
+  await page.waitForURL(/\?video=\d+$/)
+  const secondID = new URL(page.url()).searchParams.get('video')
+  assert.ok(secondID && secondID !== String(firstID))
+  await page.goto('/publish')
+  await page.setInputFiles('input[accept*="video"]', { name: 'sample.webm', mimeType: 'video/webm', buffer })
+  await page.fill('.upload-page input[maxlength="120"]', title)
   await submit.click()
   await page.waitForURL('/?video=' + firstID)
   await page.getByRole('heading', { name: title }).waitFor()
-  console.log('PASS upload, lost acknowledgement, idempotent publish and share link')
+  // Leave only A in this author's feed. Its shared media must still play.
+  const removed = await page.request.delete('/api/v1/videos/' + secondID, { headers: { Origin: baseURL } })
+  assert.equal(removed.status(), 200)
+  console.log('PASS upload, lost A acknowledgement, publish B, reload and retry A with original ID', firstID)
   return firstID
 }
 
@@ -148,7 +136,19 @@ try {
   const reader = await register('reader')
   const page = reader.page
   console.log('PASS two isolated registrations, login and session restoration')
-  const buffer = await sample(author.page)
+  // Deterministic VP8 testsrc2, 180x320 at 12 fps for two seconds.
+  const buffer = readFileSync(new URL('../cmd/smoke/testdata/clip.webm', import.meta.url))
+  const headers = { Origin: baseURL }
+  const uploaded = await author.page.request.post('/api/v1/media', {
+    headers, multipart: { video: { name: 'broken.webm', mimeType: 'video/webm', buffer: buffer.subarray(0, 110) } },
+  })
+  assert.equal(uploaded.status(), 201)
+  const broken = await author.page.request.post('/api/v1/videos', {
+    headers, data: { title, media_path: (await uploaded.json()).media_path, request_id: 'broken-' + suffix },
+  })
+  assert.equal(broken.status(), 400)
+  assert.equal((await broken.json()).error.code, 'unplayable_video')
+  console.log('PASS truncated WebM rejected at publication')
   const id = await publish(author.page, buffer)
   await watch(page, id, 1366, 768, 0)
   await watch(page, id, 820, 1024, 0)

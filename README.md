@@ -15,7 +15,7 @@
 
 ## 本地启动
 
-使用 Docker Compose v2、Node.js 24.15+、pnpm 11.25 和 Go 1.27。命令在仓库根目录执行。首次启动前准备配置并下载锁定的依赖。
+使用 Docker Compose v2、Node.js 24.15+、pnpm 11.25 和 Go 1.27。命令在仓库根目录执行。首次启动前准备配置并下载锁定的依赖。运行镜像从 Alpine 软件源安装 FFmpeg，本机直接运行 API 时也需让服务账号能从 PATH 调用 `ffmpeg`。升级时先运行迁移，新增的 `017_command_backlog.sql` 会为互动命令建立索引。
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
@@ -52,11 +52,11 @@ go test ./...
 go vet ./...
 ```
 
-修改前端后用统一构建命令更新 `web/dist` 与二进制。缓存准备完成后，构建过程离线执行。没有配置专用测试服务时，依赖真实中间件的 Go 用例会跳过。
+修改前端后用统一构建命令更新 `web/dist` 与二进制。依赖缓存准备完成后，统一脚本可以离线编译前端和 Go，镜像构建仍需访问软件源或相应缓存。没有配置专用测试服务时，依赖真实中间件的 Go 用例会跳过。
 
 [GitHub Actions](.github/workflows/go.yml) 在临时 MySQL、Redis、RabbitMQ、Kafka 中运行竞态检测、双账号浏览器验收和 HTTP 冒烟。集成用例会创建主题、队列及业务数据。请勿将 `STRATA_TEST_*` 或冒烟工具指向日常使用的实例。
 
-完成 Linux 运行包构建后，将 `STRATA_CHROMIUM` 设为本地 Chrome 或 Chromium 可执行文件的完整路径，运行 `node scripts/acceptance.mjs`。脚本创建独立的 Compose 项目和随机回环端口，结束时清理本轮容器、卷、网络及临时镜像。日常 8080 端口不能用作测试目标。详见[隔离验收与实测记录](docs/acceptance.md)。
+完成 Linux 运行包构建后，将 `STRATA_CHROMIUM` 设为本地 Chrome 或 Chromium 可执行文件的完整路径，运行 `node scripts/acceptance.mjs`。脚本创建独立的 Compose 项目和随机回环端口，结束时清理本轮容器、卷、网络及临时镜像。日常 8080 端口不能用作测试目标。可选设置 `STRATA_MIXED_SECONDS=90` 追加混合读写验收。详见[本轮优化与复测报告](docs/optimization-review.md)和[隔离验收与实测记录](docs/acceptance.md)。
 
 ## 代码导读
 

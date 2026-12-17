@@ -58,7 +58,7 @@ func run() error {
 	metrics := &platform.Metrics{}
 	metrics.SetDBStats(db.Stats)
 	tasks.Go(func() { platform.TrackBacklog(ctx, db, metrics) })
-	brokerMetrics, err := platform.NewBrokerMonitor(platform.BrokerMonitorConfig{RabbitManagementURL: cfg.RabbitManagementURL, RabbitURL: cfg.RabbitURL, KafkaBrokers: cfg.KafkaBrokers, KafkaTopic: cfg.KafkaTopic, Interval: 30 * time.Second}, metrics)
+	brokerMetrics, err := platform.NewBrokerMonitor(platform.BrokerMonitorConfig{RabbitManagementURL: cfg.RabbitManagementURL, RabbitURL: cfg.RabbitURL, KafkaBrokers: cfg.KafkaBrokers, KafkaTopic: cfg.KafkaTopic, Interval: 15 * time.Second}, metrics)
 	if err != nil {
 		return err
 	}
@@ -84,6 +84,7 @@ func run() error {
 		}
 	}})
 	repo.SetPublicationFileCheck(files.Exists)
+	repo.SetVideoProbe(files.ProbeVideo)
 	tasks.Go(func() {
 		ticker := time.NewTicker(10 * time.Minute)
 		defer ticker.Stop()

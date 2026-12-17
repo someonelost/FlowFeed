@@ -34,6 +34,17 @@ describe('playback intent', () => {
     document.dispatchEvent(new Event('visibilitychange'))
   }
 
+  it('reports anonymous watch time only after a recommendation played', async () => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true, recommended: true } })
+    await wrapper.get('video').trigger('playing')
+    now += 2500
+    await wrapper.get('video').trigger('timeupdate')
+    await wrapper.setProps({ card: { ...card, reaction: { ...card.reaction, liked: true } } })
+    wrapper.unmount()
+    expect(requests.filter(r => r.body.kind === 'recommendation').map(r => r.body))
+      .toEqual([{ kind: 'recommendation', duration_ms: 2500, viewed: true, interacted: true }])
+  })
+
   it.each(['native', 'shortcut', 'ended'])('does not restart after %s pause', async action => {
     const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true } })
     const video = wrapper.get('video')

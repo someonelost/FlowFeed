@@ -69,6 +69,18 @@ func (m *Metrics) ObservePlayback(kind string, duration time.Duration, frames, d
 	}
 }
 
+func (m *Metrics) ObserveRecommendation(watched time.Duration, viewed, interacted bool) {
+	m.timingMu.Lock()
+	defer m.timingMu.Unlock()
+	m.recommendedWatch.observe(watched)
+	if viewed {
+		m.recommendViews++
+	}
+	if interacted {
+		m.recommendInteractions++
+	}
+}
+
 func histogram(w io.Writer, name, labels string, d distribution) {
 	for i, bound := range latencyBounds {
 		fmt.Fprintf(w, "%s_bucket{%sle=%q} %d\n", name, labels, strconv.FormatFloat(float64(bound)/1000, 'f', -1, 64), d.Buckets[i])
@@ -97,6 +109,7 @@ func (m *Metrics) writeObservability(w io.Writer) {
 	for label, value := range m.httpTiming {
 		rows = append(rows, timing{label, *value})
 	}
+	watched, views, interactions := m.recommendedWatch, m.recommendViews, m.recommendInteractions
 	startup, stall, frames, dropped, failures := m.startup, m.stall, m.frames, m.dropped, m.playbackErrors
 	m.timingMu.Unlock()
 	sort.Slice(rows, func(i, j int) bool {
@@ -109,12 +122,16 @@ func (m *Metrics) writeObservability(w io.Writer) {
 	for _, row := range rows {
 		histogram(w, "strata_http_duration_seconds", "route="+strconv.Quote(row.Label.Route)+",status="+strconv.Quote(row.Label.Status)+",", row.Distribution)
 	}
+	fmt.Fprintln(w, "# TYPE strata_recommendation_watch_seconds histogram")
+	histogram(w, "strata_recommendation_watch_seconds", "", watched)
+	fmt.Fprintf(w, "# TYPE strata_recommendation_views_total counter\nstrata_recommendation_views_total %d\n# TYPE strata_recommendation_interactions_total counter\nstrata_recommendation_interactions_total %d\n", views, interactions)
 	fmt.Fprintln(w, "# TYPE strata_playback_startup_seconds histogram")
 	histogram(w, "strata_playback_startup_seconds", "", startup)
 	fmt.Fprintln(w, "# TYPE strata_playback_stall_seconds histogram")
 	histogram(w, "strata_playback_stall_seconds", "", stall)
 	fmt.Fprintf(w, "# TYPE strata_playback_errors_total counter\nstrata_playback_errors_total %d\n# TYPE strata_playback_frames_total counter\nstrata_playback_frames_total %d\n# TYPE strata_playback_dropped_frames_total counter\nstrata_playback_dropped_frames_total %d\n", failures, frames, dropped)
 	if m.backlogEnabled.Load() {
+		fmt.Fprintf(w, "# TYPE strata_reaction_oldest_pending_seconds gauge\nstrata_reaction_oldest_pending_seconds %g\n", float64(m.commandMillis.Load())/1000)
 		fmt.Fprintf(w, "# TYPE strata_outbox_pending gauge\nstrata_outbox_pending %d\n# TYPE strata_outbox_terminal gauge\nstrata_outbox_terminal %d\n# TYPE strata_outbox_oldest_seconds gauge\nstrata_outbox_oldest_seconds %g\n# TYPE strata_backlog_last_success_seconds gauge\nstrata_backlog_last_success_seconds %d\n# TYPE strata_backlog_errors_total counter\nstrata_backlog_errors_total %d\n", m.pending.Load(), m.terminal.Load(), float64(m.oldestMillis.Load())/1000, m.backlogSuccess.Load(), m.backlogErrors.Load())
 		ok := 0
 		if m.backlogOK.Load() {
@@ -146,6 +163,15 @@ func TrackBacklog(ctx context.Context, db *sql.DB, metrics *Metrics) {
 		if oldest > 0 {
 			age = max(0, time.Now().UnixMilli()-oldest)
 		}
+		var command int64
+		if err := db.QueryRowContext(read, "SELECT COALESCE(MIN(requested_at),0) FROM reaction_commands WHERE status='pending'").Scan(&command); err != nil {
+			metrics.backlogErrors.Add(1)
+			return
+		}
+		if command > 0 {
+			command = max(0, time.Now().UnixMilli()-command)
+		}
+		metrics.commandMillis.Store(command)
 		metrics.pending.Store(pending)
 		metrics.terminal.Store(terminal)
 		metrics.oldestMillis.Store(age)

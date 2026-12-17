@@ -34,6 +34,8 @@ function mockHappy(fields: Partial<UploadSession> = {}) {
 beforeEach(() => {
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', {
+    get length() { return storage.size },
+    key: (index: number) => Array.from(storage.keys())[index] ?? null,
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => { storage.set(key, value) },
     removeItem: (key: string) => { storage.delete(key) },
@@ -98,6 +100,27 @@ describe('persistent resumable upload', () => {
     const receipts = mockedApi.mock.calls.filter(([path]) => path === '/videos').map(([, options]) => (options?.body as { request_id: string }).request_id)
     expect(receipts).toHaveLength(2); expect(receipts[0]).toBe(receipts[1])
     expect(localStorage.getItem('strata:pending-publication:v1:7')).toBeNull()
+  })
+
+  it('preserves A across a lost acknowledgement, a completed B and a reload', async () => {
+    mockHappy({ status: 'completed', media_path: '/media/7/test.mp4' })
+    const happy = mockedApi.getMockImplementation()!
+    const ids: string[] = []
+    mockedApi.mockImplementation(async <T>(path: string, options?: ApiOptions): Promise<T> => {
+      if (path === '/videos') {
+        ids.push((options?.body as { request_id: string }).request_id)
+        if (ids.length === 1) throw new ApiError('网络连接失败', 0)
+      }
+      return happy(path, options) as Promise<T>
+    })
+    const a = { video: file(), title: '作品 A', description: '' }
+    await expect(task().publish(a)).rejects.toMatchObject({ status: 0 })
+    await task().publish({ ...a, title: '作品 B' })
+    expect(localStorage.length).toBe(1)
+    await task().publish(a)
+    expect(ids[0]).toBe(ids[2])
+    expect(ids[0]).not.toBe(ids[1])
+    expect(localStorage.length).toBe(0)
   })
 
   it('assigns a new publication identity for edited input while reusing media', async () => {

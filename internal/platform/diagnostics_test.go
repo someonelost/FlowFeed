@@ -123,7 +123,7 @@ func TestBrokerSamplingFailureRetainsLastGoodValueAndFreshness(t *testing.T) {
 			http.Error(w, "unavailable", 503)
 			return
 		}
-		_, _ = w.Write([]byte(`{"messages_ready":7,"messages_unacknowledged":2}`))
+		_, _ = w.Write([]byte(`{"messages_ready":7,"messages_unacknowledged":2,"consumers":1}`))
 	}))
 	defer server.Close()
 	m := &Metrics{}
@@ -135,13 +135,13 @@ func TestBrokerSamplingFailureRetainsLastGoodValueAndFreshness(t *testing.T) {
 	defer monitor.closeKafka()
 	monitor.sample(context.Background(), "rabbitmq")
 	first := m.DependencySamples()["rabbitmq"]
-	if !first.OK || first.LastSuccess == 0 || m.diagnostics.rabbitQueues[2] != (queueDepth{7, 2}) {
+	if !first.OK || first.LastSuccess == 0 || m.diagnostics.rabbitQueues[2] != (queueDepth{7, 2, 1}) {
 		t.Fatal(first)
 	}
 	failed.Store(true)
 	monitor.sample(context.Background(), "rabbitmq")
 	later := m.DependencySamples()["rabbitmq"]
-	if later.OK || later.LastSuccess != first.LastSuccess || m.diagnostics.rabbitQueues[2] != (queueDepth{7, 2}) {
+	if later.OK || later.LastSuccess != first.LastSuccess || m.diagnostics.rabbitQueues[2] != (queueDepth{7, 2, 1}) {
 		t.Fatal("failed sampling overwrote good values", later)
 	}
 	monitor.kafka = &kafkaMonitorFixture{failure: errors.New("offline")}

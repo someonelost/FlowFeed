@@ -13,15 +13,16 @@ import (
 type DependencyObservation struct {
 	Enabled, OK            bool
 	CheckedAt, LastSuccess int64
+	Consumers, Pending     *int64
 }
 
 // BacklogObservation retains the last good values after a failed collection.
 // OK describes the most recent attempt, rather than the retained values.
 type BacklogObservation struct {
-	Enabled, OK            bool
-	CheckedAt, LastSuccess int64
-	Pending, Terminal      int64
-	OldestSeconds          float64
+	Enabled, OK                   bool
+	CheckedAt, LastSuccess        int64
+	Pending, Terminal             int64
+	OldestSeconds, CommandSeconds float64
 }
 
 type ComponentState string
@@ -34,13 +35,15 @@ const (
 )
 
 type ComponentStatus struct {
-	Status        ComponentState `json:"status"`
-	Reason        string         `json:"reason"`
-	CheckedAt     int64          `json:"checked_at,omitempty"`
-	LastSuccess   int64          `json:"last_success,omitempty"`
-	Pending       *int64         `json:"pending,omitempty"`
-	Terminal      *int64         `json:"terminal,omitempty"`
-	OldestSeconds *float64       `json:"oldest_seconds,omitempty"`
+	Status         ComponentState `json:"status"`
+	Reason         string         `json:"reason"`
+	CheckedAt      int64          `json:"checked_at,omitempty"`
+	LastSuccess    int64          `json:"last_success,omitempty"`
+	Consumers      *int64         `json:"consumers,omitempty"`
+	CommandSeconds *float64       `json:"oldest_command_seconds,omitempty"`
+	Pending        *int64         `json:"pending,omitempty"`
+	Terminal       *int64         `json:"terminal,omitempty"`
+	OldestSeconds  *float64       `json:"oldest_seconds,omitempty"`
 }
 
 type StatusReport struct {
@@ -145,6 +148,7 @@ func (r *StatusReporter) component(sample DependencyObservation, now int64) Comp
 	if !sample.Enabled {
 		return result
 	}
+	result.Consumers, result.Pending = sample.Consumers, sample.Pending
 	result.CheckedAt, result.LastSuccess = sample.CheckedAt, sample.LastSuccess
 	if sample.CheckedAt <= 0 {
 		result.Reason = "not_sampled"
@@ -161,6 +165,9 @@ func (r *StatusReporter) component(sample DependencyObservation, now int64) Comp
 	result.Status, result.Reason = ComponentUnavailable, "probe_failed"
 	if sample.OK {
 		result.Status, result.Reason = ComponentUp, "sample_ok"
+		if sample.Consumers != nil && *sample.Consumers == 0 {
+			result.Status, result.Reason = ComponentDegraded, "no_consumers"
+		}
 	}
 	return result
 }
@@ -189,11 +196,14 @@ func (r *StatusReporter) Report(_ context.Context) StatusReport {
 	}
 	if r.probes.Backlog != nil {
 		backlog := r.probes.Backlog()
-		status := r.component(DependencyObservation{backlog.Enabled, backlog.OK, backlog.CheckedAt, backlog.LastSuccess}, now)
-		if backlog.Enabled && backlog.LastSuccess > 0 && backlog.Pending >= 0 && backlog.Terminal >= 0 && backlog.OldestSeconds >= 0 && !math.IsNaN(backlog.OldestSeconds) && !math.IsInf(backlog.OldestSeconds, 0) {
+		status := r.component(DependencyObservation{Enabled: backlog.Enabled, OK: backlog.OK, CheckedAt: backlog.CheckedAt, LastSuccess: backlog.LastSuccess}, now)
+		if backlog.Enabled && backlog.LastSuccess > 0 && backlog.CommandSeconds >= 0 && !math.IsInf(backlog.CommandSeconds, 0) && backlog.Pending >= 0 && backlog.Terminal >= 0 && backlog.OldestSeconds >= 0 && !math.IsNaN(backlog.OldestSeconds) && !math.IsInf(backlog.OldestSeconds, 0) {
+			status.CommandSeconds = &backlog.CommandSeconds
 			status.Pending, status.Terminal, status.OldestSeconds = &backlog.Pending, &backlog.Terminal, &backlog.OldestSeconds
 			if status.Status == ComponentUp && (backlog.Terminal > 0 || backlog.OldestSeconds > 60) {
 				status.Status, status.Reason = ComponentDegraded, "delivery_delayed"
+			} else if status.Status == ComponentUp && backlog.CommandSeconds > 30 {
+				status.Status, status.Reason = ComponentDegraded, "command_delayed"
 			}
 		} else if status.Status == ComponentUp {
 			status.Status, status.Reason = ComponentUnknown, "invalid_sample"
@@ -224,6 +234,12 @@ func (r *StatusReporter) Report(_ context.Context) StatusReport {
 				}
 			}
 		}
+	}
+	capabilities["task_consumption"] = components["rabbitmq"].Status
+	if components["mysql"].Status != ComponentUp {
+		capabilities["task_consumption"] = components["mysql"].Status
+	} else if components["outbox"].Reason == "command_delayed" {
+		capabilities["task_consumption"] = ComponentDegraded
 	}
 	status := components["mysql"].Status
 	if status == ComponentUp {

@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"context"
+	"database/sql"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -22,7 +23,9 @@ func (s *Store) RecommendationCandidates(ctx context.Context, viewer, now int64,
 	  (SELECT video_id FROM reactions WHERE user_id=? AND active=TRUE ORDER BY updated_at DESC, video_id DESC LIMIT 200) r
 	  JOIN videos liked ON liked.id=r.video_id AND liked.status='published' GROUP BY liked.author_id
 	), pool AS (
-	  (SELECT id,0 AS priority FROM videos WHERE status='published' ORDER BY published_at DESC,id DESC LIMIT 1000)
+	  (SELECT latest.id,0 AS priority FROM videos latest WHERE latest.status='published'
+       AND (?=0 OR NOT EXISTS(SELECT 1 FROM behavior_events seen WHERE seen.actor_id=? AND seen.video_id=latest.id AND seen.kind='impression' AND seen.occurred_at>=?))
+       ORDER BY latest.published_at DESC,latest.id DESC LIMIT 1000)
 	  UNION ALL
 	  (SELECT v.id,1 FROM follows f JOIN videos v ON v.author_id=f.author_id
 	   WHERE f.follower_id=? AND f.active=TRUE AND v.status='published' ORDER BY v.published_at DESC,v.id DESC LIMIT 100)
@@ -42,7 +45,8 @@ func (s *Store) RecommendationCandidates(ctx context.Context, viewer, now int64,
 	 WHERE (?=0 OR NOT EXISTS(SELECT 1 FROM behavior_events seen WHERE seen.actor_id=? AND seen.video_id=v.id AND seen.kind='impression' AND seen.occurred_at>=?))
 	 ORDER BY chosen.priority DESC,v.published_at DESC,v.id DESC LIMIT ?`
 	end := (now/60000 + 1) * 60000
-	rows, err := s.db.QueryContext(ctx, query, viewer, viewer, end-60*60000, end, viewer, viewer, viewer, now-24*60*60*1000, limit)
+	since := now - 24*60*60*1000
+	rows, err := s.db.QueryContext(ctx, query, viewer, viewer, viewer, since, viewer, end-60*60000, end, viewer, viewer, viewer, since, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -67,32 +71,31 @@ func (s *Store) RecommendationCandidates(ctx context.Context, viewer, now int64,
 	return result, rows.Err()
 }
 
-func (s *Store) SearchVideos(ctx context.Context, q string, before domain.Cursor, limit int) ([]domain.Video, error) {
+// Bound the expensive literal comparisons, even when nothing matches.
+// The index-only boundary is exclusive on the next request, inclusive here.
+const searchWindow = 2048
+
+func (s *Store) SearchVideos(ctx context.Context, q string, before domain.Cursor, limit int) ([]domain.Video, domain.Cursor, error) {
+	var boundary domain.Cursor
 	if q == "" || !utf8.ValidString(q) || utf8.RuneCountInString(q) > 80 || !validPage(before, limit) {
-		return nil, domain.ErrInvalid
+		return nil, boundary, domain.ErrInvalid
 	}
-	// Escape wildcard characters so user input remains a literal substring.
-	term := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q)
-	query := "SELECT " + videoFields + ` FROM videos v WHERE v.status='published' AND (v.title LIKE ? ESCAPE '!' OR v.description LIKE ? ESCAPE '!')`
-	args := []any{"%" + term + "%", "%" + term + "%"}
+	from := " FROM videos v FORCE INDEX (ix_videos_discover) WHERE v.status='published'"
+	args := []any{}
 	if before.ID > 0 {
-		query += ` AND (v.published_at<? OR (v.published_at=? AND v.id<?))`
+		from += " AND (v.published_at<? OR (v.published_at=? AND v.id<?))"
 		args = append(args, before.Time, before.Time, before.ID)
 	}
-	query += ` ORDER BY v.published_at DESC,v.id DESC LIMIT ?`
-	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
+	const order = " ORDER BY v.published_at DESC,v.id DESC"
+	err := s.db.QueryRowContext(ctx, "SELECT v.published_at,v.id"+from+order+" LIMIT ?,1", append(args, searchWindow-1)...).Scan(&boundary.Time, &boundary.ID)
+	if err == nil {
+		from += " AND (v.published_at>? OR (v.published_at=? AND v.id>=?))"
+		args = append(args, boundary.Time, boundary.Time, boundary.ID)
+	} else if err != sql.ErrNoRows {
+		return nil, domain.Cursor{}, err
 	}
-	defer rows.Close()
-	result := []domain.Video{}
-	for rows.Next() {
-		v, err := scanVideo(rows)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, v)
-	}
-	return result, rows.Err()
+	term := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q) + "%"
+	query := "SELECT " + videoFields + from + " AND (v.title LIKE ? ESCAPE '!' OR v.description LIKE ? ESCAPE '!')" + order + " LIMIT ?"
+	rows, err := s.queryVideos(ctx, limit, query, append(args, term, term, limit)...)
+	return rows, boundary, err
 }

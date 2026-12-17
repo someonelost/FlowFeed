@@ -103,9 +103,29 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/notifications", s.require(http.HandlerFunc(s.notifications)))
 	mux.Handle("POST /api/v1/notifications/read", s.require(http.HandlerFunc(s.readNotifications)))
 	mux.Handle("POST /api/v1/behaviors", s.require(http.HandlerFunc(s.behavior)))
-	mux.Handle("GET /media/", s.Media)
+	mux.HandleFunc("GET /media/", s.publicMedia)
 	mux.Handle("GET /", web.Handler())
 	return s.middleware(mux)
+}
+
+func (s *Server) publicMedia(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if len(r.URL.Path) > 160 {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	visible, err := s.Repo.PublicMedia(ctx, r.URL.Path)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !visible {
+		http.NotFound(w, r)
+		return
+	}
+	s.Media.ServeHTTP(w, r)
 }
 
 func (s *Server) middleware(next http.Handler) http.Handler {
@@ -321,6 +341,11 @@ func rateLimited(w http.ResponseWriter) {
 func fail(w http.ResponseWriter, err error) {
 	status, code, msg := 500, "internal", internalMessage
 	switch {
+	case errors.Is(err, media.ErrUnplayable):
+		status, code, msg = 400, "unplayable_video", "视频无法解码，请检查文件或重新导出 MP4、WebM 后再发布。"
+	case errors.Is(err, media.ErrProbeUnavailable):
+		w.Header().Set("Retry-After", "3")
+		status, code, msg = 503, "video_probe_unavailable", "视频检测服务暂时不可用，请稍后重试。"
 	case errors.Is(err, domain.ErrInvalidUsername):
 		status, code, msg = 400, "invalid_input", "用户名须为 3～32 位，只能包含小写英文字母、数字或下划线。"
 	case errors.Is(err, domain.ErrInvalid):

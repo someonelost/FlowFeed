@@ -61,3 +61,21 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: 'Kafka partition blocked by an offset outside the retained range'
+      - alert: STRATANoTaskConsumers
+        expr: strata_rabbit_consumers{job="dispatcher"} == 0 and on(job,instance) strata_broker_sample_ok{job="dispatcher",broker="rabbitmq"} == 1
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: 'Rabbit work queue has no consumers'
+      - alert: STRATAReactionProcessingDelayed
+        expr: strata_reaction_oldest_pending_seconds{job="api"} > 30
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: 'Oldest pending reaction is over 30 seconds old'
+      - alert: STRATAKafkaLagPersistent
+        expr: strata_kafka_consumer_lag{job="dispatcher"} > 1000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Behavior consumer lag has exceeded 1000 records for five minutes'

@@ -14,6 +14,16 @@ func scanVideo(row scanner) (domain.Video, error) {
 	err := row.Scan(&v.ID, &v.AuthorID, &v.Title, &v.Description, &v.MediaPath, &v.CoverPath, &v.Status, &v.PublishedAt, &v.CreatedAt)
 	return v, mapError(err)
 }
+
+// Both paths are indexed. Compare bytes too: the database collation may fold
+// case even on case-sensitive media volumes. Shared files stay live until the last deletion.
+func (s *Store) PublicMedia(ctx context.Context, path string) (bool, error) {
+	var public bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM videos WHERE media_path=? AND BINARY media_path=BINARY ? AND status='published')
+        OR EXISTS(SELECT 1 FROM videos WHERE cover_path=? AND BINARY cover_path=BINARY ? AND status='published')`, path, path, path, path).Scan(&public)
+	return public, err
+}
+
 func (s *Store) CreateVideo(ctx context.Context, v domain.Video) (domain.Video, error) {
 	if v.AuthorID <= 0 {
 		return domain.Video{}, domain.ErrInvalid
@@ -24,6 +34,11 @@ func (s *Store) CreateVideo(ctx context.Context, v domain.Video) (domain.Video, 
 	}
 	if v.PublishedAt == 0 {
 		v.PublishedAt = v.CreatedAt
+	}
+	if s.videoProbe != nil {
+		if err := s.videoProbe(ctx, v.AuthorID, v.MediaPath); err != nil {
+			return domain.Video{}, err
+		}
 	}
 	err := s.transact(ctx, func(tx *sql.Tx) error {
 		if err := lockMediaBudget(ctx, tx); err != nil {

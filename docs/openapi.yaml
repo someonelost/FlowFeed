@@ -100,9 +100,11 @@ paths:
                         pending: {type: integer, format: int64, minimum: 0}
                         terminal: {type: integer, format: int64, minimum: 0}
                         oldest_seconds: {type: number, minimum: 0}
+                        oldest_command_seconds: {type: number, minimum: 0, description: 最老待处理互动的等待秒数}
+                        consumers: {type: integer, minimum: 0, description: Rabbit 工作队列消费者数}
                   capabilities:
                     type: object
-                    description: 在线请求、可靠接收、缓存、异步投递、上传及实时唤醒各自是否可用
+                    description: 在线请求、可靠接收、缓存、异步投递、任务消费、上传及实时唤醒各自是否可用
                     additionalProperties: {type: string, enum: [up, degraded, unavailable, unknown]}
   /metrics:
     get:
@@ -562,6 +564,7 @@ paths:
         非空 request_id 重试须保持同一标题、介绍和媒体路径；标题/介绍先去首尾空白再比较。
         相同用户和 request_id 的相同载荷返回同一作品，仍为 201，不重复写入作品、计数或分发 Outbox；不同载荷返回 409。
         若原作品后来软删除，同一请求重放返回原作品及 status=deleted，不会重新发布。
+        新建发布在事务前使用 FFmpeg 解码首个非封面视频帧。无可解码画面时返回 400 unplayable_video。
         新建发布在同一事务中校验本人媒体及封面账本、释放状态与文件存在性；不存在或已回收的资产返回 404。已成功请求的重放只返回原回执，不要求再次上传或重新校验文件。
       requestBody:
         required: true
@@ -592,6 +595,11 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
+        '503':
+          description: 检测繁忙、超时或无法启动，返回 video_probe_unavailable，可用相同请求编号重试
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/videos/{id}:
     get:
@@ -948,7 +956,7 @@ paths:
     get:
       tags: [Content]
       summary: 读取公开本地媒体
-      description: 当前为公开媒体访问，支持标准文件 Range 行为；它不等同于内容审核授权接口。
+      description: GET 和 HEAD 要求仍有已发布作品引用视频或封面，支持 Range。响应采用 private, no-store，最后一个公开引用删除后新请求返回 404。
       security: []
       parameters:
         - name: owner
@@ -970,13 +978,13 @@ paths:
           content:
             application/octet-stream:
               schema: {type: string, format: binary}
-        '404': {description: 文件不存在或路径非法；标准 HTTP 文件响应}
+        '404': {description: 文件不存在、路径非法或无公开引用}
   /api/v1/recommendations:
     get:
       tags: [Discovery]
       summary: 有界规则推荐与稳定快照分页
       description: |
-        合并最新作品、关注作者作品、近期互动作者作品和近一小时正热度作品，各路最多取 1000、100、50、100 条。
+        最新一路先排除登录者过去 24 小时持久曝光再截取候选。合并最新作品、关注作者作品、近期互动作者作品和近一小时正热度作品，各路最多取 1000、100、50、100 条。
         按作品去重，过滤未发布作品及登录用户过去 24 小时已持久化的曝光，最多保留 1000 个候选。曝光异步处理，刷新后可能短暂重复。
         评分结合关注、最多 200 条活跃互动推导的作者兴趣、新鲜度和公开计数，排序后尽量打散相邻作者。游客可共享最多 5 秒的排序 ID。
         候选数超过本次分页大小时才创建 5 分钟的 viewer 绑定快照。后页保留相同顺序并重新检查当前作品可见性及本人互动。
@@ -1009,7 +1017,7 @@ paths:
         搜索词去首尾空白后限 1～80 个 Unicode 字符，拒绝控制字符。
         使用 SQL LIKE 字面子串匹配；百分号、下划线、感叹号不作为通配符。当前不搜索创作者名称。
         采用作品发布时间和 ID 排他分页；游标绑定搜索词，换词必须丢弃旧游标。只接受 q/cursor/limit，每项至多一次。
-        该基线没有全文索引或外部搜索引擎，LIMIT 限制返回数量，不代表全库扫描成本固定。
+        每个窗口按发现流索引定位至多 2048 条已发布作品后再匹配。即使 items 为空，has_more=true 时仍可传 next_cursor 查找更早的作品。
       security:
         - {}
         - bearerAuth: []
@@ -1356,7 +1364,7 @@ paths:
       summary: 接收匿名有界播放质量样本
       description: |
         此接口无需登录，样本只更新进程内聚合指标；不是权威行为/热度事件，不参与推荐曝光或播放计数。
-        kind 为 startup/stall/quality/error；duration_ms 默认 0，范围 0～300000；frames 上限 10000000，dropped_frames 不能大于 frames。
+        kind 为 startup/stall/quality/error/recommendation。recommendation 要求 viewed 和 interacted 布尔值，不带帧计数，其他类型不接受这两个标记。duration_ms 默认 0，范围 0～300000；frames 上限 10000000，dropped_frames 不能大于 frames。
         startup/stall 要求 frames/dropped_frames 均为 0；quality 要求 duration_ms=0；error 要求 duration_ms/frames 均为 0（从而 dropped_frames=0）。
         当前播放器 startup 是 play 尝试至 playing 事件的代理耗时，不宣称测量实际首帧渲染时刻。
         不接受自定义指标标签、用户 ID、视频 ID 或额外字段；按来源进程内限流。聚合重启会重置，不提供分析仓库持久化保证。
@@ -1807,8 +1815,10 @@ components:
       additionalProperties: false
       required: [kind]
       properties:
-        kind: {type: string, enum: [startup, stall, quality, error]}
+        kind: {type: string, enum: [startup, stall, quality, error, recommendation]}
+        viewed: {type: boolean, description: 仅 recommendation 必填，是否达到观看阈值}
+        interacted: {type: boolean, description: 仅 recommendation 必填，是否新增点赞、收藏或关注状态}
         duration_ms: {type: integer, format: int64, minimum: 0, maximum: 300000, default: 0}
         frames: {type: integer, format: int64, minimum: 0, maximum: 10000000, default: 0}
         dropped_frames: {type: integer, format: int64, minimum: 0, maximum: 10000000, default: 0, description: 不得大于 frames}
-      description: startup/stall 的 frames 和 dropped_frames 必须为 0；quality 的 duration_ms 必须为 0；error 的 duration_ms/frames/dropped_frames 必须均为 0。
+      description: recommendation/startup/stall 的 frames 和 dropped_frames 必须为 0；quality 的 duration_ms 必须为 0；error 的 duration_ms/frames/dropped_frames 必须均为 0。

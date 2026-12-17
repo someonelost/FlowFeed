@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -20,6 +21,20 @@ import (
 	"strata/internal/domain"
 	"strata/internal/localhttp"
 )
+
+// A one-second H.264 black frame sequence, generated locally using FFmpeg.
+//
+//go:embed testdata/clip.mp4
+var sampleMP4 []byte
+
+func checkMedia(c *client, path string, want int) {
+	resp, err := c.request(context.Background(), "GET", path, nil, map[string]string{"Range": "bytes=0-15"})
+	must(err)
+	defer resp.Body.Close()
+	if resp.StatusCode != want || !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") {
+		must(fmt.Errorf("media visibility: got %d want %d, cache=%q", resp.StatusCode, want, resp.Header.Get("Cache-Control")))
+	}
+}
 
 type client struct {
 	base, token string
@@ -132,13 +147,10 @@ func main() {
 		c.token = login.Token
 	}
 	must(viewer.call("PUT", "/users/"+strconv.FormatInt(users[0].ID, 10)+"/follow", map[string]bool{"active": true}, nil))
-	// Tiny ISO BMFF fixture exercises MIME/ownership, not media codec playback.
-	// Browser-generated WebM is separately verified in the UI.
-	mp4 := []byte{0, 0, 0, 24, 'f', 't', 'y', 'p', 'm', 'p', '4', '2', 0, 0, 0, 0, 'm', 'p', '4', '2', 'i', 's', 'o', 'm'}
 	var upload bytes.Buffer
 	mw := multipart.NewWriter(&upload)
 	part, _ := mw.CreateFormFile("video", "fixture.mp4")
-	_, _ = part.Write(mp4)
+	_, _ = part.Write(sampleMP4)
 	must(mw.Close())
 	req, _ := http.NewRequest("POST", *base+"/api/v1/media", &upload)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
@@ -151,10 +163,13 @@ func main() {
 	if res.StatusCode != 201 {
 		must(fmt.Errorf("media upload: %v", paths))
 	}
+	anonymous := &client{base: *base, http: transport}
+	checkMedia(anonymous, paths["media_path"], 404)
 	var v, publicationRetry domain.Video
 	publication := map[string]string{"title": "Smoke " + suffix, "description": "HTTP and async verification", "media_path": paths["media_path"], "cover_path": paths["cover_path"], "request_id": "smoke-publish-" + suffix}
 	must(author.call("POST", "/videos", publication, &v))
 	must(author.call("POST", "/videos", publication, &publicationRetry))
+	checkMedia(anonymous, v.MediaPath, 206)
 	if publicationRetry.ID != v.ID || publicationRetry.PublishedAt != v.PublishedAt {
 		must(fmt.Errorf("publication retry created a second video"))
 	}
@@ -245,6 +260,7 @@ func main() {
 		}
 	}
 	must(author.call("DELETE", "/videos/"+vid, nil, nil))
+	checkMedia(anonymous, v.MediaPath, 404)
 	requireStatus(viewer.call("GET", "/videos/"+vid, nil, nil), http.StatusNotFound)
 	var deletedRetry domain.Video
 	must(author.call("POST", "/videos", publication, &deletedRetry))

@@ -47,16 +47,37 @@ export function validateUploadFile(file: File, kind: 'video' | 'cover'): void {
 }
 
 function aborted(): Error { return Object.assign(new Error('已暂停上传，重新选择同一文件可以继续。'), { name: 'AbortError' }) }
-interface StoredIntent { key: string; id: string }
-function intentStorage(actor: number): string { return `strata:pending-publication:v1:${actor}` }
-function readIntent(actor: number): StoredIntent | undefined {
+const intentTTL = 7 * 86400000
+
+// Separate keys keep another publication (including another tab) from overwriting a lost receipt.
+function publicationIntent(actor: number, key: string) {
+  const prefix = `strata:pending-publication:v2:${actor}:`
+  const storageKey = prefix + key
+  const legacyKey = `strata:pending-publication:v1:${actor}`
+  const now = Date.now()
+  function read(name: string) {
+    try {
+      const entry = JSON.parse(localStorage.getItem(name) || 'null')
+      if (typeof entry?.id === 'string' && /^[a-f0-9-]{36}$/.test(entry.id)) return entry
+    } catch { /* Discard malformed receipts. */ }
+  }
   try {
-    const raw = localStorage.getItem(intentStorage(actor))
-    if (!raw) return
-    const value = JSON.parse(raw) as Partial<StoredIntent>
-    if (typeof value.key === 'string' && typeof value.id === 'string' && /^[a-f0-9]{64}$/.test(value.key) && /^[a-f0-9-]{36}$/.test(value.id)) return value as StoredIntent
-  } catch { /* Private browsing may disable local persistence. */ }
-  return undefined
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const name = localStorage.key(i)
+      if (name?.startsWith(prefix) && !(read(name)?.expires > now)) localStorage.removeItem(name)
+    }
+    const legacy = read(legacyKey)
+    const old = read(storageKey)
+    const id: string = old?.expires > now ? old.id : legacy?.key === key ? legacy.id : crypto.randomUUID()
+    localStorage.setItem(storageKey, JSON.stringify({ id, expires: now + intentTTL }))
+    if (read(storageKey)?.id !== id) throw new Error('storage unavailable')
+    if (legacy?.key === key) localStorage.removeItem(legacyKey)
+    return { id, clear() {
+      try { if (read(storageKey)?.id === id) localStorage.removeItem(storageKey) } catch { /* Already published. */ }
+    } }
+  } catch {
+    throw new Error('浏览器无法保存发布编号，请允许本地存储或清理空间后重试。已上传的媒体会保留。')
+  }
 }
 
 export function useUpload() {
@@ -65,14 +86,13 @@ export function useUpload() {
   const active = ref<UploadSession[]>([])
   const loadingActive = ref(false), activeError = ref('')
   let generation = 0, controller: AbortController | undefined, activeSequence = 0
-  let pendingIntent: StoredIntent | undefined
   const canPause = computed(() => busy.value && (phase.value === 'hash' || phase.value === 'upload'))
   const phaseText = computed(() => ({ idle: '选择视频开始创作', hash: '正在校验文件', upload: '正在传输分片', assemble: '正在合并并校验媒体', publish: '正在确认发布结果', paused: '上传已暂停，可继续', error: '上传未完成，可重试', done: '作品已发布' }[phase.value]))
 
   function pause(): void { if (busy.value) controller?.abort() }
   function resetAccount(): void {
     generation++; activeSequence++; controller?.abort(); busy.value = false
-    phase.value = 'idle'; percent.value = 0; error.value = ''; active.value = []; activeError.value = ''; loadingActive.value = false; pendingIntent = undefined
+    phase.value = 'idle'; percent.value = 0; error.value = ''; active.value = []; activeError.value = ''; loadingActive.value = false
   }
   watch(() => auth.epoch, resetAccount)
   onScopeDispose(() => { generation++; activeSequence++; controller?.abort() })
@@ -154,21 +174,10 @@ export function useUpload() {
       assertCurrent(); phase.value = 'publish'
       const payload = { title, description, media_path, cover_path }
       const key = await hashBlob(new Blob([JSON.stringify({ actor, ...payload })])); assertCurrent()
-      pendingIntent ??= readIntent(actor)
-      if (!pendingIntent || pendingIntent.key !== key) pendingIntent = { key, id: crypto.randomUUID() }
-      const intent = pendingIntent
-      // Persist before the first publication request. Without this boundary a
-      // refresh after a lost response could allocate a second request ID.
-      try {
-        localStorage.setItem(intentStorage(actor), JSON.stringify(intent))
-        if (readIntent(actor)?.id !== intent.id) throw new Error('storage unavailable')
-      } catch {
-        throw new Error('浏览器无法保存发布编号，请允许本地存储或清理空间后重试。已上传的媒体会保留。')
-      }
+      const intent = publicationIntent(actor, key)
       const video = await retryRateLimit(() => api<Video>('/videos', { method: 'POST', body: { ...payload, request_id: intent.id }, signal }))
       assertCurrent()
-      if (readIntent(actor)?.id === intent.id) { try { localStorage.removeItem(intentStorage(actor)) } catch { /* Optional persistence. */ } }
-      pendingIntent = undefined; phase.value = 'done'
+      intent.clear(); phase.value = 'done'
       void refreshActive(); return video
     } catch (cause) {
       if (!current()) throw aborted()

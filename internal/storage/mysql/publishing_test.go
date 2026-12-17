@@ -77,3 +77,51 @@ func TestIntegrationPublicationConcurrentReplayConflictAndDeletion(t *testing.T)
 		t.Fatal("replay emitted another event")
 	}
 }
+
+func TestIntegrationPublicMediaLastReferenceAndProbe(t *testing.T) {
+	s := integrationStore(t)
+	ctx := t.Context()
+	author, _, v := fixtureUsersVideo(t, s)
+	path := v.MediaPath
+	cover := fmt.Sprintf("/media/%d/Cover.jpg", author.ID)
+	fixtureMedia(t, s, author.ID, cover)
+	check := func(path string, want bool) {
+		t.Helper()
+		got, err := s.PublicMedia(ctx, path)
+		if err != nil || got != want {
+			t.Fatalf("public(%q) = %v err=%v", path, got, err)
+		}
+	}
+	check(cover, false)
+	v.CoverPath = cover
+	calls := 0
+	s.SetVideoProbe(func(context.Context, int64, string) error { calls++; return domain.ErrInvalid })
+	if _, err := s.CreateVideoOnce(ctx, v, "probe-retry"); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateVideo(ctx, v); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if rowsCount(t, s, "SELECT COUNT(*) FROM publish_requests") != 0 {
+		t.Fatal("failed probe consumed receipt")
+	}
+	s.SetVideoProbe(func(context.Context, int64, string) error { calls++; return nil })
+	v2, err := s.CreateVideoOnce(ctx, v, "probe-retry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(cover, true)
+	check(fmt.Sprintf("/media/%d/cover.jpg", author.ID), false)
+	if err = s.DeleteVideo(ctx, v.ID, author.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(path, true)
+	if err = s.DeleteVideo(ctx, v2.ID, author.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(path, false)
+	check(cover, false)
+	if replay, err := s.CreateVideoOnce(ctx, v, "probe-retry"); err != nil || replay.ID != v2.ID || calls != 3 {
+		t.Fatal(replay, err, calls)
+	}
+}

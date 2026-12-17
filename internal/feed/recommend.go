@@ -228,11 +228,12 @@ func (e *Engine) Search(ctx context.Context, viewer int64, query, raw string, li
 	scan := domain.Cursor{Time: wire.Time, ID: wire.ID}
 	tuples := []domain.Cursor{}
 	for attempt := 0; attempt < 6; attempt++ {
-		rows, err := repo.SearchVideos(ctx, query, scan, n+1)
+		rows, boundary, err := repo.SearchVideos(ctx, query, scan, n+1)
 		if err != nil {
 			return page, err
 		}
 		if len(rows) == 0 {
+			scan, page.HasMore = boundary, boundary.ID > 0
 			break
 		}
 		byID := map[int64]domain.Cursor{}
@@ -259,6 +260,7 @@ func (e *Engine) Search(ctx context.Context, viewer int64, query, raw string, li
 			break
 		}
 		if len(rows) < n+1 {
+			scan, page.HasMore = boundary, boundary.ID > 0
 			break
 		}
 		if attempt == 5 {

@@ -160,7 +160,7 @@ func (m *Metrics) ObserveSourceRead(category string, elapsed time.Duration, err 
 }
 
 func (m *Metrics) BacklogStatus() BacklogObservation {
-	return BacklogObservation{Enabled: m.backlogEnabled.Load(), OK: m.backlogOK.Load(), CheckedAt: m.backlogChecked.Load(), LastSuccess: m.backlogSuccess.Load(), Pending: m.pending.Load(), Terminal: m.terminal.Load(), OldestSeconds: float64(m.oldestMillis.Load()) / 1000}
+	return BacklogObservation{Enabled: m.backlogEnabled.Load(), OK: m.backlogOK.Load(), CheckedAt: m.backlogChecked.Load(), LastSuccess: m.backlogSuccess.Load(), Pending: m.pending.Load(), Terminal: m.terminal.Load(), OldestSeconds: float64(m.oldestMillis.Load()) / 1000, CommandSeconds: float64(m.commandMillis.Load()) / 1000}
 }
 
 func (m *Metrics) DependencySamples() map[string]DependencyObservation {
@@ -170,7 +170,18 @@ func (m *Metrics) DependencySamples() map[string]DependencyObservation {
 	result := map[string]DependencyObservation{}
 	for name, sample := range map[string]brokerSample{"rabbitmq": d.rabbit, "kafka": d.kafka} {
 		if sample.enabled {
-			result[name] = DependencyObservation{Enabled: true, OK: sample.ok, CheckedAt: sample.checked, LastSuccess: sample.success}
+			obs := DependencyObservation{Enabled: true, OK: sample.ok, CheckedAt: sample.checked, LastSuccess: sample.success}
+			if sample.success > 0 {
+				if name == "rabbitmq" {
+					work := d.rabbitQueues[0]
+					pending := work.Ready + work.Unacked + d.rabbitQueues[1].Ready
+					obs.Consumers, obs.Pending = &work.Consumers, &pending
+				} else {
+					lag := d.kafkaLag
+					obs.Pending = &lag
+				}
+			}
+			result[name] = obs
 		}
 	}
 	return result
@@ -257,6 +268,7 @@ func (m *Metrics) writeDiagnostics(w io.Writer) {
 	// Before the first success no queue depth or lag is invented. On later errors
 	// old values remain visible together with failed/stale sampling indicators.
 	if rabbit.success > 0 {
+		fmt.Fprintf(w, "# TYPE strata_rabbit_consumers gauge\nstrata_rabbit_consumers %d\n", queues[0].Consumers)
 		fmt.Fprintln(w, "# TYPE strata_rabbit_messages gauge")
 		for i, role := range []string{"work", "retry", "dead"} {
 			fmt.Fprintf(w, "strata_rabbit_messages{queue_role=%q,state=\"ready\"} %d\nstrata_rabbit_messages{queue_role=%q,state=\"unacked\"} %d\n", role, queues[i].Ready, role, queues[i].Unacked)

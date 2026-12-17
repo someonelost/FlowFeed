@@ -41,6 +41,7 @@ type RequestStore interface {
 }
 
 type APIStore interface {
+	PublicMedia(context.Context, string) (bool, error)
 	Ping(context.Context) error
 	User(context.Context, int64) (User, error)
 	Video(context.Context, int64) (Video, error)

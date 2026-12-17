@@ -41,10 +41,10 @@ func checkVueUpgrade(author, viewer *client, users []domain.User, suffix string)
 }
 
 func verifyResumable(author, viewer *client, suffix string) domain.Video {
-	// This is a bounded ISO BMFF MIME fixture, not a decodable movie. Browser
-	// playback is verified with a separately generated valid WebM in UI checks.
+	// A valid fast-start MP4 followed by a free box spanning the chunk boundary.
 	data := make([]byte, int(domain.UploadChunkSize)+128)
-	copy(data, []byte{0, 0, 0, 24, 'f', 't', 'y', 'p', 'm', 'p', '4', '2', 0, 0, 0, 0, 'm', 'p', '4', '2', 'i', 's', 'o', 'm'})
+	copy(data, sampleMP4)
+	copy(data[len(sampleMP4)+4:], "free")
 	copy(data[len(data)-len(suffix):], suffix)
 	var session domain.Upload
 	input := domain.UploadInput{Filename: "smoke-resume-" + suffix + ".mp4", Kind: "video", MIME: "video/mp4", Size: int64(len(data)), SHA256: smokeDigest(data)}
@@ -83,7 +83,7 @@ func verifyResumable(author, viewer *client, suffix string) domain.Video {
 	if completed.MediaPath == "" || completed.Status != "completed" || completedAgain.MediaPath != completed.MediaPath {
 		must(fmt.Errorf("completion retry produced different media"))
 	}
-	publication := map[string]string{"title": "Vue smoke " + suffix + " %_!", "description": "Bounded MIME and resume fixture, not a codec playback test.", "media_path": completed.MediaPath, "request_id": "vue-smoke-publish-" + suffix}
+	publication := map[string]string{"title": "Vue smoke " + suffix + " %_!", "description": "Decodable MP4 with padding for the resume test.", "media_path": completed.MediaPath, "request_id": "vue-smoke-publish-" + suffix}
 	var video, again domain.Video
 	must(author.call("POST", "/videos", publication, &video))
 	must(author.call("POST", "/videos", publication, &again))

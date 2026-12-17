@@ -12,6 +12,9 @@ import (
 
 var _ domain.PublishingRepository = (*Store)(nil)
 
+// Configure before serving. Decode outside the shared media budget transaction.
+func (s *Store) SetVideoProbe(probe func(context.Context, int64, string) error) { s.videoProbe = probe }
+
 func (s *Store) CreateVideoOnce(ctx context.Context, v domain.Video, requestID string) (domain.Video, error) {
 	if v.AuthorID <= 0 || !validRequestID(requestID) {
 		return domain.Video{}, domain.ErrInvalid
@@ -29,6 +32,18 @@ func (s *Store) CreateVideoOnce(ctx context.Context, v domain.Video, requestID s
 	}
 	digest := sha256.Sum256(payload)
 	hash := hex.EncodeToString(digest[:])
+	if s.videoProbe != nil {
+		// An existing receipt must remain replayable after the file is retired.
+		var recorded bool
+		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM publish_requests WHERE user_id=? AND request_id=? AND video_id IS NOT NULL)", v.AuthorID, requestID).Scan(&recorded); err != nil {
+			return domain.Video{}, err
+		}
+		if !recorded {
+			if err := s.videoProbe(ctx, v.AuthorID, v.MediaPath); err != nil {
+				return domain.Video{}, err
+			}
+		}
+	}
 	err = s.transact(ctx, func(tx *sql.Tx) error {
 		if err := lockMediaBudget(ctx, tx); err != nil {
 			return err

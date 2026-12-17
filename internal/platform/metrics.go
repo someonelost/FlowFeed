@@ -19,10 +19,12 @@ type Metrics struct {
 	Requests, Errors, Tasks, TaskErrors, Events, EventErrors                      atomic.Int64
 	timingMu                                                                      sync.Mutex
 	httpTiming                                                                    map[requestLabel]*distribution
-	startup, stall                                                                distribution
+	recommendViews, recommendInteractions                                         uint64
+	startup, stall, recommendedWatch                                              distribution
 	frames, dropped, playbackErrors                                               uint64
 	backlogEnabled                                                                atomic.Bool
 	pending, terminal, oldestMillis, backlogSuccess, backlogErrors                atomic.Int64
+	commandMillis                                                                 atomic.Int64
 	backlogChecked                                                                atomic.Int64
 	backlogOK                                                                     atomic.Bool
 	KafkaOffsetExpired, KafkaOffsetAhead                                          atomic.Int64

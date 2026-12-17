@@ -11,5 +11,5 @@ type RecommendationCandidate struct {
 // metadata and current viewer reactions continue through the normal feed path.
 type DiscoveryRepository interface {
 	RecommendationCandidates(context.Context, int64, int64, int) ([]RecommendationCandidate, error)
-	SearchVideos(context.Context, string, Cursor, int) ([]Video, error)
+	SearchVideos(context.Context, string, Cursor, int) ([]Video, Cursor, error)
 }

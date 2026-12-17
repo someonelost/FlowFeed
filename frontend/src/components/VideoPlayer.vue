@@ -5,7 +5,7 @@ import { api } from '../api'
 import { useAuthStore } from '../stores/auth'
 import type { Card } from '../types'
 
-const props = defineProps<{ card: Card; active: boolean; muted: boolean; resume?: number }>()
+const props = defineProps<{ card: Card; active: boolean; muted: boolean; resume?: number; recommended?: boolean }>()
 const emit = defineEmits<{ muted: [value: boolean]; frame: [ratio: number, tint: string] }>()
 function reportFrame(sample: boolean): void {
   const video = player.value
@@ -37,6 +37,7 @@ const epoch = auth.epoch
 let disposed = false, impression = false, viewed = false, startup = false
 let resumeWhenVisible = true
 let attemptAt = 0, watchAt = 0, watchedMS = 0, playedMS = 0, stallAt = 0, previousFrames = 0, previousDropped = 0
+const initial = { ...props.card.reaction }
 let timer: ReturnType<typeof setInterval> | undefined
 
 function qos(kind: 'startup' | 'stall' | 'error' | 'quality', duration = 0, frames = 0, dropped = 0): void {
@@ -144,6 +145,13 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   flushWatch(); flushStall(); sampleFrames(); disposed = true
+  if (impression && props.recommended && auth.epoch === epoch) {
+    const reaction = props.card.reaction
+    const interacted = (!initial.liked && reaction.liked) || (!initial.favorited && reaction.favorited) || (!initial.following && reaction.following)
+    void api('/playback/qos', { method: 'POST', keepalive: true, body: {
+      kind: 'recommendation', duration_ms: Math.min(300000, Math.round(playedMS)), viewed, interacted,
+    } }).catch(() => {})
+  }
   clearInterval(timer); document.removeEventListener('visibilitychange', syncPlayback)
   if (player.value) { player.value.pause(); player.value.removeAttribute('src'); player.value.load() }
 })

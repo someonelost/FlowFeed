@@ -243,3 +243,26 @@ func TestStatusDuplicateRefreshAndRunDoNotMultiplySamplers(t *testing.T) {
 		t.Fatal("reporter did not stop")
 	}
 }
+
+func TestWorkerOfflineAndDelayedCommand(t *testing.T) {
+	r, _, deps, b, _ := healthyStatusReporter(t)
+	sample := (*deps)["rabbitmq"]
+	var consumers int64
+	pending := int64(1)
+	sample.Consumers, sample.Pending = &consumers, &pending
+	(*deps)["rabbitmq"] = sample
+	got := r.Report(t.Context())
+	if got.Capabilities["async_delivery"] != ComponentDegraded || got.Components["rabbitmq"].Reason != "no_consumers" || got.Capabilities["reliable_command_acceptance"] != ComponentUp {
+		t.Fatal(got)
+	}
+	consumers = 1
+	b.CommandSeconds = 31
+	got = r.Report(t.Context())
+	if got.Capabilities["task_consumption"] != ComponentDegraded || got.Components["outbox"].Reason != "command_delayed" {
+		t.Fatal(got)
+	}
+	b.CommandSeconds = 0
+	if got = r.Report(t.Context()); got.Status != ComponentUp {
+		t.Fatal(got)
+	}
+}

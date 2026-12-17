@@ -19,7 +19,7 @@ import (
 
 const BehaviorConsumerGroup = "strata.heat.v1"
 
-type queueDepth struct{ Ready, Unacked int64 }
+type queueDepth struct{ Ready, Unacked, Consumers int64 }
 type lagSample struct{ Lag, Missing, Partitions int64 }
 type BrokerMonitorConfig struct {
 	RabbitManagementURL, RabbitURL, KafkaTopic, KafkaGroup string
@@ -155,8 +155,9 @@ func (m *BrokerMonitor) rabbitDepth(ctx context.Context) ([3]queueDepth, error) 
 			return result, errors.New("Rabbit management request failed")
 		}
 		var payload struct {
-			Ready   *int64 `json:"messages_ready"`
-			Unacked *int64 `json:"messages_unacknowledged"`
+			Consumers *int64 `json:"consumers"`
+			Ready     *int64 `json:"messages_ready"`
+			Unacked   *int64 `json:"messages_unacknowledged"`
 		}
 		if response.StatusCode != http.StatusOK {
 			response.Body.Close()
@@ -164,10 +165,10 @@ func (m *BrokerMonitor) rabbitDepth(ctx context.Context) ([3]queueDepth, error) 
 		}
 		err = json.NewDecoder(io.LimitReader(response.Body, 512<<10)).Decode(&payload)
 		response.Body.Close()
-		if err != nil || payload.Ready == nil || payload.Unacked == nil || *payload.Ready < 0 || *payload.Unacked < 0 {
+		if err != nil || payload.Consumers == nil || *payload.Consumers < 0 || payload.Ready == nil || payload.Unacked == nil || *payload.Ready < 0 || *payload.Unacked < 0 {
 			return result, errors.New("Rabbit management omitted a valid queue depth")
 		}
-		result[index] = queueDepth{*payload.Ready, *payload.Unacked}
+		result[index] = queueDepth{*payload.Ready, *payload.Unacked, *payload.Consumers}
 	}
 	return result, nil
 }

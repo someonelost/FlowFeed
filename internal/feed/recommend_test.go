@@ -18,10 +18,10 @@ type discoveryTestRepo struct {
 func (r *discoveryTestRepo) RecommendationCandidates(context.Context, int64, int64, int) ([]domain.RecommendationCandidate, error) {
 	return append([]domain.RecommendationCandidate(nil), r.candidates...), nil
 }
-func (r *discoveryTestRepo) SearchVideos(ctx context.Context, q string, c domain.Cursor, n int) ([]domain.Video, error) {
+func (r *discoveryTestRepo) SearchVideos(ctx context.Context, q string, c domain.Cursor, n int) ([]domain.Video, domain.Cursor, error) {
 	all, err := r.ListVideos(ctx, domain.VideoQuery{Before: c, Limit: 1000})
 	if err != nil {
-		return nil, err
+		return nil, domain.Cursor{}, err
 	}
 	out := []domain.Video{}
 	for _, v := range all {
@@ -32,7 +32,7 @@ func (r *discoveryTestRepo) SearchVideos(ctx context.Context, q string, c domain
 			}
 		}
 	}
-	return out, nil
+	return out, domain.Cursor{}, nil
 }
 func discoveryFixture() (*discoveryTestRepo, *Engine, *time.Time) {
 	now := time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC)

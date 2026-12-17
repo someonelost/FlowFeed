@@ -43,12 +43,12 @@ onBeforeUnmount(() => { generation++; controller?.abort() })
       <VideoCard v-for="card in items" :key="card.video.id" :card="card" @open="open" @deleted="deleted" />
     </div>
     <div v-if="!busy && !error && !items.length" class="empty-state surface">
-      <h2>{{ query ? '暂时没有匹配的作品' : '从一个关键词开始' }}</h2>
-      <p class="muted">{{ query ? '试试更短的词，或换个角度重新搜索。' : '在上方搜索框输入作品标题或简介中的关键词。' }}</p>
+      <h2>{{ hasMore ? '这批作品中没有匹配项' : query ? '暂时没有匹配的作品' : '从一个关键词开始' }}</h2>
+      <p class="muted">{{ hasMore ? '可以继续搜索更早发布的作品。' : query ? '试试更短的词，或换个角度重新搜索。' : '在上方搜索框输入作品标题或简介中的关键词。' }}</p>
     </div>
     <p v-if="busy" class="status-text" role="status">正在搜索…</p>
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     <button v-if="error" class="button ghost" @click="load(!cursor)">重试搜索</button>
-    <button v-if="hasMore" class="button ghost load-more" :disabled="busy" @click="load()">{{ busy ? '正在加载…' : '加载更多' }}</button>
+    <button v-if="hasMore" class="button ghost load-more" :disabled="busy" @click="load()">{{ busy ? '正在加载…' : '继续搜索更早的作品' }}</button>
   </section>
 </template>

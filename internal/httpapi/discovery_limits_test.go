@@ -16,8 +16,8 @@ import (
 
 type emptyDiscovery struct{ domain.Repository }
 
-func (emptyDiscovery) SearchVideos(context.Context, string, domain.Cursor, int) ([]domain.Video, error) {
-	return nil, nil
+func (emptyDiscovery) SearchVideos(context.Context, string, domain.Cursor, int) ([]domain.Video, domain.Cursor, error) {
+	return nil, domain.Cursor{}, nil
 }
 
 func (emptyDiscovery) RecommendationCandidates(context.Context, int64, int64, int) ([]domain.RecommendationCandidate, error) {

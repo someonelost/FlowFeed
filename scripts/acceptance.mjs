@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { existsSync, readFileSync } from 'node:fs'
+import { mixed } from './mixed.mjs'
 import { verifyWeb } from './build.mjs'
 
 if (!existsSync(process.env.STRATA_CHROMIUM || '')) throw Error('Set STRATA_CHROMIUM to a local Chromium executable')
@@ -52,6 +53,7 @@ try {
   }
   run('node', ['scripts/browser.test.mjs'], { env: { ...process.env, STRATA_TEST_PORT: new URL(base).port } })
   run('go', ['run', './cmd/smoke', '-base', base])
+  if (process.env.STRATA_MIXED_SECONDS) await mixed(base, Number(process.env.STRATA_MIXED_SECONDS))
   if (minutes) await soak(base, minutes)
 } finally {
   compose('down', '--volumes', '--timeout', '20')

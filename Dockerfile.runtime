@@ -1,6 +1,7 @@
-# Offline path: use node scripts/build.mjs --goos linux --goarch amd64 --output-dir bin/runtime-v2 first.
+# Prebuilt binaries (image build still needs Alpine packages): use node scripts/build.mjs --goos linux --goarch amd64 --output-dir bin/runtime-v2 first.
 # Run from project root: docker build -f Dockerfile.runtime bin/runtime-v2
 FROM alpine:3.23
+RUN apk add --no-cache ffmpeg
 RUN addgroup -S strata && adduser -S -G strata strata && mkdir -p /data/media && chown strata:strata /data/media
 COPY api worker dispatcher consumer migrate replay maintenance /usr/local/bin/
 COPY build-manifest.json /usr/local/share/strata/build-manifest.json
