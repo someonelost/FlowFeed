@@ -3,7 +3,7 @@ package mysql
 import (
 	"context"
 	"database/sql"
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"log/slog"
 	"unicode/utf8"
 )

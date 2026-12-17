@@ -3,7 +3,7 @@ package core
 import (
 	"context"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Service) PublishVideoOnce(ctx context.Context, actor int64, v domain.Video, requestID string) (domain.Video, error) {

@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"errors"
-	"flowfeed/internal/feed"
-	"flowfeed/internal/messaging"
-	"flowfeed/internal/platform"
-	store "flowfeed/internal/storage/mysql"
+	"strata/internal/feed"
+	"strata/internal/messaging"
+	"strata/internal/platform"
+	store "strata/internal/storage/mysql"
 	"log/slog"
 	"os"
 )

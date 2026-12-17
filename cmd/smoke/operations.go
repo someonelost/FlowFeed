@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/platform"
+	"strata/internal/platform"
 )
 
 // checkOperations exercises the deployed surface, including the exact frontend
@@ -63,7 +63,7 @@ func checkOperations(c *client) error {
 			return fmt.Errorf("missing or invalid component diagnostic: %s", component)
 		}
 	}
-	for _, secret := range []string{"@tcp(", "amqp://", "flowfeed_dev", "root_dev_change_me"} {
+	for _, secret := range []string{"@tcp(", "amqp://", "strata_dev", "root_dev_change_me"} {
 		if strings.Contains(string(body), secret) {
 			return fmt.Errorf("component diagnostics exposed connection configuration")
 		}

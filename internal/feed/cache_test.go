@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestPageCacheBudgetOnlyChargesCacheIO(t *testing.T) {

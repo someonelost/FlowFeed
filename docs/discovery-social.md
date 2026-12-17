@@ -1,6 +1,6 @@
 # 发现、私信与实时失效通知
 
-2026-12-02 独立实现。未复制参考项目代码，未增加 Go 依赖。所有接口沿用既有 Cookie/Bearer 鉴权、写请求 Origin 校验、JSON 边界和中文错误。
+所有接口沿用既有 Cookie/Bearer 鉴权、写请求 Origin 校验、JSON 边界和中文错误。
 
 ## 推荐与搜索
 
@@ -45,22 +45,3 @@
 SQL 迁移为 `007_discovery_social.sql`，新表：`direct_messages`、`realtime_heads`、`realtime_events`。测试清理顺序须在 `users` 前删除这些表中行。
 
 API 构造 `hub := realtime.New(redisClient)`、`go hub.Run(ctx)`，`repo.SetRealtimeNotifier(hub.Notify)`，Server 的 `Stream` 指向 hub。Worker 也设置 notifier；它只发布唤醒，不需要运行订阅。HTTP 注册 `registerDiscoveryRoutes` 和 `registerSocialRoutes`。
-
-## 本模块验证
-
-最终集成更新：下方为独立开发阶段记录；后续主 agent 已配真实 MySQL、Redis、RabbitMQ、Kafka 完成全量测试与 Linux race，包含此前待运行用例，0 SKIP。扩展 HTTP 冒烟实际验证互关私信/读水位及 Worker→Redis→API 的 SSE 唤醒，8 秒期限早于 15 秒 SQL 后备轮询。证据见 [集成](evidence/vue-upgrade-integration-2026-12-02.log)、[race](evidence/vue-upgrade-race-2026-12-02.log)、[smoke](evidence/vue-upgrade-smoke-2026-12-02.log)。新 Vue 页面完整浏览器验收仍未完成。
-
-### 模块开发阶段记录
-
-- `go test ./internal/core ./internal/feed ./internal/storage/mysql ./internal/realtime ./internal/httpapi -count=1`：通过；真实 MySQL/Redis 环境未设置，集成用例明确跳过，留主 agent 统一串行运行。
-- 同五包 `go vet`：通过。
-- 核心/Feed/HTTP/Hub 行为回归覆盖参数、快照身份/失效、作者打散、删内容后继续分页、搜索游标绑定、私信权限、Cookie Origin、SSE 中间件刷新/回放/连接上限。
-- 待主 agent 统一运行的真实用例：并发私信重放/冲突/已读栅栏、实时游标提交顺序与通知原子性、字面搜索和曝光过滤、Redis 跨实例唤醒。不得将跳过计为集成通过。
-
-### 业务 ID 提交顺序补验
-
-独立审查发现：只在写实时事件前加锁，不能保护更早分配的消息/通知自增 ID。两个事务可能先分配较小 ID、却在较大 ID 提交后才提交，造成游标漏读或已读栅栏包含未见消息。本轮已将加锁点前移到业务 ID 分配之前。
-
-主 agent 授予独占 `flowfeed_test` 窗口后，实际执行五项真实 SQL 用例全部 PASS、无跳过，覆盖两种业务 ID 顺序、原私信幂等/权限/栅栏、实时事件顺序及搜索曝光。新增回归通过真实 SQL driver 包装器，在第二事务到达头锁 SQL 时观测自增分配状态，无需依赖 sleep 猜测执行时序。
-
-使用 Go `-overlay` 仅为测试编译器恢复旧锁顺序，两项回归分别确定 FAIL；固定代码重新执行五项全部 PASS。生产源文件始终未切回旧逻辑，临时 overlay 文件已删除。证据为 `docs/evidence/social-id-order-red-2026-12-02.log` 与 `social-id-order-green-2026-12-02.log`。Redis 跨实例用例仍留主 agent 的最终全套验收。

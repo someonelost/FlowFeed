@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Service) RecordBehavior(ctx context.Context, actor int64, b domain.Behavior) error {

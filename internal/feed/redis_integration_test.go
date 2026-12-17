@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"github.com/redis/go-redis/v9"
 )
 
 func TestRedisHeatIntegration(t *testing.T) {
-	address := os.Getenv("FLOWFEED_TEST_REDIS")
+	address := os.Getenv("STRATA_TEST_REDIS")
 	if address == "" {
-		t.Skip("FLOWFEED_TEST_REDIS not set; real Redis integration not executed")
+		t.Skip("STRATA_TEST_REDIS not set; real Redis integration not executed")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -24,7 +24,7 @@ func TestRedisHeatIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := NewRedisCache(client)
-	c.prefix = fmt.Sprintf("flowfeed:test:%d:", time.Now().UnixNano())
+	c.prefix = fmt.Sprintf("strata:test:%d:", time.Now().UnixNano())
 	now := time.Now().Truncate(time.Minute)
 	minute := now.UnixMilli() / 60000
 	t.Cleanup(func() {
@@ -73,16 +73,16 @@ func TestRedisHeatIntegration(t *testing.T) {
 }
 
 func TestRedisCardBatchWritesKeepValuesAndSeparateTTLIntegration(t *testing.T) {
-	address := os.Getenv("FLOWFEED_TEST_REDIS")
+	address := os.Getenv("STRATA_TEST_REDIS")
 	if address == "" {
-		t.Skip("set FLOWFEED_TEST_REDIS")
+		t.Skip("set STRATA_TEST_REDIS")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	client := redis.NewClient(&redis.Options{Addr: address})
 	defer client.Close()
 	c := NewRedisCache(client)
-	c.prefix = fmt.Sprintf("flowfeed:test:%d:", time.Now().UnixNano())
+	c.prefix = fmt.Sprintf("strata:test:%d:", time.Now().UnixNano())
 	names := []string{"card:1", "count:1"}
 	defer c.Delete(context.Background(), names...)
 	totals := map[string]int{}

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func smokeDigest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
@@ -207,12 +207,12 @@ func metrics(c *client) (string, error) {
 func verifyQoS(c *client) {
 	before, err := metrics(c)
 	must(err)
-	count, err := metricNumber(before, "flowfeed_playback_startup_seconds_count")
+	count, err := metricNumber(before, "strata_playback_startup_seconds_count")
 	must(err)
 	must(c.call("POST", "/playback/qos", map[string]any{"kind": "startup", "duration_ms": 125}, nil))
 	after, err := metrics(c)
 	must(err)
-	next, err := metricNumber(after, "flowfeed_playback_startup_seconds_count")
+	next, err := metricNumber(after, "strata_playback_startup_seconds_count")
 	must(err)
 	if next < count+1 {
 		must(fmt.Errorf("accepted QoS sample was not present in metrics"))

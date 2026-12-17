@@ -3,7 +3,7 @@ package httpapi
 import (
 	"strings"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 const (

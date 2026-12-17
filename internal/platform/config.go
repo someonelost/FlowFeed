@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -70,7 +70,7 @@ func Load() (Config, error) {
 	if err := LoadEnv(".env"); err != nil {
 		return Config{}, err
 	}
-	c := Config{Addr: env("HTTP_ADDR", "127.0.0.1:8080"), DSN: env("MYSQL_DSN", "flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed?charset=utf8mb4&parseTime=true"), RedisAddr: env("REDIS_ADDR", "127.0.0.1:6379"), RedisPassword: os.Getenv("REDIS_PASSWORD"), RabbitURL: env("RABBIT_URL", "amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/"), KafkaBrokers: strings.Split(env("KAFKA_BROKERS", "127.0.0.1:9092"), ","), KafkaTopic: env("KAFKA_TOPIC", "flowfeed.behavior.v1"), MediaDir: env("MEDIA_DIR", "data/media"), SessionTTL: 7 * 24 * time.Hour, FanoutThreshold: domain.DefaultFanoutThreshold}
+	c := Config{Addr: env("HTTP_ADDR", "127.0.0.1:8080"), DSN: env("MYSQL_DSN", "strata:strata_dev@tcp(127.0.0.1:3306)/strata?charset=utf8mb4&parseTime=true"), RedisAddr: env("REDIS_ADDR", "127.0.0.1:6379"), RedisPassword: os.Getenv("REDIS_PASSWORD"), RabbitURL: env("RABBIT_URL", "amqp://strata:strata_dev@127.0.0.1:5672/"), KafkaBrokers: strings.Split(env("KAFKA_BROKERS", "127.0.0.1:9092"), ","), KafkaTopic: env("KAFKA_TOPIC", "strata.behavior.v1"), MediaDir: env("MEDIA_DIR", "data/media"), SessionTTL: 7 * 24 * time.Hour, FanoutThreshold: domain.DefaultFanoutThreshold}
 	var err error
 	if err = ValidateRabbitURL(c.RabbitURL); err != nil {
 		return c, err

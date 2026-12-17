@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 type CacheObserver func(category, operation, outcome string, count int)

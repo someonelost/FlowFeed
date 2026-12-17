@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 type Config struct {

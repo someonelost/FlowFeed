@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"fmt"
 	"io/fs"
 )

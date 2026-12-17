@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 type notificationRepositoryStub struct {

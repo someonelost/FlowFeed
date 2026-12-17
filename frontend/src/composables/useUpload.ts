@@ -48,7 +48,7 @@ export function validateUploadFile(file: File, kind: 'video' | 'cover'): void {
 
 function aborted(): Error { return Object.assign(new Error('已暂停上传，重新选择同一文件可以继续。'), { name: 'AbortError' }) }
 interface StoredIntent { key: string; id: string }
-function intentStorage(actor: number): string { return `flowfeed:pending-publication:v1:${actor}` }
+function intentStorage(actor: number): string { return `strata:pending-publication:v1:${actor}` }
 function readIntent(actor: number): StoredIntent | undefined {
   try {
     const raw = localStorage.getItem(intentStorage(actor))

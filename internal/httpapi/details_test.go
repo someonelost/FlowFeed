@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
-	"flowfeed/internal/feed"
+	"strata/internal/core"
+	"strata/internal/domain"
+	"strata/internal/feed"
 )
 
 type detailRepository struct {

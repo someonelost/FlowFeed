@@ -10,9 +10,9 @@ import (
 	"os"
 	"time"
 
-	"flowfeed/internal/messaging"
-	"flowfeed/internal/platform"
-	store "flowfeed/internal/storage/mysql"
+	"strata/internal/messaging"
+	"strata/internal/platform"
+	store "strata/internal/storage/mysql"
 )
 
 func main() {

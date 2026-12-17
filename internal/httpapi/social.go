@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Server) registerSocialRoutes(mux *http.ServeMux) {

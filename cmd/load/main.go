@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"time"
 
-	"flowfeed/internal/localhttp"
+	"strata/internal/localhttp"
 )
 
 const maxExperiment = 10 * time.Minute
@@ -54,7 +54,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	fs.IntVar(&c.Warmup, "warmup", 0, "sequential warmup requests 0..100, excluded from measurement")
 	fs.DurationVar(&c.Timeout, "timeout", 10*time.Second, "per-request total timeout 10ms..30s")
 	fs.Int64Var(&c.MaxBody, "max-body", 2<<20, "maximum response body bytes 1..16777216")
-	fs.StringVar(&c.Token, "token", "", "optional Bearer token (prefer FLOWFEED_LOAD_TOKEN); not written to report")
+	fs.StringVar(&c.Token, "token", "", "optional Bearer token (prefer STRATA_LOAD_TOKEN); not written to report")
 	fs.StringVar(&c.Output, "out", "", "optional JSON output path")
 	if err := fs.Parse(args); err != nil {
 		return c, err
@@ -77,7 +77,7 @@ func parseConfig(args []string, stderr io.Writer, getenv func(string) string) (c
 	}
 	c.URLs = urls
 	if !set["token"] {
-		c.Token = getenv("FLOWFEED_LOAD_TOKEN")
+		c.Token = getenv("STRATA_LOAD_TOKEN")
 	}
 	if c.Requests < 1 || c.Requests > 100000 || c.Workers < 1 || c.Workers > 200 || c.Warmup < 0 || c.Warmup > 100 ||
 		c.Duration < 0 || c.Duration > maxExperiment || c.Timeout < 10*time.Millisecond || c.Timeout > 30*time.Second ||

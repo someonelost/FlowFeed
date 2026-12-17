@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
-	"flowfeed/internal/realtime"
+	"strata/internal/core"
+	"strata/internal/domain"
+	"strata/internal/realtime"
 )
 
 type socialHTTPRepo struct {

@@ -12,7 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"flowfeed/migrations"
+	"strata/migrations"
 	mysqlDriver "github.com/go-sql-driver/mysql"
 )
 
@@ -20,16 +20,16 @@ import (
 // business or storage-integration database; its fixture reset drops its tables.
 func migrationIntegrationDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("FLOWFEED_MIGRATION_TEST_DSN")
+	dsn := os.Getenv("STRATA_MIGRATION_TEST_DSN")
 	if dsn == "" {
-		t.Skip("set FLOWFEED_MIGRATION_TEST_DSN for the separately owned migration test database")
+		t.Skip("set STRATA_MIGRATION_TEST_DSN for the separately owned migration test database")
 	}
 	cfg, err := mysqlDriver.ParseDSN(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	name := strings.ToLower(cfg.DBName)
-	if !strings.Contains(name, "migrat") || !strings.Contains(name, "test") || name == "flowfeed_test" {
+	if !strings.Contains(name, "migrat") || !strings.Contains(name, "test") || name == "strata_test" {
 		t.Fatal("refusing migration tests without a separately named migration/test database")
 	}
 	cfg.MultiStatements = false
@@ -241,7 +241,7 @@ func TestMigrationLedgerIntegrationSerializesConcurrentRuns(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		// Independent pools model distinct migration processes; serialization
 		// cannot be supplied accidentally by a shared one-connection pool.
-		other, err := sql.Open("mysql", os.Getenv("FLOWFEED_MIGRATION_TEST_DSN"))
+		other, err := sql.Open("mysql", os.Getenv("STRATA_MIGRATION_TEST_DSN"))
 		if err != nil {
 			t.Fatal(err)
 		}

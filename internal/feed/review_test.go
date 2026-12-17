@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 // Models a cache lookup begun before another request completed its fill. The

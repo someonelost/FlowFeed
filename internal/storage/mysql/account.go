@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 var _ domain.AccountRepository = (*Store)(nil)

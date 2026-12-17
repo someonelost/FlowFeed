@@ -1,7 +1,7 @@
 apiVersion: 1
 datasources:
-  - name: FlowFeed Prometheus
-    uid: flowfeed-prometheus
+  - name: STRATA Prometheus
+    uid: strata-prometheus
     type: prometheus
     access: proxy
     url: http://prometheus:9090

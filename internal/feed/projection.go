@@ -2,7 +2,7 @@ package feed
 
 import (
 	"context"
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"time"
 )
 

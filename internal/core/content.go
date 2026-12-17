@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Service) PublishVideo(ctx context.Context, actor int64, v domain.Video) (domain.Video, error) {

@@ -1,7 +1,5 @@
 # Dispatcher 目标隔离与有限并发
 
-日期：2026-12-02。本文记录本轮独立实现，不引入新依赖或消息组件；未提交 Git，未更改共享暂存区。
-
 ## 问题与实现
 
 原 Dispatcher 一次领取一行，再在同一循环中投递 RabbitMQ 或 Kafka。某个代理连接/确认等待会阻塞该循环，因此另一目标也要等待。
@@ -28,15 +26,6 @@
 
 生产查询与锁范围回归共用同一个 SQL 构造函数。最终 EXPLAIN 选中目标索引且没有 filesort；持有第一行事务时第二槽能领取其他行，目标间互不误领，旧 owner 不能结算被重新领取的租约。
 
-**部署需先执行迁移再启动新版 Dispatcher。** 索引迁移没有修改既有 SQL 文件，checksum 历史保持不变。SQL 测试 helper 已改用正式 `platform.Migrate` 账本机制，保留其余 fixture 清理，避免每个测试手工重放非幂等 CREATE INDEX。本模块只在主 agent 授权的 `flowfeed_test` 运行，未修改业务库。
-
-证据保留：
-
-- [原并发失败 30 轮](evidence/optimization-outbox-before-2026-12-02.log)、[旧 EXPLAIN](evidence/optimization-outbox-plan-before-2026-12-02.log)。
-- [过宽锁确定性红回归](evidence/optimization-outbox-lockscope-red-2026-12-02.log)。
-- [只加索引仍失败的中间记录](evidence/optimization-outbox-index-only-2026-12-02.log)，保留中间失败，不把它作为完成证据。
-- [最终 3 项真实 SQL 重复 100 轮](evidence/optimization-outbox-after-2026-12-02.log)、[最终 EXPLAIN 与迁移状态](evidence/optimization-outbox-plan-after-2026-12-02.log)。
-- [真实 MySQL Linux race 重复 20 轮](evidence/optimization-outbox-race-2026-12-02.log)，三项共 60 次 PASS，无跳过或竞态报告。
 
 ## 租约与失败语义
 
@@ -62,12 +51,3 @@
 | `Duration` | 当前操作耗时；started 只用于标记开始，不应计入完成延迟 |
 
 事件 ID、owner、代理错误正文仅进入结构化日志，不进入指标标签。publish started 可增加在途数，后续 ok/error 减少；主动取消也会产生对应的 publish error 结束观察，但不会写 FailOutbox，监控应结合进程状态判断。
-
-## 验证
-
-- Dispatcher 的 8 个顶层行为测试通过，含双向代理阻塞隔离、5 槽并发上限和不预领等待任务、取消清理、领取返回时已取消则不再开始发布、指数退避/owner、已确认但 ACK SQL 失败、目标载荷不符、无能力仓储明确拒绝。取消后不再发起发布的回归曾确定 FAIL，增加发布前取消检查后通过。
-- MySQL 不支持的 target 在访问数据库前被拒绝的单元回归通过；相关包 `go vet` 通过。
-- 主集成授权独占 `flowfeed_test` 后，最终三项真实 MySQL 用例（并发唯一领取/owner/旧接口兼容、跨目标跳锁/过期 owner、有序 LIMIT 锁范围/EXPLAIN）重复 **100 轮全通过**，共 300 次 PASS、0 FAIL/SKIP；不能推导生产吞吐或所有调度情况的一次领取非空保证。
-- 最终 8 项顶层 Dispatcher 测试以原生 Go 重复运行 20 次通过；通过已有 Go 镜像、只读源码/模块缓存、禁网运行 Linux `go test -race -p=2 ./internal/messaging -run Dispatcher -count=20` 也成功退出，未报告数据竞态。单元隔离证据不能代替两个真实代理故障时的整套应用验收。
-
-主 agent 负责入口配置、指标展示与最终全量验收；本模块没有修改 cmd、platform、Compose 或共享说明。追加的真实 SQL Linux race 三项重复 20 轮成功退出；已向主 agent 释放共享测试库独占窗口。

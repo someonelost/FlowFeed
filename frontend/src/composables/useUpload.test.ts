@@ -97,7 +97,7 @@ describe('persistent resumable upload', () => {
     await task().publish(input)
     const receipts = mockedApi.mock.calls.filter(([path]) => path === '/videos').map(([, options]) => (options?.body as { request_id: string }).request_id)
     expect(receipts).toHaveLength(2); expect(receipts[0]).toBe(receipts[1])
-    expect(localStorage.getItem('flowfeed:pending-publication:v1:7')).toBeNull()
+    expect(localStorage.getItem('strata:pending-publication:v1:7')).toBeNull()
   })
 
   it('assigns a new publication identity for edited input while reusing media', async () => {

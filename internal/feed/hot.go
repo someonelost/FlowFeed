@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 const hotMaximum = 1000

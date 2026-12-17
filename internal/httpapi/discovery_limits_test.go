@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/feed"
+	"strata/internal/domain"
+	"strata/internal/feed"
 )
 
 type emptyDiscovery struct{ domain.Repository }

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 // QoS is anonymous bounded telemetry, not an authoritative behavior/heat event.

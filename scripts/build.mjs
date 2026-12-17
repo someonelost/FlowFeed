@@ -122,7 +122,7 @@ export function publishWeb(root, staged, deferCommit = false) {
   const bin = path.join(root, 'bin'), target = path.join(root, 'web', 'dist')
   guardDirectory(bin, staged)
   guardDirectory(root, target)
-  const backup = path.join(bin, `.flowfeed-web-backup-${process.pid}`)
+  const backup = path.join(bin, `.strata-web-backup-${process.pid}`)
   guardDirectory(bin, backup)
   const publication = replaceDirectory(staged, target, backup)
   if (!deferCommit) publication.commit()
@@ -149,7 +149,7 @@ export function publishBinaries(root, staged, target, names) {
       if (!entry.isFile() || !allowed.has(entry.name)) fail(`Refusing to replace a directory containing unrelated files: ${path.join(target, entry.name)}`)
     }
   }
-  const backup = path.join(bin, `.flowfeed-binaries-backup-${process.pid}`)
+  const backup = path.join(bin, `.strata-binaries-backup-${process.pid}`)
   guardDirectory(bin, backup)
   replaceDirectory(staged, target, backup).commit()
 }
@@ -187,7 +187,7 @@ export function parseArguments(args) {
 }
 
 function help() {
-  console.log(`FlowFeed verified build (does not install or download dependencies)
+  console.log(`STRATA verified build (does not install or download dependencies)
 
   node scripts/build.mjs
   node scripts/build.mjs --goos linux --goarch amd64 --output-dir bin/runtime-v2
@@ -218,7 +218,7 @@ export function buildProject(root, options) {
   const bin = path.join(root, 'bin')
   fs.mkdirSync(bin, { recursive: true })
   assertInside(fs.realpathSync(root), fs.realpathSync(bin))
-  const temporary = fs.mkdtempSync(path.join(bin, '.flowfeed-build-'))
+  const temporary = fs.mkdtempSync(path.join(bin, '.strata-build-'))
   assertInside(bin, temporary)
   let webPublication
   let preserveTemporary = false
@@ -267,7 +267,7 @@ export function buildProject(root, options) {
       goSource: checkedSource,
       checks: {
         buildEntryTests: true, frontend: true, goTest: true, goRace: options.race, goVet: true, goModules: true,
-        integrationServicesConfigured: Object.fromEntries(['DSN', 'REDIS', 'RABBIT', 'KAFKA'].map(service => [service.toLowerCase(), Boolean(process.env[`FLOWFEED_TEST_${service}`])]))
+        integrationServicesConfigured: Object.fromEntries(['DSN', 'REDIS', 'RABBIT', 'KAFKA'].map(service => [service.toLowerCase(), Boolean(process.env[`STRATA_TEST_${service}`])]))
       }, binaries
     }
     fs.writeFileSync(path.join(stagedBinaries, webManifestName), JSON.stringify(manifest, null, 2) + '\n')
@@ -279,7 +279,7 @@ export function buildProject(root, options) {
       try { webPublication.rollback() }
       catch (rollbackError) {
         preserveTemporary = true
-        throw new Error(`${error.message}\nCould not restore the previous web bundle: ${rollbackError.message}. Preserve and inspect ${temporary} and bin/.flowfeed-web-backup-${process.pid}.`)
+        throw new Error(`${error.message}\nCould not restore the previous web bundle: ${rollbackError.message}. Preserve and inspect ${temporary} and bin/.strata-web-backup-${process.pid}.`)
       }
     }
     throw error

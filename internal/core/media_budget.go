@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Service) mediaBudgetRepository() (domain.MediaBudgetRepository, error) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func validUploadID(id string) bool { return len(id) == 32 && validUploadHex(id) }

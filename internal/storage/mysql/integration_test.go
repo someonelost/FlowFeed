@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/platform"
+	"strata/internal/domain"
+	"strata/internal/platform"
 	driver "github.com/go-sql-driver/mysql"
 )
 
-// FLOWFEED_TEST_DSN must point to an existing dedicated database whose name
-// contains "test". These tests delete every FlowFeed table row in that database.
+// STRATA_TEST_DSN must point to an existing dedicated database whose name
+// contains "test". These tests delete every STRATA table row in that database.
 func integrationStore(t *testing.T) *Store {
 	t.Helper()
-	dsn := os.Getenv("FLOWFEED_TEST_DSN")
+	dsn := os.Getenv("STRATA_TEST_DSN")
 	if dsn == "" {
-		t.Skip("set FLOWFEED_TEST_DSN for real MySQL integration; no database was contacted")
+		t.Skip("set STRATA_TEST_DSN for real MySQL integration; no database was contacted")
 	}
 	cfg, err := driver.ParseDSN(dsn)
 	if err != nil {

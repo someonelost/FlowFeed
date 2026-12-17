@@ -43,9 +43,9 @@ func TestHubBoundsAndCoalescesWithoutPayloadLeakage(t *testing.T) {
 }
 
 func TestRedisRealtimeWakeCrossInstanceIntegration(t *testing.T) {
-	addr := os.Getenv("FLOWFEED_TEST_REDIS")
+	addr := os.Getenv("STRATA_TEST_REDIS")
 	if addr == "" {
-		t.Skip("set FLOWFEED_TEST_REDIS for real cross-instance realtime test")
+		t.Skip("set STRATA_TEST_REDIS for real cross-instance realtime test")
 	}
 	client := redis.NewClient(&redis.Options{Addr: addr, DialTimeout: time.Second})
 	defer client.Close()

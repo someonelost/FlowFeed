@@ -86,8 +86,8 @@ func (m *Metrics) writeObservability(w io.Writer) {
 	if m.MediaWritesDisabled.Load() {
 		writable = 0
 	}
-	fmt.Fprintf(w, "# TYPE flowfeed_media_writes_available gauge\nflowfeed_media_writes_available %d\n", writable)
-	fmt.Fprintf(w, "# TYPE flowfeed_sse_active gauge\nflowfeed_sse_active %d\n# TYPE flowfeed_sse_closed_total counter\nflowfeed_sse_closed_total %d\n", m.StreamsActive.Load(), m.StreamsClosed.Load())
+	fmt.Fprintf(w, "# TYPE strata_media_writes_available gauge\nstrata_media_writes_available %d\n", writable)
+	fmt.Fprintf(w, "# TYPE strata_sse_active gauge\nstrata_sse_active %d\n# TYPE strata_sse_closed_total counter\nstrata_sse_closed_total %d\n", m.StreamsActive.Load(), m.StreamsClosed.Load())
 	type timing struct {
 		Label        requestLabel
 		Distribution distribution
@@ -105,22 +105,22 @@ func (m *Metrics) writeObservability(w io.Writer) {
 		}
 		return rows[i].Label.Route < rows[j].Label.Route
 	})
-	fmt.Fprintln(w, "# TYPE flowfeed_http_duration_seconds histogram")
+	fmt.Fprintln(w, "# TYPE strata_http_duration_seconds histogram")
 	for _, row := range rows {
-		histogram(w, "flowfeed_http_duration_seconds", "route="+strconv.Quote(row.Label.Route)+",status="+strconv.Quote(row.Label.Status)+",", row.Distribution)
+		histogram(w, "strata_http_duration_seconds", "route="+strconv.Quote(row.Label.Route)+",status="+strconv.Quote(row.Label.Status)+",", row.Distribution)
 	}
-	fmt.Fprintln(w, "# TYPE flowfeed_playback_startup_seconds histogram")
-	histogram(w, "flowfeed_playback_startup_seconds", "", startup)
-	fmt.Fprintln(w, "# TYPE flowfeed_playback_stall_seconds histogram")
-	histogram(w, "flowfeed_playback_stall_seconds", "", stall)
-	fmt.Fprintf(w, "# TYPE flowfeed_playback_errors_total counter\nflowfeed_playback_errors_total %d\n# TYPE flowfeed_playback_frames_total counter\nflowfeed_playback_frames_total %d\n# TYPE flowfeed_playback_dropped_frames_total counter\nflowfeed_playback_dropped_frames_total %d\n", failures, frames, dropped)
+	fmt.Fprintln(w, "# TYPE strata_playback_startup_seconds histogram")
+	histogram(w, "strata_playback_startup_seconds", "", startup)
+	fmt.Fprintln(w, "# TYPE strata_playback_stall_seconds histogram")
+	histogram(w, "strata_playback_stall_seconds", "", stall)
+	fmt.Fprintf(w, "# TYPE strata_playback_errors_total counter\nstrata_playback_errors_total %d\n# TYPE strata_playback_frames_total counter\nstrata_playback_frames_total %d\n# TYPE strata_playback_dropped_frames_total counter\nstrata_playback_dropped_frames_total %d\n", failures, frames, dropped)
 	if m.backlogEnabled.Load() {
-		fmt.Fprintf(w, "# TYPE flowfeed_outbox_pending gauge\nflowfeed_outbox_pending %d\n# TYPE flowfeed_outbox_terminal gauge\nflowfeed_outbox_terminal %d\n# TYPE flowfeed_outbox_oldest_seconds gauge\nflowfeed_outbox_oldest_seconds %g\n# TYPE flowfeed_backlog_last_success_seconds gauge\nflowfeed_backlog_last_success_seconds %d\n# TYPE flowfeed_backlog_errors_total counter\nflowfeed_backlog_errors_total %d\n", m.pending.Load(), m.terminal.Load(), float64(m.oldestMillis.Load())/1000, m.backlogSuccess.Load(), m.backlogErrors.Load())
+		fmt.Fprintf(w, "# TYPE strata_outbox_pending gauge\nstrata_outbox_pending %d\n# TYPE strata_outbox_terminal gauge\nstrata_outbox_terminal %d\n# TYPE strata_outbox_oldest_seconds gauge\nstrata_outbox_oldest_seconds %g\n# TYPE strata_backlog_last_success_seconds gauge\nstrata_backlog_last_success_seconds %d\n# TYPE strata_backlog_errors_total counter\nstrata_backlog_errors_total %d\n", m.pending.Load(), m.terminal.Load(), float64(m.oldestMillis.Load())/1000, m.backlogSuccess.Load(), m.backlogErrors.Load())
 		ok := 0
 		if m.backlogOK.Load() {
 			ok = 1
 		}
-		fmt.Fprintf(w, "# TYPE flowfeed_backlog_sample_ok gauge\nflowfeed_backlog_sample_ok %d\n# TYPE flowfeed_backlog_checked_seconds gauge\nflowfeed_backlog_checked_seconds %d\n", ok, m.backlogChecked.Load())
+		fmt.Fprintf(w, "# TYPE strata_backlog_sample_ok gauge\nstrata_backlog_sample_ok %d\n# TYPE strata_backlog_checked_seconds gauge\nstrata_backlog_checked_seconds %d\n", ok, m.backlogChecked.Load())
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 var _ domain.SocialRepository = (*Store)(nil)

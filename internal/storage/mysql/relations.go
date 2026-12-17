@@ -3,7 +3,7 @@ package mysql
 import (
 	"context"
 	"database/sql"
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Store) SetFollow(ctx context.Context, actor, target int64, active bool) (bool, error) {

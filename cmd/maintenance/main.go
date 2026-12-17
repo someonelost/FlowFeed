@@ -11,9 +11,9 @@ import (
 	"os"
 	"time"
 
-	"flowfeed/internal/media"
-	"flowfeed/internal/platform"
-	store "flowfeed/internal/storage/mysql"
+	"strata/internal/media"
+	"strata/internal/platform"
+	store "strata/internal/storage/mysql"
 )
 
 func main() {

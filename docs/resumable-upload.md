@@ -35,7 +35,6 @@
 
 取消和过期采用两阶段清理：先提交 `cancelling` / `expiring`，再删临时文件，最后提交 `cancelled` / `expired` 并释放预留。进程退出或 SQL 提交失败会留下可重试的待清理状态，不会把已删分片继续宣称为可接收；预留也不会提前释放。
 
-API 生命周期调用 `Core.CleanupExpiredUploads(ctx, files, limit)`，启动后立即执行、随后每 10 分钟执行一批（最多 100），并随应用上下文退出。主 agent 接入生命周期。取消/过期状态元数据和完成收据目前保留；历史元数据的长期保留期仍需独立治理。
 
 ## 介质预算与孤儿回收
 
@@ -43,7 +42,6 @@ API 生命周期调用 `Core.CleanupExpiredUploads(ctx, files, limit)`，启动�
 
 预算变更统一先锁全局预算行，再锁会话/asset，事务内维护账号和全局账本。发布事务必须在写视频前调用 `protectPublicationMedia`，并与垃圾回收共用同一预算锁；缺少有效 asset 的路径不能发布。未发布完成媒体超过 24 小时可被回收，任何 `videos` 行仍引用的媒体（包括软删除作品）都受到保护。回收事务重新检查时间、状态和引用，旧候选不会删除刚刚重新完成的文件。
 
-旧 `/media` 接口也必须先 `CheckMediaAdmission` 做不预留的最低额度检查，保存后经 `AdoptMedia` 纳入账本；失败补偿使用 `ReleaseMedia`，而不是绕过 SQL 引用检查直接删文件。该预检与正式预留复用同一预算比较规则。旧媒体由维护命令显式预览后再登记；已有数据超过开发阈值时保留原文件、阻止新准入，不通过删除旧数据伪造可用空间。`CleanupUnpublishedMedia` 回收未发布的完成 asset。主 agent 负责把这些契约接入旧接口、生命周期和失败降级；补偿失败后必须停写并维护，不能靠重复重试积累未计账文件。
 
 预算衡量已承诺的持久介质，不把合并临时副本当作零成本；需要额外磁盘余量。HTTP 层使用同一全进程两个工作槽约束分片缓冲、合并和旧上传；分片进入缓冲前先验证身份、会话和摘要。多 API 进程各有本地工作槽，不能把它当成跨集群并发限制。文件系统或 SQL 故障时需保守保留账本与待清理状态，不宣称坏磁盘仍能强行释放空间。
 
@@ -56,17 +54,3 @@ API 生命周期调用 `Core.CleanupExpiredUploads(ctx, files, limit)`，启动�
 账号/会话代次变化会取消旧任务，迟到的成功、失败和任务列表不会污染新账号。暂停后保留表单与服务器已确认分片。浏览器无法永久替用户保留文件权限，刷新后需要重新选择原文件；不是自动读取用户磁盘。
 
 整文件指纹使用 Web Crypto，需读取最多 128 MiB 的文件内容，内存占用有界但并非恒定 4 MiB。当前只做大小、摘要与 MIME 嗅探，不冒充完整容器解码、恶意内容扫描、转码、自动封面生成或 CDN 治理。
-
-## 实际检查
-
-主 agent 最终补验：本模块下面记录的是独立开发阶段；后续全量真实 MySQL/Redis/RabbitMQ/Kafka 测试与 Linux race 已通过，包含这里列出的 7 项真实上传/账本用例，0 SKIP。真实 HTTP 也通过分片恢复、重放/冲突/归属、合并与发布幂等。证据见 [全量集成](evidence/vue-upgrade-integration-2026-12-02.log)、[race](evidence/vue-upgrade-race-2026-12-02.log)、[HTTP 冒烟](evidence/vue-upgrade-smoke-2026-12-02.log)。新 Vue 上传页面的完整浏览器验收仍未完成，不能用协议通过代替页面验收。
-
-### 模块开发阶段记录
-
-- `go test ./internal/core ./internal/media ./internal/httpapi ./internal/storage/mysql -count=1`：PASS。新增媒体 4 项、HTTP 3 项，真实 SQL 在缺少 DSN 时明确跳过。
-- `go vet ./internal/core ./internal/media ./internal/httpapi ./internal/storage/mysql`：PASS。
-- 前端 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit`：PASS。
-- `node node_modules/vitest/vitest.mjs run src/composables/useUpload.test.ts`：10 PASS。覆盖缺片恢复、完成复用、响应丢失后跨页面保留发布编号、输入变化、并发提交、暂停、同账号重登、迟到列表及本地存储不可用。
-- 待主 agent 统一真实 SQL 验收：7 项上传/介质预算用例，覆盖并发传片/合并、配额及过期、FS 成功 SQL 回滚恢复、缺文件同 ID 修复、全局并发预算、24 小时回收/发布引用栅栏、取消删 FS 后提交失败恢复。本模块没有自行清理测试库或业务库。
-
-测试库清理必须先删 `upload_parts`、再删 `upload_sessions`，并在 `users` 前删 `media_assets` / `media_usage`；`media_budget` 保留 singleton=1，重置 `used_bytes/object_count`。

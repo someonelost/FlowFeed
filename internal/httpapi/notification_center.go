@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Server) registerActivityRoutes(mux *http.ServeMux) {

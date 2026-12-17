@@ -17,7 +17,7 @@ import (
 	"github.com/segmentio/kafka-go"
 )
 
-const BehaviorConsumerGroup = "flowfeed.heat.v1"
+const BehaviorConsumerGroup = "strata.heat.v1"
 
 type queueDepth struct{ Ready, Unacked int64 }
 type lagSample struct{ Lag, Missing, Partitions int64 }
@@ -143,7 +143,7 @@ func (m *BrokerMonitor) sample(parent context.Context, broker string) {
 
 func (m *BrokerMonitor) rabbitDepth(ctx context.Context) ([3]queueDepth, error) {
 	var result [3]queueDepth
-	for index, queue := range []string{"flowfeed.tasks.v1", "flowfeed.tasks.retry.v1", "flowfeed.tasks.dead.v1"} {
+	for index, queue := range []string{"strata.tasks.v1", "strata.tasks.retry.v1", "strata.tasks.dead.v1"} {
 		endpoint := m.config.RabbitManagementURL + "/api/queues/" + url.PathEscape(m.vhost) + "/" + url.PathEscape(queue)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 		if err != nil {

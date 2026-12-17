@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestIntegrationPublicationConcurrentReplayConflictAndDeletion(t *testing.T) {

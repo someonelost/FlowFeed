@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
+	"strata/internal/core"
+	"strata/internal/domain"
 )
 
 type communityHTTPRepo struct {
@@ -76,7 +76,7 @@ func TestCommunityHTTPInvalidCredentialsAndPagination(t *testing.T) {
 	for _, credential := range []string{"empty-cookie", "basic"} {
 		r := httptest.NewRequest("GET", "http://example.com/api/v1/users/8/profile", nil)
 		if credential == "empty-cookie" {
-			r.AddCookie(&http.Cookie{Name: "flowfeed_session", Value: ""})
+			r.AddCookie(&http.Cookie{Name: "strata_session", Value: ""})
 		} else {
 			r.Header.Set("Authorization", "Basic invalid")
 		}

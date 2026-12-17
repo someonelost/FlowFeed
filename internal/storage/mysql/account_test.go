@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func accountFixture(t *testing.T, s *Store, name, hash string) domain.User {

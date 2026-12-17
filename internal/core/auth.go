@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Service) Register(ctx context.Context, username, password, displayName string) (domain.User, error) {

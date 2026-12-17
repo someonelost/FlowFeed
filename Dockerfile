@@ -10,9 +10,9 @@ COPY . .
 RUN test -s web/dist/build-manifest.json
 RUN CGO_ENABLED=0 go build -trimpath -o /out/api ./cmd/api && CGO_ENABLED=0 go build -trimpath -o /out/worker ./cmd/worker && CGO_ENABLED=0 go build -trimpath -o /out/dispatcher ./cmd/dispatcher && CGO_ENABLED=0 go build -trimpath -o /out/consumer ./cmd/consumer && CGO_ENABLED=0 go build -trimpath -o /out/migrate ./cmd/migrate && CGO_ENABLED=0 go build -trimpath -o /out/replay ./cmd/replay && CGO_ENABLED=0 go build -trimpath -o /out/maintenance ./cmd/maintenance
 FROM alpine:3.23
-RUN addgroup -S flowfeed && adduser -S -G flowfeed flowfeed && mkdir -p /data/media && chown flowfeed:flowfeed /data/media
+RUN addgroup -S strata && adduser -S -G strata strata && mkdir -p /data/media && chown strata:strata /data/media
 COPY --from=build /out/ /usr/local/bin/
-USER flowfeed
+USER strata
 WORKDIR /data
 EXPOSE 8080
 CMD ["api"]

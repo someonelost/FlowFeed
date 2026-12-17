@@ -1,6 +1,6 @@
 # 本地监控与播放质量
 
-日期：2026-12-02。监控读取真实进程指标，面向本地开发、演示与故障定位；没有样本时保留“无数据”，不制造成功数据或生产 SLA。
+监控读取真实进程指标，面向本地开发、演示与故障定位；没有样本时保留“无数据”，不制造成功数据或生产 SLA。
 
 ## 运行与配置
 
@@ -10,15 +10,15 @@ Compose 的 `observability` profile 固定 **Prometheus `prom/prometheus:v3.16.0
 docker compose --profile app --profile observability up -d --no-build --pull never
 ```
 
-Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Grafana 用户为 `admin`，密码读取 `.env` 的 `FLOWFEED_GRAFANA_PASSWORD`；示例默认值仅用于本地开发。已有 Grafana 数据卷初始化后，修改此变量不等于重置已有账号密码。不要为了改密码删除数据卷；对外部署前须明确配置凭据、TLS、访问控制和备份。
+Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Grafana 用户为 `admin`，密码读取 `.env` 的 `STRATA_GRAFANA_PASSWORD`；示例默认值仅用于本地开发。已有 Grafana 数据卷初始化后，修改此变量不等于重置已有账号密码。不要为了改密码删除数据卷；对外部署前须明确配置凭据、TLS、访问控制和备份。
 
 两者各设 512MiB 内存限额。Prometheus 保留 7 天或 1GB 的时序数据，使用独立持久卷；配置为只读挂载。Grafana 使用持久卷，关闭自行注册、分析/更新检查及插件预安装。配置入口：
 
 - [Compose](../compose.yaml)：镜像、端口、环境变量和卷。
 - [prometheus.yml](../deploy/observability/prometheus.yml)：5 秒抓取、15 秒规则评估。
 - [alerts.yml](../deploy/observability/alerts.yml)：9 条告警规则。
-- [看板 JSON](../deploy/observability/grafana/dashboards/flowfeed.json)：31 个面板。
-- [数据源](../deploy/observability/grafana/provisioning/datasources/prometheus.yml) 与 [看板 provisioning](../deploy/observability/grafana/provisioning/dashboards/flowfeed.yml)：固定 Prometheus 数据源，文件维护看板；不在 UI 编辑。
+- [看板 JSON](../deploy/observability/grafana/dashboards/strata.json)：31 个面板。
+- [数据源](../deploy/observability/grafana/provisioning/datasources/prometheus.yml) 与 [看板 provisioning](../deploy/observability/grafana/provisioning/dashboards/strata.yml)：固定 Prometheus 数据源，文件维护看板；不在 UI 编辑。
 
 ## 抓取与真实验收
 
@@ -29,13 +29,11 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 | `worker` | `worker:9091` | Rabbit 任务处理与错误、SQL 池、缓存与 Feed 实际回源 |
 | `behavior-consumer` | `consumer:9094` | Kafka 行为处理与错误、SQL 池和缓存投影 |
 
-本轮已实际部署并验收：四个应用抓取目标全部 up，31 个看板查询均成功，9 条规则加载，Rabbit/Kafka 采样及 /statusz 正常。逐项响应见 [运行查询证据](evidence/optimization-monitoring-live-2026-12-02.json)，完整范围见 [优化主验收](optimization-2026-12-02.md)。升级前 3 targets / 18 面板 / 6 规则的实测保留为历史，见 [首次首页修复证据](evidence/grafana-home-2026-12-02.json)，不冒充本轮部署结果。
-
 ## 看板内容
 
-看板名 **FlowFeed · 用户体验与可靠性**，UID `flowfeed-overview`，默认近 30 分钟、5 秒刷新。
+看板名 **STRATA · 用户体验与可靠性**，UID `strata-overview`，默认近 30 分钟、5 秒刷新。
 
-登录后首页直接显示这份项目看板，Compose 通过 `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH` 指向同一份只读 JSON，没有复制第二套看板。也可使用 `/d/flowfeed-overview` 直达，或在 Dashboards → FlowFeed 中打开。个人若主动设置其他首页，可在个人首选项中恢复；不能把 Grafana 通用欢迎页当成项目监控页。
+登录后首页直接显示这份项目看板，Compose 通过 `GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH` 指向同一份只读 JSON，没有复制第二套看板。也可使用 `/d/strata-overview` 直达，或在 Dashboards → STRATA 中打开。个人若主动设置其他首页，可在个人首选项中恢复；不能把 Grafana 通用欢迎页当成项目监控页。
 
 2026-12-02 的早期首页排查中，采集和原有 18 个查询正常，但登录入口仍是通用欢迎页；随后已修正默认首页。积压/错误/卡顿为 0 时，曲线贴近横轴通常是正常状态；没有播放事件时，播放耗时分位数可能没有有效样本，不能补造数据。浏览作品、互动后可观察最近几分钟的变化。
 
@@ -58,15 +56,15 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 
 | 规则 | 条件 | 持续时间 |
 |---|---|---|
-| `FlowFeedProcessDown` | `up == 0` | 1 分钟 |
-| `FlowFeedHTTPFailures` | API 5xx 比例超过 2%，5 分钟窗口，排除 SSE 与 QoS | 2 分钟 |
-| `FlowFeedOutboxDelayed` | 最老待投递事件超过 60 秒 | 2 分钟 |
-| `FlowFeedTerminalEvents` | Outbox 终态失败数大于 0 | 1 分钟 |
-| `FlowFeedBacklogSampleStale` | Outbox 成功采样距今超过 30 秒 | 1 分钟 |
-| `FlowFeedMediaWritesPaused` | API 媒体写入可用值为 0 | 15 秒 |
-| `FlowFeedBrokerSamplingFailed` | Dispatcher 观测的 broker 样本持续失败 | 1 分钟 |
-| `FlowFeedBrokerSamplingStale` | Dispatcher 的 broker 最近成功采样超过 60 秒 | 1 分钟 |
-| `FlowFeedRabbitDeadLetters` | 真实 Rabbit dead 队列 ready 大于 0 | 1 分钟 |
+| `STRATAProcessDown` | `up == 0` | 1 分钟 |
+| `STRATAHTTPFailures` | API 5xx 比例超过 2%，5 分钟窗口，排除 SSE 与 QoS | 2 分钟 |
+| `STRATAOutboxDelayed` | 最老待投递事件超过 60 秒 | 2 分钟 |
+| `STRATATerminalEvents` | Outbox 终态失败数大于 0 | 1 分钟 |
+| `STRATABacklogSampleStale` | Outbox 成功采样距今超过 30 秒 | 1 分钟 |
+| `STRATAMediaWritesPaused` | API 媒体写入可用值为 0 | 15 秒 |
+| `STRATABrokerSamplingFailed` | Dispatcher 观测的 broker 样本持续失败 | 1 分钟 |
+| `STRATABrokerSamplingStale` | Dispatcher 的 broker 最近成功采样超过 60 秒 | 1 分钟 |
+| `STRATARabbitDeadLetters` | 真实 Rabbit dead 队列 ready 大于 0 | 1 分钟 |
 
 规则可在 Prometheus 中观察 pending/firing；**没有部署 Alertmanager，也未配置邮件、短信、Webhook 或其他外部通知**。这些是本地起始阈值，尚无生产告警噪声和故障响应验证。
 
@@ -82,4 +80,4 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 - SSE 断开不全是错误，切页、退出或浏览器休眠也会断开。媒体写入值为 0 表示清理失败后的保护状态，应查看 API 日志并处理存储原因。
 - 本部署是单机监控，尚未提供高可用、远程存储、备份恢复或外部告警闭环。
 
-可直接在 Prometheus 查询 `up`、`flowfeed_outbox_oldest_seconds`、`time() - flowfeed_backlog_last_success_seconds` 与 `flowfeed_media_writes_available`；复杂速率和分位数表达式以已提交看板及告警文件为准，避免文档维护第二套相近公式。
+可直接在 Prometheus 查询 `up`、`strata_outbox_oldest_seconds`、`time() - strata_backlog_last_success_seconds` 与 `strata_media_writes_available`；复杂速率和分位数表达式以已提交看板及告警文件为准，避免文档维护第二套相近公式。

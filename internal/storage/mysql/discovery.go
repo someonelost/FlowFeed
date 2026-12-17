@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 var _ domain.DiscoveryRepository = (*Store)(nil)

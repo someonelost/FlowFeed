@@ -12,26 +12,26 @@ jobs:
     timeout-minutes: 20
     env:
       GOPROXY: https://proxy.golang.org,direct
-      MYSQL_DSN: flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed?charset=utf8mb4&parseTime=true
-      FLOWFEED_TEST_DSN: flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed_test?charset=utf8mb4&parseTime=true
-      FLOWFEED_MIGRATION_TEST_DSN: flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed_migration_ci_test?charset=utf8mb4&parseTime=true
-      FLOWFEED_RETENTION_TEST_DSN: flowfeed:flowfeed_dev@tcp(127.0.0.1:3306)/flowfeed_retention_ci_test?charset=utf8mb4&parseTime=true
+      MYSQL_DSN: strata:strata_dev@tcp(127.0.0.1:3306)/strata?charset=utf8mb4&parseTime=true
+      STRATA_TEST_DSN: strata:strata_dev@tcp(127.0.0.1:3306)/strata_test?charset=utf8mb4&parseTime=true
+      STRATA_MIGRATION_TEST_DSN: strata:strata_dev@tcp(127.0.0.1:3306)/strata_migration_ci_test?charset=utf8mb4&parseTime=true
+      STRATA_RETENTION_TEST_DSN: strata:strata_dev@tcp(127.0.0.1:3306)/strata_retention_ci_test?charset=utf8mb4&parseTime=true
       REDIS_ADDR: 127.0.0.1:6379
-      FLOWFEED_TEST_REDIS: 127.0.0.1:6379
-      RABBIT_URL: amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/
+      STRATA_TEST_REDIS: 127.0.0.1:6379
+      RABBIT_URL: amqp://strata:strata_dev@127.0.0.1:5672/
       RABBIT_MANAGEMENT_URL: http://127.0.0.1:15672
-      FLOWFEED_TEST_RABBIT: amqp://flowfeed:flowfeed_dev@127.0.0.1:5672/
+      STRATA_TEST_RABBIT: amqp://strata:strata_dev@127.0.0.1:5672/
       KAFKA_BROKERS: 127.0.0.1:9092
-      FLOWFEED_TEST_KAFKA: 127.0.0.1:9092
+      STRATA_TEST_KAFKA: 127.0.0.1:9092
       HTTP_ADDR: 127.0.0.1:8080
-      MEDIA_DIR: /tmp/flowfeed-ci-media
+      MEDIA_DIR: /tmp/strata-ci-media
     services:
       mysql:
         image: mysql:8.4
         env:
-          MYSQL_DATABASE: flowfeed
-          MYSQL_USER: flowfeed
-          MYSQL_PASSWORD: flowfeed_dev
+          MYSQL_DATABASE: strata
+          MYSQL_USER: strata
+          MYSQL_PASSWORD: strata_dev
           MYSQL_ROOT_PASSWORD: root_dev_change_me
         ports: ['3306:3306']
         options: >-
@@ -44,8 +44,8 @@ jobs:
       rabbit:
         image: rabbitmq:4-management-alpine
         env:
-          RABBITMQ_DEFAULT_USER: flowfeed
-          RABBITMQ_DEFAULT_PASS: flowfeed_dev
+          RABBITMQ_DEFAULT_USER: strata
+          RABBITMQ_DEFAULT_PASS: strata_dev
         ports: ['5672:5672', '15672:15672']
         options: --health-cmd="rabbitmq-diagnostics -q ping" --health-interval=5s --health-timeout=5s --health-retries=30
       kafka:
@@ -88,10 +88,10 @@ jobs:
         run: go mod download
       - name: Prepare isolated SQL test database
         run: |
-          docker exec -e MYSQL_PWD=root_dev_change_me ${{ job.services.mysql.id }} mysql -uroot -e "CREATE DATABASE flowfeed_test; GRANT ALL ON flowfeed_test.* TO 'flowfeed'@'%'; CREATE DATABASE flowfeed_migration_ci_test; GRANT ALL ON flowfeed_migration_ci_test.* TO 'flowfeed'@'%'; CREATE DATABASE flowfeed_retention_ci_test; GRANT ALL ON flowfeed_retention_ci_test.* TO 'flowfeed'@'%';"
+          docker exec -e MYSQL_PWD=root_dev_change_me ${{ job.services.mysql.id }} mysql -uroot -e "CREATE DATABASE strata_test; GRANT ALL ON strata_test.* TO 'strata'@'%'; CREATE DATABASE strata_migration_ci_test; GRANT ALL ON strata_migration_ci_test.* TO 'strata'@'%'; CREATE DATABASE strata_retention_ci_test; GRANT ALL ON strata_retention_ci_test.* TO 'strata'@'%';"
       - name: Verified frontend and real-service Go race build
         env:
-          FLOWFEED_TEST_KAFKA_RETENTION_CONTAINER: ${{ job.services.kafka.id }}
+          STRATA_TEST_KAFKA_RETENTION_CONTAINER: ${{ job.services.kafka.id }}
         run: |
           node scripts/build.mjs --race
       - name: Run all application processes and real HTTP acceptance
@@ -101,7 +101,7 @@ jobs:
           "$binary_dir/migrate"
           pids=()
           for app in api dispatcher worker consumer; do
-            "$binary_dir/$app" >"$RUNNER_TEMP/flowfeed-$app.log" 2>&1 &
+            "$binary_dir/$app" >"$RUNNER_TEMP/strata-$app.log" 2>&1 &
             pids+=("$!")
           done
           cleanup() { kill "${pids[@]}" 2>/dev/null || true; }
@@ -120,9 +120,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: flowfeed-process-logs
+          name: strata-process-logs
           path: |
-            ${{ runner.temp }}/flowfeed-*.log
+            ${{ runner.temp }}/strata-*.log
             web/dist/build-manifest.json
             bin/*/build-manifest.json
           if-no-files-found: ignore

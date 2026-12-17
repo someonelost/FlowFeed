@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Server) registerUploadRoutes(mux *http.ServeMux) {

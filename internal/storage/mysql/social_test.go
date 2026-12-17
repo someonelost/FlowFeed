@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestIntegrationDirectMessageIdempotencyScopeAndReadFence(t *testing.T) {

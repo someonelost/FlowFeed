@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/platform"
+	"strata/internal/domain"
+	"strata/internal/platform"
 	"github.com/segmentio/kafka-go"
 )
 
@@ -26,7 +26,7 @@ func PublishKafka(ctx context.Context, w *kafka.Writer, e domain.Event) error {
 	return w.WriteMessages(ctx, kafka.Message{Key: []byte(strconv.FormatInt(e.Data.VideoID, 10)), Value: b, Time: time.UnixMilli(e.OccurredAt)})
 }
 func RunConsumer(ctx context.Context, brokers []string, topic string, h Handler, m *platform.Metrics) error {
-	return runConsumerGroup(ctx, brokers, topic, "flowfeed.heat.v1", h, m)
+	return runConsumerGroup(ctx, brokers, topic, "strata.heat.v1", h, m)
 }
 
 func runConsumerGroup(ctx context.Context, brokers []string, topic, group string, h Handler, m *platform.Metrics) error {

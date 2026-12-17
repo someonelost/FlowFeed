@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 var _ domain.PublishingRepository = (*Store)(nil)

@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
+	"strata/internal/core"
+	"strata/internal/domain"
 )
 
 func TestIntegrationDeleteRetriesAndCommentLostResponse(t *testing.T) {

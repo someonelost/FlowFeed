@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
-	"flowfeed/internal/media"
+	"strata/internal/core"
+	"strata/internal/domain"
+	"strata/internal/media"
 )
 
 type resumableRepository struct {

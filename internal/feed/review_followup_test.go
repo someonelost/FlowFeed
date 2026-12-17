@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 type reportedWait struct {

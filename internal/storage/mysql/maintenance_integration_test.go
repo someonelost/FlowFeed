@@ -13,25 +13,25 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	driver "github.com/go-sql-driver/mysql"
 )
 
 func retentionIntegrationStore(t *testing.T) *Store {
 	t.Helper()
-	dsn := os.Getenv("FLOWFEED_RETENTION_TEST_DSN")
+	dsn := os.Getenv("STRATA_RETENTION_TEST_DSN")
 	if dsn == "" {
-		t.Skip("set FLOWFEED_RETENTION_TEST_DSN for the separately owned retention test database")
+		t.Skip("set STRATA_RETENTION_TEST_DSN for the separately owned retention test database")
 	}
 	cfg, err := driver.ParseDSN(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	name := strings.ToLower(cfg.DBName)
-	if name == "flowfeed_test" || !strings.Contains(name, "retention") || !strings.Contains(name, "test") {
+	if name == "strata_test" || !strings.Contains(name, "retention") || !strings.Contains(name, "test") {
 		t.Fatal("refusing retention tests without a separate retention/test database")
 	}
-	t.Setenv("FLOWFEED_TEST_DSN", dsn)
+	t.Setenv("STRATA_TEST_DSN", dsn)
 	return integrationStore(t)
 }
 
@@ -238,7 +238,7 @@ func TestIntegrationMaintenanceRollsBackFailedCurrentBatch(t *testing.T) {
 		retentionOutbox(t, s, id, old)
 	}
 	retentionExec(t, s, `UPDATE outbox SET delivered_at=?`, old)
-	cfg, err := driver.ParseDSN(os.Getenv("FLOWFEED_RETENTION_TEST_DSN"))
+	cfg, err := driver.ParseDSN(os.Getenv("STRATA_RETENTION_TEST_DSN"))
 	if err != nil {
 		t.Fatal(err)
 	}

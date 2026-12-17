@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestRegistrationUsernameErrorHasChineseMessage(t *testing.T) {

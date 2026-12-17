@@ -3,7 +3,7 @@ package mysql
 import (
 	"context"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 // MarkPullAuthor is sticky: an author whose historical posts were not fanned

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/platform"
+	"strata/internal/domain"
+	"strata/internal/platform"
 	"github.com/segmentio/kafka-go"
 )
 
@@ -53,14 +53,14 @@ func TestBehaviorValidation(t *testing.T) {
 // Integration uses a unique disposable topic/group and never touches application
 // offsets. An empty early assignment is reproduced before producer publication.
 func TestKafkaLateTopicRetryAndCommitIntegration(t *testing.T) {
-	raw := os.Getenv("FLOWFEED_TEST_KAFKA")
+	raw := os.Getenv("STRATA_TEST_KAFKA")
 	if raw == "" {
-		t.Skip("FLOWFEED_TEST_KAFKA not set; real Kafka integration not executed")
+		t.Skip("STRATA_TEST_KAFKA not set; real Kafka integration not executed")
 	}
 	brokers := strings.Split(raw, ",")
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-	topic := "flowfeed.test." + suffix
-	group := "flowfeed.test.consumer." + suffix
+	topic := "strata.test." + suffix
+	group := "strata.test.consumer." + suffix
 	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
 	defer cancel()
 	client := &kafka.Client{Addr: kafka.TCP(brokers...), Timeout: 2 * time.Second}
@@ -175,12 +175,12 @@ func TestKafkaLateTopicRetryAndCommitIntegration(t *testing.T) {
 }
 
 func TestKafkaFailedPartitionCannotBlockOtherPartitionsIntegration(t *testing.T) {
-	raw := os.Getenv("FLOWFEED_TEST_KAFKA")
+	raw := os.Getenv("STRATA_TEST_KAFKA")
 	if raw == "" {
-		t.Skip("set FLOWFEED_TEST_KAFKA")
+		t.Skip("set STRATA_TEST_KAFKA")
 	}
 	brokers := strings.Split(raw, ",")
-	topic := fmt.Sprintf("flowfeed.test.partitions.%d", time.Now().UnixNano())
+	topic := fmt.Sprintf("strata.test.partitions.%d", time.Now().UnixNano())
 	group := topic + ".group"
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
@@ -279,20 +279,20 @@ func until(ctx context.Context, fn func() bool) error {
 }
 
 func TestKafkaOffsetOutsideRangeIntegration(t *testing.T) {
-	raw := os.Getenv("FLOWFEED_TEST_KAFKA")
+	raw := os.Getenv("STRATA_TEST_KAFKA")
 	if raw == "" {
-		t.Skip("set FLOWFEED_TEST_KAFKA")
+		t.Skip("set STRATA_TEST_KAFKA")
 	}
 	brokers := strings.Split(raw, ",")
 	for _, scenario := range []string{"ahead", "expired"} {
 		t.Run(scenario, func(t *testing.T) {
-			container := os.Getenv("FLOWFEED_TEST_KAFKA_RETENTION_CONTAINER")
+			container := os.Getenv("STRATA_TEST_KAFKA_RETENTION_CONTAINER")
 			if scenario == "expired" && container == "" {
 				t.Skip("no local isolated Kafka retention fixture executor configured")
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 			defer cancel()
-			topic := fmt.Sprintf("flowfeed.test.offset.%d", time.Now().UnixNano())
+			topic := fmt.Sprintf("strata.test.offset.%d", time.Now().UnixNano())
 			group := topic + ".group"
 			client := &kafka.Client{Addr: kafka.TCP(brokers...), Timeout: 4 * time.Second}
 			resp, err := client.CreateTopics(ctx, &kafka.CreateTopicsRequest{Topics: []kafka.TopicConfig{{Topic: topic, NumPartitions: 2, ReplicationFactor: 1}}})

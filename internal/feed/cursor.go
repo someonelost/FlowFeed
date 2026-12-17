@@ -9,7 +9,7 @@ import (
 	"io"
 	"slices"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 type rankCursor struct {

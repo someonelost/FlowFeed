@@ -2,7 +2,7 @@ package main
 
 import (
 	"flag"
-	"flowfeed/internal/platform"
+	"strata/internal/platform"
 	"log/slog"
 	"os"
 )

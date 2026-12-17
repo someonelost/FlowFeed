@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	mysqlDriver "github.com/go-sql-driver/mysql"
 )
 
@@ -48,7 +48,7 @@ func (c socialObservingConn) BeginTx(ctx context.Context, options driver.TxOptio
 
 func socialObservedStore(t *testing.T, entered chan struct{}) *Store {
 	t.Helper()
-	cfg, err := mysqlDriver.ParseDSN(os.Getenv("FLOWFEED_TEST_DSN"))
+	cfg, err := mysqlDriver.ParseDSN(os.Getenv("STRATA_TEST_DSN"))
 	if err != nil {
 		t.Fatal(err)
 	}

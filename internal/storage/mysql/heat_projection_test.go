@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestIntegrationHeatVersionAndSnapshotAtomic(t *testing.T) {

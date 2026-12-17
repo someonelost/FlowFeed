@@ -3,7 +3,7 @@ package core
 import (
 	"context"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Service) accountRepository() (domain.AccountRepository, error) {

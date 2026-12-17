@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestDiversifyRankAndAuthorPriority(t *testing.T) {

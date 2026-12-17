@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Server) registerDiscoveryRoutes(mux *http.ServeMux) {

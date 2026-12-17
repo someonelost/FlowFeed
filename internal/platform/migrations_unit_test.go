@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"flowfeed/migrations"
+	"strata/migrations"
 )
 
 func migrationTestFile(version int64, statement string) migrationFile {
@@ -134,7 +134,7 @@ func TestMigrationReplayWhitelistAndLockNamespace(t *testing.T) {
 			}
 		}
 	}
-	if migrationLockName("flowfeed") == migrationLockName("flowfeed_test") || len(migrationLockName("flowfeed")) > 64 {
+	if migrationLockName("strata") == migrationLockName("strata_test") || len(migrationLockName("strata")) > 64 {
 		t.Fatal("migration lock must be database-scoped and fit MySQL's name limit")
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 type accountStub struct {

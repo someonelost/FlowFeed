@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 // UntrackedMedia is read-only. Released paths are historical records, not

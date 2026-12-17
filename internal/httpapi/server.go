@@ -18,13 +18,13 @@ import (
 	"sync"
 	"time"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
-	"flowfeed/internal/feed"
-	"flowfeed/internal/media"
-	"flowfeed/internal/platform"
-	"flowfeed/internal/realtime"
-	"flowfeed/web"
+	"strata/internal/core"
+	"strata/internal/domain"
+	"strata/internal/feed"
+	"strata/internal/media"
+	"strata/internal/platform"
+	"strata/internal/realtime"
+	"strata/web"
 )
 
 type Server struct {
@@ -248,7 +248,7 @@ func token(r *http.Request) string {
 		}
 		return ""
 	}
-	if c, err := r.Cookie("flowfeed_session"); err == nil {
+	if c, err := r.Cookie("strata_session"); err == nil {
 		return c.Value
 	}
 	return ""

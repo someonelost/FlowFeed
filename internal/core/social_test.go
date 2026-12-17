@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 type socialCoreRepo struct {

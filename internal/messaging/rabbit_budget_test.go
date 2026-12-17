@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestRabbitHandshakeBudgetAndCredentialRedaction(t *testing.T) {
@@ -63,11 +63,11 @@ func (c *gateRabbitWrite) Write(b []byte) (int, error) {
 }
 
 func TestRabbitPublishAndTopologyBudgetIntegration(t *testing.T) {
-	endpoint := os.Getenv("FLOWFEED_TEST_RABBIT")
+	endpoint := os.Getenv("STRATA_TEST_RABBIT")
 	if endpoint == "" {
-		t.Skip("set FLOWFEED_TEST_RABBIT")
+		t.Skip("set STRATA_TEST_RABBIT")
 	}
-	tag := "flowfeed.test.timeout." + time.Now().Format("150405.000000000")
+	tag := "strata.test.timeout." + time.Now().Format("150405.000000000")
 	topology := rabbitTopology{tag + ".tasks", tag + ".dead", tag + ".retry", time.Second}
 	run := func(declaration bool) {
 		p := NewRabbitPublisher(endpoint)

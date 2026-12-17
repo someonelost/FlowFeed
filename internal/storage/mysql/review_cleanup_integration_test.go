@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
+	"strata/internal/core"
+	"strata/internal/domain"
 )
 
 func TestIntegrationCleanupBackoffLetsLaterRowsProgress(t *testing.T) {

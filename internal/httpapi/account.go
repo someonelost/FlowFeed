@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
@@ -31,7 +31,7 @@ func accountFail(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: "flowfeed_session", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.SecureCookie, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: "strata_session", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.SecureCookie, MaxAge: -1})
 }
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {

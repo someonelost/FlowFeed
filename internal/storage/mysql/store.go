@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	driver "github.com/go-sql-driver/mysql"
 )
 

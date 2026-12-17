@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/media"
+	"strata/internal/domain"
+	"strata/internal/media"
 )
 
 func TestIntegrationPublicationAndMediaCollectionSerialize(t *testing.T) {

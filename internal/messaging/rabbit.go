@@ -9,14 +9,14 @@ import (
 	"net"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/platform"
+	"strata/internal/domain"
+	"strata/internal/platform"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-const TaskQueue = "flowfeed.tasks.v1"
-const DeadQueue = "flowfeed.tasks.dead.v1"
-const RetryQueue = "flowfeed.tasks.retry.v1"
+const TaskQueue = "strata.tasks.v1"
+const DeadQueue = "strata.tasks.dead.v1"
+const RetryQueue = "strata.tasks.retry.v1"
 
 type Handler interface {
 	Handle(context.Context, domain.Event) error

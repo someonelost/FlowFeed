@@ -1,12 +1,12 @@
-# FlowFeed 当前执行契约
+# STRATA 当前执行契约
 
-本文件描述 2026-12-02 Vue 升级后的模块与协作边界；接口的完整请求/响应以 [OpenAPI 0.3.0](openapi.yaml) 和实际处理器为准。早期分工说明和同步互动路径不再作为当前 HTTP 契约。模块导入前缀为 `flowfeed`，所有仓储操作接收 `context.Context`，时间统一 UTC Unix 毫秒。
+HTTP 请求与响应见 [OpenAPI](openapi.yaml)。本页记录跨模块约束。
 
 ## 身份、输入与状态
 
 - 数值业务 ID 为正 int64，通常由 MySQL 自增；上传与命令使用服务端生成的字符串 ID。不能假定所有表或所有游标都共用一个全局顺序。
 - API 前缀 `/api/v1`，成功返回直接的模型/分页 JSON；错误为 `{"error":{"code":"…","message":"中文提示"}}`。业务错误码稳定，用户提示不泄漏 SQL 和内部实现。
-- Cookie `flowfeed_session` 为 HttpOnly；也支持 `Authorization: Bearer <token>`。Cookie 写请求必须符合服务端同源 Origin 校验，前端不把会话令牌存入 localStorage。JSON 最多 64 KiB，拒绝未知字段与多值。
+- Cookie `strata_session` 为 HttpOnly；也支持 `Authorization: Bearer <token>`。Cookie 写请求必须符合服务端同源 Origin 校验，前端不把会话令牌存入 localStorage。JSON 最多 64 KiB，拒绝未知字段与多值。
 - 用户名为 ASCII `[a-z0-9_]{3,32}`；密码 10～128 UTF-8 字节；显示名最多 64 字、简介 500 字、作品标题 1～120 字、描述 2000 字、评论 1～1000 字。密码默认 PBKDF2-HMAC-SHA256 600000 次，随机盐；会话只存随机令牌摘要。
 - 修改密码校验旧密码并撤销全部会话；会话列表只暴露显示摘要，不把摘要当令牌。密码找回未实现，不能暴露无恢复凭证的重置入口。
 - 业务层和 SQL 事务内都检查资源所有者。软删除作品不能从旧缓存、旧推荐/热榜快照或旧 Inbox 重新变为可见。角色字段不代表已有管理员授权系统。
@@ -84,5 +84,3 @@ SSE 事件 snapshot/notification/message 仅携带 `{cursor}`；SQL 是持久序
 Prometheus/Grafana 配置抓取 API/Worker/Consumer，默认只绑定本机。HTTP 标签使用路由模式和状态类别，不用 URL/账号/作品作高基数标签；业务 API 查询排除 SSE、QoS、健康与静态资源。Outbox 采样保留成功时间与错误，媒体补偿停写有独立可用性指标。播放 QoS 是匿名有界聚合，startup 为 play→playing 代理耗时，不用于权威计数/推荐效果结论。
 
 迁移通过 `cmd/migrate` 显式执行，运行 API 不修改表结构。集成测试只可清空名称含 test 的独立数据库，不能清业务库或共享库；多个 agent 不并发清同一测试库。文件修改按明确归属协调，集成者统一验收，避免覆盖他人改动。
-
-依赖使用已批准版本和锁文件，新增下载仍需遵守用户授权。不得复制参考仓库业务实现。远程 CI 配置存在不等于实际成功；本轮日志见 `docs/evidence/vue-upgrade-*`，浏览器验收单独确认。忘记密码、管理员/审核、生产 HA、微服务/RPC 与 K8s 未完成，不能写入当前能力或简历成果。

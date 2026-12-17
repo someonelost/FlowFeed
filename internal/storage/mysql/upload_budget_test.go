@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestIntegrationUploadRepairsMissingCompletedMedia(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strconv"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 var _ domain.ReactionCommands = (*Store)(nil)

@@ -57,12 +57,12 @@ func StartTelemetry(ctx context.Context, addr string, metrics *Metrics) error {
 
 func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-	fmt.Fprintf(w, "# TYPE flowfeed_http_requests_total counter\nflowfeed_http_requests_total %d\n# TYPE flowfeed_http_errors_total counter\nflowfeed_http_errors_total %d\n# TYPE flowfeed_tasks_total counter\nflowfeed_tasks_total %d\n# TYPE flowfeed_task_errors_total counter\nflowfeed_task_errors_total %d\n# TYPE flowfeed_events_total counter\nflowfeed_events_total %d\n# TYPE flowfeed_event_errors_total counter\nflowfeed_event_errors_total %d\n", m.Requests.Load(), m.Errors.Load(), m.Tasks.Load(), m.TaskErrors.Load(), m.Events.Load(), m.EventErrors.Load())
+	fmt.Fprintf(w, "# TYPE strata_http_requests_total counter\nstrata_http_requests_total %d\n# TYPE strata_http_errors_total counter\nstrata_http_errors_total %d\n# TYPE strata_tasks_total counter\nstrata_tasks_total %d\n# TYPE strata_task_errors_total counter\nstrata_task_errors_total %d\n# TYPE strata_events_total counter\nstrata_events_total %d\n# TYPE strata_event_errors_total counter\nstrata_event_errors_total %d\n", m.Requests.Load(), m.Errors.Load(), m.Tasks.Load(), m.TaskErrors.Load(), m.Events.Load(), m.EventErrors.Load())
 	m.writeObservability(w)
 	m.writeDiagnostics(w)
-	fmt.Fprintf(w, "# TYPE flowfeed_media_cleanup_failures_total counter\nflowfeed_media_cleanup_failures_total{kind=\"upload\"} %d\nflowfeed_media_cleanup_failures_total{kind=\"asset\"} %d\n", m.CleanupUploadFailures.Load(), m.CleanupAssetFailures.Load())
+	fmt.Fprintf(w, "# TYPE strata_media_cleanup_failures_total counter\nstrata_media_cleanup_failures_total{kind=\"upload\"} %d\nstrata_media_cleanup_failures_total{kind=\"asset\"} %d\n", m.CleanupUploadFailures.Load(), m.CleanupAssetFailures.Load())
 	if at := m.CleanupSampleUnix.Load(); at != 0 {
-		fmt.Fprintf(w, "flowfeed_media_cleanup_sample_unix_seconds %d\nflowfeed_media_cleanup_oldest_seconds %d\nflowfeed_media_budget_used_bytes %d\nflowfeed_media_budget_used_objects %d\n", at, m.CleanupOldestSeconds.Load(), m.MediaBudgetBytes.Load(), m.MediaBudgetObjects.Load())
+		fmt.Fprintf(w, "strata_media_cleanup_sample_unix_seconds %d\nstrata_media_cleanup_oldest_seconds %d\nstrata_media_budget_used_bytes %d\nstrata_media_budget_used_objects %d\n", at, m.CleanupOldestSeconds.Load(), m.MediaBudgetBytes.Load(), m.MediaBudgetObjects.Load())
 	}
-	fmt.Fprintf(w, "# TYPE flowfeed_kafka_offset_blocked_partitions gauge\nflowfeed_kafka_offset_blocked_partitions{reason=\"expired\"} %d\nflowfeed_kafka_offset_blocked_partitions{reason=\"ahead\"} %d\n", m.KafkaOffsetExpired.Load(), m.KafkaOffsetAhead.Load())
+	fmt.Fprintf(w, "# TYPE strata_kafka_offset_blocked_partitions gauge\nstrata_kafka_offset_blocked_partitions{reason=\"expired\"} %d\nstrata_kafka_offset_blocked_partitions{reason=\"ahead\"} %d\n", m.KafkaOffsetExpired.Load(), m.KafkaOffsetAhead.Load())
 }

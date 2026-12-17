@@ -1,7 +1,7 @@
 package mysql
 
 import (
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"reflect"
 	"strings"
 	"testing"

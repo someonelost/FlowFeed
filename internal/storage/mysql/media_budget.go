@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 var _ domain.MediaBudgetRepository = (*Store)(nil)

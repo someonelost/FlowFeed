@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/feed"
-	"flowfeed/internal/media"
+	"strata/internal/domain"
+	"strata/internal/feed"
+	"strata/internal/media"
 )
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
@@ -63,11 +63,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "flowfeed_session", Value: t, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.SecureCookie, MaxAge: 7 * 24 * 3600})
+	http.SetCookie(w, &http.Cookie{Name: "strata_session", Value: t, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.SecureCookie, MaxAge: 7 * 24 * 3600})
 	respond(w, 200, map[string]any{"token": t, "user": u})
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if _, err := r.Cookie("flowfeed_session"); err != nil && r.Header.Get("Authorization") == "" {
+	if _, err := r.Cookie("strata_session"); err != nil && r.Header.Get("Authorization") == "" {
 		fail(w, domain.ErrUnauthorized)
 		return
 	}

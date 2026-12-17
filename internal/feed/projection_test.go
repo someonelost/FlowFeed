@@ -3,7 +3,7 @@ package feed
 import (
 	"context"
 	"errors"
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"testing"
 	"time"
 )

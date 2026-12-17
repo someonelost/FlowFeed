@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {

@@ -1,7 +1,5 @@
 # 统一、离线优先的可验证构建
 
-日期：2026-12-02。本轮只使用现有 Node/Go 和已批准安装的依赖，没有新增包、系统工具、镜像或下载器。没有重建曾被安全软件删除的 `scripts/dev.ps1`。
-
 ## 问题与入口
 
 原流程要求先手动构建 Vue，再编译 Go。直接执行 Go/Docker 构建可能将旧 `web/dist/` 嵌入新二进制；只验证磁盘与嵌入产物相同，也不能判断它们是否对应当前前端源码。
@@ -68,12 +66,6 @@ node --test scripts/build.test.mjs
 
 Go 子进程设置 `GOPROXY=off`、`GOSUMDB=off`、`GOTOOLCHAIN=local`、`-mod=readonly`。缺少工具链或模块时失败，不触发自动工具链/模块下载；前端直接运行已经安装的受批准工具，不调用自动安装命令。
 
-GitHub Actions 保留四个真实服务。依赖准备是可见的独立步骤：前端 frozen-lock 安装、`go mod download`；随后调用同一构建入口并启用 race，再使用目标目录运行四个进程和原 HTTP smoke。诊断产物增加两个构建清单。该配置尚未推送触发，不能声称远程 CI 已通过。
+GitHub Actions 保留四个真实服务。依赖准备是可见的独立步骤：前端 frozen-lock 安装、`go mod download`；随后调用同一构建入口并启用 race，再使用目标目录运行四个进程和原 HTTP smoke。诊断产物增加两个构建清单。
 
-Dockerfile 未新增 Node 构建镜像，也没有自动拉取行为。完整脚本成功后，已有 `Dockerfile.runtime` 可使用 `bin/runtime-v2` 中的 Linux 命令构建镜像；镜像构建、启动和验收由主 agent 统一完成。直接绕开此入口执行裸 `go build`/Dockerfile，并不会自动获得本脚本的防陈旧检查。
-
-## 本 agent 实际验证
-
-- 构建脚本自身 9 项回归通过：依赖缓存排除/源码指纹、CRLF 与二进制区别、下划线 chunk、源码/产物漂移、不完整输出、发布恢复、后续 Go 失败的前端回退、不同平台/无关目录保护、含空格参数与退出码、参数冲突。
-- `node scripts/build.mjs --help`、语法检查和差异空白检查通过。
-- 未覆盖正式 `web/dist/`，未运行完整构建，避免与其他 agent 修改源码时竞争。最终类型/前端/Go/race、Linux 产物、部署和实际清单验收由主 agent 在源码冻结后统一执行。
+Dockerfile 未新增 Node 构建镜像，也没有自动拉取行为。完整脚本成功后，已有 `Dockerfile.runtime` 可使用 `bin/runtime-v2` 中的 Linux 命令构建镜像。直接绕开此入口执行裸 `go build`/Dockerfile，并不会自动获得本脚本的防陈旧检查。

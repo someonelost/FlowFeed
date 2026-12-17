@@ -17,7 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"flowfeed/migrations"
+	"strata/migrations"
 )
 
 var (
@@ -121,7 +121,7 @@ func loadMigrationFiles(source fs.FS) ([]migrationFile, error) {
 
 func migrationLockName(database string) string {
 	sum := sha256.Sum256([]byte(database))
-	return "flowfeed:migrate:" + hex.EncodeToString(sum[:20])
+	return "strata:migrate:" + hex.EncodeToString(sum[:20])
 }
 
 func migrateFS(ctx context.Context, db *sql.DB, source fs.FS, options MigrationOptions) (result error) {

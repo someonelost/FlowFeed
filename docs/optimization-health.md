@@ -1,7 +1,5 @@
 # 组件状态与能力诊断
 
-日期：2026-12-02。本模块仅增加运维诊断，不改变发布/互动事务、消息消费或媒体处理逻辑，不引入新依赖。
-
 ## 三个端点的语义
 
 | 端点 | 意义 | HTTP 结果 |
@@ -45,14 +43,3 @@ SQL 探测沿用可达性 Ping，不执行试写事务，因此能力状态表�
 ## 接入
 
 API 入口构造一次 reporter，SQL/Redis 使用现有客户端，快照回调读取 Metrics 的并发安全状态；启动一次 `go reporter.Run(ctx)`，再把 `reporter.Report` 赋给 `httpapi.Server.Diagnostics`。不要在每个请求中构造和启动 Run。
-
-完整入口、后台 broker 采样及最终真实环境验收由主 agent 与观测模块集成。本模块未改变 cmd 入口、Compose 或数据库数据。
-
-## 已执行的模块验收
-
-- 平台 8 个顶层状态行为回归、HTTP 3 个顶层回归，原生重复 20 次通过。日志：`bin/status-opt-native.log`。
-- 覆盖健康与显式零值、未知/过期/无效样本、Redis/MQ 故障保留 SQL 可靠接收、终态/超时积压、媒体停写、超时/取消、重复采样抑制，以及诊断不触发重复 I/O。
-- HTTP 回归实际通过 `/statusz` 路由验证 no-store 与 JSON，SQL 故障 readyz=503、healthz=200；原始敏感错误不会进入响应。
-- `go vet ./internal/platform ./internal/httpapi` 与所改文件 whitespace 检查通过。
-- 使用已有 Go 镜像和依赖缓存、禁网只读挂载，Linux `go test -race -p=2 ./internal/platform ./internal/httpapi -run '^TestStatus' -count=20` 通过，未报告数据竞态。日志：`bin/status-opt-linux-race.log`。
-- 上述模块测试不等同于全工程、真实中间件或生产容量验收。入口接线、真实采样与 `/statusz` 运行面由主 agent 最终统一验证。

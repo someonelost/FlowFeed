@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
-	"flowfeed/internal/media"
+	"strata/internal/core"
+	"strata/internal/domain"
+	"strata/internal/media"
 )
 
 func sqlUploadFixture(t *testing.T) (*Store, *core.Service, *media.Local, domain.User, domain.User, []byte, domain.UploadInput) {

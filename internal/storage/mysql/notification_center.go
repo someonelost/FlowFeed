@@ -3,7 +3,7 @@ package mysql
 import (
 	"context"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 var _ domain.NotificationRepository = (*Store)(nil)

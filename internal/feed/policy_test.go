@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestCachePolicyDefaultsAndJitterBounds(t *testing.T) {

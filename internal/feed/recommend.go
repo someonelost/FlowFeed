@@ -16,7 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 const recommendationTTL = 5 * time.Minute

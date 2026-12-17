@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (r *httpRepository) AcceptReaction(_ context.Context, kind string, actor, videoID int64, active bool, requestID string) (domain.ReactionCommand, error) {

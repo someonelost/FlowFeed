@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
-	"flowfeed/internal/feed"
+	"strata/internal/core"
+	"strata/internal/domain"
+	"strata/internal/feed"
 )
 
 type failedSessions struct{ domain.Repository }
@@ -71,7 +71,7 @@ func TestSameOriginBehindTLSTerminatingProxy(t *testing.T) {
 		}
 		r.Header.Set("Origin", c.origin)
 		r.Header.Set("X-Forwarded-Proto", c.forwarded)
-		r.AddCookie(&http.Cookie{Name: "flowfeed_session", Value: token})
+		r.AddCookie(&http.Cookie{Name: "strata_session", Value: token})
 		res, err := frontend.Client().Do(r)
 		if err != nil {
 			t.Fatal(err)

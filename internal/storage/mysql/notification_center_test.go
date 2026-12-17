@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestIntegrationNotificationCenterFenceAndOwnership(t *testing.T) {

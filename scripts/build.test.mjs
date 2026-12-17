@@ -9,7 +9,7 @@ const roots = []
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flowfeed build test '))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'strata build test '))
   roots.push(root)
   for (const folder of ['frontend/src', 'scripts', 'bin/stage/assets', 'web']) fs.mkdirSync(path.join(root, folder), { recursive: true })
   fs.writeFileSync(path.join(root, 'frontend/package.json'), '{"version":"0.3.0"}\n')

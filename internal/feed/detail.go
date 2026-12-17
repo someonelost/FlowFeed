@@ -3,7 +3,7 @@ package feed
 import (
 	"context"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 // Detail uses the same visibility check, shared metadata and request-local

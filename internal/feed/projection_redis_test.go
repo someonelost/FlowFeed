@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"github.com/redis/go-redis/v9"
 )
 
 func projectionRedis(t *testing.T) (context.Context, *RedisCache, int64) {
 	t.Helper()
-	addr := os.Getenv("FLOWFEED_TEST_REDIS")
+	addr := os.Getenv("STRATA_TEST_REDIS")
 	if addr == "" {
-		t.Skip("FLOWFEED_TEST_REDIS not set; real projection test not executed")
+		t.Skip("STRATA_TEST_REDIS not set; real projection test not executed")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	t.Cleanup(cancel)
@@ -25,7 +25,7 @@ func projectionRedis(t *testing.T) (context.Context, *RedisCache, int64) {
 		t.Fatal(err)
 	}
 	c := NewRedisCache(client)
-	c.prefix = fmt.Sprintf("flowfeed:projection:test:%d:", time.Now().UnixNano())
+	c.prefix = fmt.Sprintf("strata:projection:test:%d:", time.Now().UnixNano())
 	t.Cleanup(func() {
 		keys, _ := client.Keys(context.Background(), c.prefix+"*").Result()
 		if len(keys) > 0 {

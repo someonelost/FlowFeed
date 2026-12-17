@@ -3,7 +3,7 @@ package mysql
 import (
 	"context"
 	"database/sql"
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 const userFields = "id,username,display_name,bio,password_hash,role,created_at"

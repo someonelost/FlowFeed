@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
+	"strata/internal/core"
+	"strata/internal/domain"
 )
 
 type accountHTTPRepo struct{ *httpRepository }

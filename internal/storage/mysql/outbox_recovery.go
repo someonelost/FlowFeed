@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 type OutboxRecovery struct {

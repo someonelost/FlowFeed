@@ -16,11 +16,11 @@ func TestObservabilityHistogramsAndPlaybackSamples(t *testing.T) {
 	w := httptest.NewRecorder()
 	m.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	for _, want := range []string{
-		`flowfeed_http_duration_seconds_bucket{route="GET /api/v1/videos/{id}",status="2xx",le="1"} 0`,
-		`flowfeed_http_duration_seconds_bucket{route="GET /api/v1/videos/{id}",status="2xx",le="2.5"} 1`,
-		`flowfeed_playback_startup_seconds_sum 0.2`,
-		`flowfeed_playback_frames_total 120`,
-		`flowfeed_playback_dropped_frames_total 3`,
+		`strata_http_duration_seconds_bucket{route="GET /api/v1/videos/{id}",status="2xx",le="1"} 0`,
+		`strata_http_duration_seconds_bucket{route="GET /api/v1/videos/{id}",status="2xx",le="2.5"} 1`,
+		`strata_playback_startup_seconds_sum 0.2`,
+		`strata_playback_frames_total 120`,
+		`strata_playback_dropped_frames_total 3`,
 	} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s", want)

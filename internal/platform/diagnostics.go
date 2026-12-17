@@ -199,7 +199,7 @@ func (m *Metrics) writeDiagnostics(w io.Writer) {
 	d.mu.Unlock()
 	if provider != nil {
 		s := provider()
-		fmt.Fprintf(w, "# TYPE flowfeed_sql_pool_connections gauge\nflowfeed_sql_pool_connections{state=\"open\"} %d\nflowfeed_sql_pool_connections{state=\"in_use\"} %d\nflowfeed_sql_pool_connections{state=\"idle\"} %d\n# TYPE flowfeed_sql_pool_max_connections gauge\nflowfeed_sql_pool_max_connections %d\n# TYPE flowfeed_sql_pool_wait_total counter\nflowfeed_sql_pool_wait_total %d\n# TYPE flowfeed_sql_pool_wait_seconds_total counter\nflowfeed_sql_pool_wait_seconds_total %g\n", s.OpenConnections, s.InUse, s.Idle, s.MaxOpenConnections, s.WaitCount, s.WaitDuration.Seconds())
+		fmt.Fprintf(w, "# TYPE strata_sql_pool_connections gauge\nstrata_sql_pool_connections{state=\"open\"} %d\nstrata_sql_pool_connections{state=\"in_use\"} %d\nstrata_sql_pool_connections{state=\"idle\"} %d\n# TYPE strata_sql_pool_max_connections gauge\nstrata_sql_pool_max_connections %d\n# TYPE strata_sql_pool_wait_total counter\nstrata_sql_pool_wait_total %d\n# TYPE strata_sql_pool_wait_seconds_total counter\nstrata_sql_pool_wait_seconds_total %g\n", s.OpenConnections, s.InUse, s.Idle, s.MaxOpenConnections, s.WaitCount, s.WaitDuration.Seconds())
 	}
 	dispatchKeys := make([]dispatchLabel, 0, len(dispatch))
 	for k := range dispatch {
@@ -207,13 +207,13 @@ func (m *Metrics) writeDiagnostics(w io.Writer) {
 	}
 	sort.Slice(dispatchKeys, func(i, j int) bool { return fmt.Sprint(dispatchKeys[i]) < fmt.Sprint(dispatchKeys[j]) })
 	if len(dispatch) > 0 {
-		fmt.Fprintln(w, "# TYPE flowfeed_dispatch_operations_total counter\n# TYPE flowfeed_dispatch_operation_duration_seconds histogram\n# TYPE flowfeed_dispatch_inflight gauge")
-		fmt.Fprintf(w, "flowfeed_dispatch_inflight{target=\"rabbit\"} %d\nflowfeed_dispatch_inflight{target=\"kafka\"} %d\n", inflight[0], inflight[1])
+		fmt.Fprintln(w, "# TYPE strata_dispatch_operations_total counter\n# TYPE strata_dispatch_operation_duration_seconds histogram\n# TYPE strata_dispatch_inflight gauge")
+		fmt.Fprintf(w, "strata_dispatch_inflight{target=\"rabbit\"} %d\nstrata_dispatch_inflight{target=\"kafka\"} %d\n", inflight[0], inflight[1])
 		for _, label := range dispatchKeys {
 			value := dispatch[label]
 			labels := fmt.Sprintf("target=%q,operation=%q,outcome=%q,", label.Target, label.Operation, label.Outcome)
-			fmt.Fprintf(w, "flowfeed_dispatch_operations_total{%s} %d\n", labels[:len(labels)-1], value.Count)
-			histogram(w, "flowfeed_dispatch_operation_duration_seconds", labels, value)
+			fmt.Fprintf(w, "strata_dispatch_operations_total{%s} %d\n", labels[:len(labels)-1], value.Count)
+			histogram(w, "strata_dispatch_operation_duration_seconds", labels, value)
 		}
 	}
 	cacheKeys := make([]cacheLabel, 0, len(cache))
@@ -222,9 +222,9 @@ func (m *Metrics) writeDiagnostics(w io.Writer) {
 	}
 	sort.Slice(cacheKeys, func(i, j int) bool { return fmt.Sprint(cacheKeys[i]) < fmt.Sprint(cacheKeys[j]) })
 	if len(cache) > 0 {
-		fmt.Fprintln(w, "# TYPE flowfeed_cache_operations_total counter")
+		fmt.Fprintln(w, "# TYPE strata_cache_operations_total counter")
 		for _, label := range cacheKeys {
-			fmt.Fprintf(w, "flowfeed_cache_operations_total{category=%q,operation=%q,outcome=%q} %d\n", label.Category, label.Operation, label.Outcome, cache[label])
+			fmt.Fprintf(w, "strata_cache_operations_total{category=%q,operation=%q,outcome=%q} %d\n", label.Category, label.Operation, label.Outcome, cache[label])
 		}
 	}
 	sourceKeys := make([]sourceLabel, 0, len(sources))
@@ -233,13 +233,13 @@ func (m *Metrics) writeDiagnostics(w io.Writer) {
 	}
 	sort.Slice(sourceKeys, func(i, j int) bool { return fmt.Sprint(sourceKeys[i]) < fmt.Sprint(sourceKeys[j]) })
 	if len(sources) > 0 {
-		fmt.Fprintln(w, "# TYPE flowfeed_feed_source_duration_seconds histogram")
+		fmt.Fprintln(w, "# TYPE strata_feed_source_duration_seconds histogram")
 		for _, label := range sourceKeys {
-			histogram(w, "flowfeed_feed_source_duration_seconds", fmt.Sprintf("category=%q,outcome=%q,", label.Category, label.Outcome), sources[label])
+			histogram(w, "strata_feed_source_duration_seconds", fmt.Sprintf("category=%q,outcome=%q,", label.Category, label.Outcome), sources[label])
 		}
 	}
 	if rabbit.enabled || kafka.enabled {
-		fmt.Fprintln(w, "# TYPE flowfeed_broker_sample_ok gauge\n# TYPE flowfeed_broker_sample_checked_seconds gauge\n# TYPE flowfeed_broker_sample_last_success_seconds gauge\n# TYPE flowfeed_broker_sample_errors_total counter")
+		fmt.Fprintln(w, "# TYPE strata_broker_sample_ok gauge\n# TYPE strata_broker_sample_checked_seconds gauge\n# TYPE strata_broker_sample_last_success_seconds gauge\n# TYPE strata_broker_sample_errors_total counter")
 	}
 	for _, item := range []struct {
 		name   string
@@ -252,18 +252,18 @@ func (m *Metrics) writeDiagnostics(w io.Writer) {
 		if item.sample.ok {
 			ok = 1
 		}
-		fmt.Fprintf(w, "flowfeed_broker_sample_ok{broker=%q} %d\nflowfeed_broker_sample_checked_seconds{broker=%q} %d\nflowfeed_broker_sample_last_success_seconds{broker=%q} %d\nflowfeed_broker_sample_errors_total{broker=%q} %d\n", item.name, ok, item.name, item.sample.checked, item.name, item.sample.success, item.name, item.sample.errors)
+		fmt.Fprintf(w, "strata_broker_sample_ok{broker=%q} %d\nstrata_broker_sample_checked_seconds{broker=%q} %d\nstrata_broker_sample_last_success_seconds{broker=%q} %d\nstrata_broker_sample_errors_total{broker=%q} %d\n", item.name, ok, item.name, item.sample.checked, item.name, item.sample.success, item.name, item.sample.errors)
 	}
 	// Before the first success no queue depth or lag is invented. On later errors
 	// old values remain visible together with failed/stale sampling indicators.
 	if rabbit.success > 0 {
-		fmt.Fprintln(w, "# TYPE flowfeed_rabbit_messages gauge")
+		fmt.Fprintln(w, "# TYPE strata_rabbit_messages gauge")
 		for i, role := range []string{"work", "retry", "dead"} {
-			fmt.Fprintf(w, "flowfeed_rabbit_messages{queue_role=%q,state=\"ready\"} %d\nflowfeed_rabbit_messages{queue_role=%q,state=\"unacked\"} %d\n", role, queues[i].Ready, role, queues[i].Unacked)
+			fmt.Fprintf(w, "strata_rabbit_messages{queue_role=%q,state=\"ready\"} %d\nstrata_rabbit_messages{queue_role=%q,state=\"unacked\"} %d\n", role, queues[i].Ready, role, queues[i].Unacked)
 		}
 	}
 	if kafka.success > 0 {
-		fmt.Fprintln(w, "# TYPE flowfeed_kafka_consumer_lag gauge\n# TYPE flowfeed_kafka_partitions gauge\n# TYPE flowfeed_kafka_missing_commits gauge")
-		fmt.Fprintf(w, "flowfeed_kafka_consumer_lag %d\nflowfeed_kafka_partitions %d\nflowfeed_kafka_missing_commits %d\n", lag, partitions, missing)
+		fmt.Fprintln(w, "# TYPE strata_kafka_consumer_lag gauge\n# TYPE strata_kafka_partitions gauge\n# TYPE strata_kafka_missing_commits gauge")
+		fmt.Fprintf(w, "strata_kafka_consumer_lag %d\nstrata_kafka_partitions %d\nstrata_kafka_missing_commits %d\n", lag, partitions, missing)
 	}
 }

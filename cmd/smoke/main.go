@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/localhttp"
+	"strata/internal/domain"
+	"strata/internal/localhttp"
 )
 
 type client struct {

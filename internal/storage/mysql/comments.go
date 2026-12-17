@@ -3,7 +3,7 @@ package mysql
 import (
 	"context"
 	"database/sql"
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Store) CreateComment(ctx context.Context, c domain.Comment) (domain.Comment, error) {

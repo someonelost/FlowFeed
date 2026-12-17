@@ -71,7 +71,7 @@ func (h *Hub) Notify(ctx context.Context, user int64) {
 		return
 	}
 	if h.client != nil {
-		if h.client.Publish(ctx, "flowfeed:realtime:"+strconv.FormatInt(user, 10), "1").Err() == nil {
+		if h.client.Publish(ctx, "strata:realtime:"+strconv.FormatInt(user, 10), "1").Err() == nil {
 			return
 		}
 	}
@@ -87,7 +87,7 @@ func (h *Hub) Run(ctx context.Context) {
 		<-ctx.Done()
 		return
 	}
-	sub := h.client.PSubscribe(ctx, "flowfeed:realtime:*")
+	sub := h.client.PSubscribe(ctx, "strata:realtime:*")
 	defer sub.Close()
 	messages := sub.Channel(redis.WithChannelSize(64))
 	for {
@@ -98,7 +98,7 @@ func (h *Hub) Run(ctx context.Context) {
 			if !ok {
 				return
 			}
-			id, err := strconv.ParseInt(strings.TrimPrefix(m.Channel, "flowfeed:realtime:"), 10, 64)
+			id, err := strconv.ParseInt(strings.TrimPrefix(m.Channel, "strata:realtime:"), 10, 64)
 			if err == nil {
 				h.wake(id)
 			}

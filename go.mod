@@ -1,4 +1,4 @@
-module flowfeed
+module strata
 
 go 1.25.0
 

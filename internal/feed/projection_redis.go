@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"github.com/redis/go-redis/v9"
 )
 

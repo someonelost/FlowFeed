@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestFanoutBatchesWithDeterministicContinuation(t *testing.T) {

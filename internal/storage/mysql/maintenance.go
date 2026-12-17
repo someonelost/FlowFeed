@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 // MaintenanceOptions bounds each area's work independently. Dry-run previews

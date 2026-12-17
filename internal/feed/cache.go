@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 // Cache stores shared metadata separately from viewer reactions. Implementations

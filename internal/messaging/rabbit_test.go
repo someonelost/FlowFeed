@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/platform"
+	"strata/internal/domain"
+	"strata/internal/platform"
 )
 
 func TestRabbitUnroutablePublicationIntegration(t *testing.T) {
-	url := os.Getenv("FLOWFEED_TEST_RABBIT")
+	url := os.Getenv("STRATA_TEST_RABBIT")
 	if url == "" {
-		t.Skip("FLOWFEED_TEST_RABBIT not set; real RabbitMQ integration not executed")
+		t.Skip("STRATA_TEST_RABBIT not set; real RabbitMQ integration not executed")
 	}
-	prefix := fmt.Sprintf("flowfeed.test.%d", time.Now().UnixNano())
+	prefix := fmt.Sprintf("strata.test.%d", time.Now().UnixNano())
 	topology := rabbitTopology{prefix + ".task", prefix + ".dead", prefix + ".retry", 100 * time.Millisecond}
 	p := &RabbitPublisher{url: url, topology: topology}
 	defer p.Close()
@@ -51,11 +51,11 @@ func TestRabbitUnroutablePublicationIntegration(t *testing.T) {
 }
 
 func TestRabbitRetryAndDeadLetterIntegration(t *testing.T) {
-	url := os.Getenv("FLOWFEED_TEST_RABBIT")
+	url := os.Getenv("STRATA_TEST_RABBIT")
 	if url == "" {
-		t.Skip("FLOWFEED_TEST_RABBIT not set; real RabbitMQ integration not executed")
+		t.Skip("STRATA_TEST_RABBIT not set; real RabbitMQ integration not executed")
 	}
-	prefix := fmt.Sprintf("flowfeed.test.%d", time.Now().UnixNano())
+	prefix := fmt.Sprintf("strata.test.%d", time.Now().UnixNano())
 	topology := rabbitTopology{prefix + ".task", prefix + ".dead", prefix + ".retry", 100 * time.Millisecond}
 	conn, ch, err := dialRabbitTopology(url, topology)
 	if err != nil {

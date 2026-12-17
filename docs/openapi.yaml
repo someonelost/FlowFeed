@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
-  title: FlowFeed API
+  title: STRATA API
   version: 0.3.0
   description: |
     模块化 Go Feed 后端的 HTTP 契约。业务时间为 UTC Unix 毫秒；运维 /statusz 的采样时间使用 Unix 秒。ID 为正 int64。
-    登录返回随机会话令牌，并设置 flowfeed_session HttpOnly Cookie；也可使用 Bearer。
+    登录返回随机会话令牌，并设置 strata_session HttpOnly Cookie；也可使用 Bearer。
     Cookie 写操作必须带与当前请求同源的 Origin；Bearer 客户端可不带 Origin。
     JSON 请求最多 64 KiB，拒绝未知字段和多个 JSON 值。
     发布、评论等写操作成功表示业务数据与事务 Outbox 已提交；点赞/收藏的 202 仅表示可靠命令已接收。
@@ -167,7 +167,7 @@ paths:
         '200':
           description: 登录成功；浏览器 Cookie 具有 HttpOnly、SameSite=Lax，可配置 Secure
           headers:
-            Set-Cookie: {schema: {type: string}, description: 'flowfeed_session=<token>; Path=/; HttpOnly; SameSite=Lax'}
+            Set-Cookie: {schema: {type: string}, description: 'strata_session=<token>; Path=/; HttpOnly; SameSite=Lax'}
           content:
             application/json:
               schema:
@@ -213,7 +213,7 @@ paths:
         '200':
           description: 密码更新与全部本人会话撤销已提交
           headers:
-            Set-Cookie: {schema: {type: string}, description: 清除 flowfeed_session Cookie}
+            Set-Cookie: {schema: {type: string}, description: 清除 strata_session Cookie}
           content:
             application/json:
               schema:
@@ -271,7 +271,7 @@ paths:
         '200':
           description: 本人全部会话已撤销
           headers:
-            Set-Cookie: {schema: {type: string}, description: 清除 flowfeed_session Cookie}
+            Set-Cookie: {schema: {type: string}, description: 清除 strata_session Cookie}
           content:
             application/json:
               schema:
@@ -1389,7 +1389,7 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: flowfeed_session
+      name: strata_session
       description: Cookie 写操作还必须满足同源 Origin 检查
   parameters:
     ID:

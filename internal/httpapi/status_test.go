@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/platform"
+	"strata/internal/platform"
 )
 
 func TestStatusOutageDoesNotChangeSQLReadiness(t *testing.T) {

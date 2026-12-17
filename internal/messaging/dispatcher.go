@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"github.com/segmentio/kafka-go"
 )
 

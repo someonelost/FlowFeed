@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 var _ domain.UploadFiles = (*Local)(nil)

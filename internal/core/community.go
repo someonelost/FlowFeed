@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strconv"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Service) PublicProfile(ctx context.Context, target, viewer int64) (domain.UserProfile, error) {

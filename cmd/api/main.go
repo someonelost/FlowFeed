@@ -10,13 +10,13 @@ import (
 	"sync"
 	"time"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/feed"
-	"flowfeed/internal/httpapi"
-	"flowfeed/internal/media"
-	"flowfeed/internal/platform"
-	"flowfeed/internal/realtime"
-	store "flowfeed/internal/storage/mysql"
+	"strata/internal/core"
+	"strata/internal/feed"
+	"strata/internal/httpapi"
+	"strata/internal/media"
+	"strata/internal/platform"
+	"strata/internal/realtime"
+	store "strata/internal/storage/mysql"
 )
 
 func main() {

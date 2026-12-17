@@ -1,12 +1,12 @@
-name: flowfeed
+name: strata
 services:
   mysql:
     image: mysql:8.4
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: flowfeed
-      MYSQL_USER: flowfeed
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-flowfeed_dev}
+      MYSQL_DATABASE: strata
+      MYSQL_USER: strata
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-strata_dev}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_dev_change_me}
     ports: ["127.0.0.1:3306:3306"]
     volumes: ["mysql_data:/var/lib/mysql"]
@@ -32,8 +32,8 @@ services:
     image: rabbitmq:4-management-alpine
     restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: flowfeed
-      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-flowfeed_dev}
+      RABBITMQ_DEFAULT_USER: strata
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-strata_dev}
     ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
     volumes: ["rabbit_data:/var/lib/rabbitmq"]
     healthcheck:
@@ -89,9 +89,9 @@ services:
     env_file: .env
     environment: &app_env
       HTTP_ADDR: :8080
-      MYSQL_DSN: flowfeed:${MYSQL_PASSWORD:-flowfeed_dev}@tcp(mysql:3306)/flowfeed?charset=utf8mb4&parseTime=true
+      MYSQL_DSN: strata:${MYSQL_PASSWORD:-strata_dev}@tcp(mysql:3306)/strata?charset=utf8mb4&parseTime=true
       REDIS_ADDR: redis:6379
-      RABBIT_URL: amqp://flowfeed:${RABBIT_PASSWORD:-flowfeed_dev}@rabbitmq:5672/
+      RABBIT_URL: amqp://strata:${RABBIT_PASSWORD:-strata_dev}@rabbitmq:5672/
       RABBIT_MANAGEMENT_URL: http://rabbitmq:15672
       KAFKA_BROKERS: kafka:29092
       MEDIA_DIR: /data/media
@@ -160,9 +160,9 @@ services:
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${FLOWFEED_GRAFANA_PASSWORD:-flowfeed_monitor_dev_change_me}
+      GF_SECURITY_ADMIN_PASSWORD: ${STRATA_GRAFANA_PASSWORD:-strata_monitor_dev_change_me}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/flowfeed.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/strata.json
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"

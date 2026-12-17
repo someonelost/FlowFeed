@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func uploadDigest(data []byte) string {

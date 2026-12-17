@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestIntegrationDiscoveryLiteralSearchAndExposureExclusion(t *testing.T) {

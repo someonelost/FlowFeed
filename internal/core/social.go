@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (s *Service) SendMessage(ctx context.Context, actor, peer int64, body, requestID string) (domain.DirectMessage, error) {

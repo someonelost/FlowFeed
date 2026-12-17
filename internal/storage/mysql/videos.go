@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 const videoFields = "v.id,v.author_id,v.title,v.description,v.media_path,v.cover_path,v.status,v.published_at,v.created_at"

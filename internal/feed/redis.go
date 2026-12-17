@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -21,7 +21,7 @@ type RedisCache struct {
 }
 
 func NewRedisCache(client *redis.Client) *RedisCache {
-	return &RedisCache{client: client, prefix: "flowfeed:"}
+	return &RedisCache{client: client, prefix: "strata:"}
 }
 func (r *RedisCache) GetMany(ctx context.Context, keys []string) (map[string][]byte, error) {
 	out := map[string][]byte{}

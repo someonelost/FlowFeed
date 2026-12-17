@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"flowfeed/internal/core"
-	"flowfeed/internal/domain"
-	"flowfeed/internal/feed"
+	"strata/internal/core"
+	"strata/internal/domain"
+	"strata/internal/feed"
 )
 
 // The embedded interface intentionally panics if a test unexpectedly reaches a
@@ -153,7 +153,7 @@ func request(h http.Handler, method, path, body, token, origin string, cookie bo
 	}
 	if token != "" {
 		if cookie {
-			r.AddCookie(&http.Cookie{Name: "flowfeed_session", Value: token})
+			r.AddCookie(&http.Cookie{Name: "strata_session", Value: token})
 		} else {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}

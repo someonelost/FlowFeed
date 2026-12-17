@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 const MediaRetention = 7 * 24 * time.Hour

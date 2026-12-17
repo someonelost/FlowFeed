@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"flowfeed/internal/platform"
+	"strata/internal/platform"
 )
 
 // status is an informational, cached component report. HTTP 200 means that the

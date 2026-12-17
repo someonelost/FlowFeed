@@ -104,12 +104,12 @@ watch(() => current.value?.video.id, () => {
   tint.value = ''
   if (!current.value) clean.value = false
 })
-watch(muted, value => { try { localStorage.setItem('flowfeed:muted', String(value)) } catch { /* Optional local preference. */ } })
+watch(muted, value => { try { localStorage.setItem('strata:muted', String(value)) } catch { /* Optional local preference. */ } })
 onMounted(() => {
   screen = window.matchMedia?.('(min-width: 921px) and (min-height: 601px)')
   screen?.addEventListener('change', resize)
   resize()
-  try { muted.value = localStorage.getItem('flowfeed:muted') !== 'false' } catch { /* Keep muted autoplay. */ }
+  try { muted.value = localStorage.getItem('strata:muted') !== 'false' } catch { /* Keep muted autoplay. */ }
   document.addEventListener('keydown', keyboard)
 })
 onBeforeUnmount(() => {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func TestDetailUsesViewerAndChecksDeletionAfterCaching(t *testing.T) {

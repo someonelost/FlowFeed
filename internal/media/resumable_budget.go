@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"flowfeed/internal/domain"
+	"strata/internal/domain"
 )
 
 func (l *Local) MediaSize(owner int64, path string) (int64, error) {

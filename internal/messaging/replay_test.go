@@ -12,11 +12,11 @@ import (
 )
 
 func TestReplayUnroutableRetainsDeadMessageIntegration(t *testing.T) {
-	url := os.Getenv("FLOWFEED_TEST_RABBIT")
+	url := os.Getenv("STRATA_TEST_RABBIT")
 	if url == "" {
-		t.Skip("FLOWFEED_TEST_RABBIT not set; real RabbitMQ replay integration not executed")
+		t.Skip("STRATA_TEST_RABBIT not set; real RabbitMQ replay integration not executed")
 	}
-	prefix := fmt.Sprintf("flowfeed.test.replay.%d", time.Now().UnixNano())
+	prefix := fmt.Sprintf("strata.test.replay.%d", time.Now().UnixNano())
 	topology := rabbitTopology{prefix + ".task", prefix + ".dead", prefix + ".retry", time.Second}
 	c, ch, err := dialRabbitTopology(url, topology)
 	if err != nil {

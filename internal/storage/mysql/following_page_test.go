@@ -3,8 +3,8 @@ package mysql
 import (
 	"testing"
 
-	"flowfeed/internal/domain"
-	"flowfeed/internal/feed"
+	"strata/internal/domain"
+	"strata/internal/feed"
 )
 
 func TestIntegrationFollowingPageVisibilityAndDedup(t *testing.T) {

@@ -39,7 +39,7 @@ func TestDiagnosticMetricsBoundLabelsAndBalanceConcurrentDispatch(t *testing.T) 
 	w := httptest.NewRecorder()
 	m.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	body := w.Body.String()
-	for _, want := range []string{`flowfeed_dispatch_inflight{target="rabbit"} 0`, `flowfeed_dispatch_operations_total{target="rabbit",operation="publish",outcome="ok"} 2000`, `flowfeed_cache_operations_total{category="count",operation="get",outcome="hit"} 4000`, `flowfeed_sql_pool_wait_seconds_total 0.15`, `flowfeed_feed_source_duration_seconds_count{category="author",outcome="ok"} 1`} {
+	for _, want := range []string{`strata_dispatch_inflight{target="rabbit"} 0`, `strata_dispatch_operations_total{target="rabbit",operation="publish",outcome="ok"} 2000`, `strata_cache_operations_total{category="count",operation="get",outcome="hit"} 4000`, `strata_sql_pool_wait_seconds_total 0.15`, `strata_feed_source_duration_seconds_count{category="author",outcome="ok"} 1`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %s", want)
 		}
@@ -149,7 +149,7 @@ func TestBrokerSamplingFailureRetainsLastGoodValueAndFreshness(t *testing.T) {
 	w := httptest.NewRecorder()
 	m.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	body := w.Body.String()
-	if !strings.Contains(body, `flowfeed_rabbit_messages{queue_role="dead",state="ready"} 7`) || !strings.Contains(body, `flowfeed_broker_sample_ok{broker="rabbitmq"} 0`) || strings.Contains(body, "flowfeed_kafka_consumer_lag ") {
+	if !strings.Contains(body, `strata_rabbit_messages{queue_role="dead",state="ready"} 7`) || !strings.Contains(body, `strata_broker_sample_ok{broker="rabbitmq"} 0`) || strings.Contains(body, "strata_kafka_consumer_lag ") {
 		t.Fatal("stale/unknown samples were presented as healthy zeros", body)
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"flowfeed/internal/platform"
+	"strata/internal/platform"
 	driver "github.com/go-sql-driver/mysql"
 )
 
