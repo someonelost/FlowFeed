@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"strata/internal/domain"
+	"strata/internal/feed"
 )
 
 func TestIntegrationReactionCommandAcceptsBeforeFactAndReadsOwnIntent(t *testing.T) {
@@ -50,6 +51,64 @@ func TestIntegrationReactionCommandAcceptsBeforeFactAndReadsOwnIntent(t *testing
 	}
 	if n := rowsCount(t, s, "SELECT COUNT(*) FROM outbox WHERE event_type IN ('reaction.changed','behavior.recorded')"); n != 2 {
 		t.Fatalf("derived duplicate %d", n)
+	}
+}
+
+// The consumer commits but the dispatcher loses its SQL acknowledgement.
+// Drive real claims and both handlers without relying on broker timing.
+func TestIntegrationReactionRedeliveryAfterLostOutboxAck(t *testing.T) {
+	s := integrationStore(t)
+	ctx := t.Context()
+	author, actor, video := fixtureUsersVideo(t, s)
+	command, err := s.AcceptReaction(ctx, "like", actor.ID, video.ID, true, "lost-ack")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ApplyReactionCommand(ctx, commandEvent(command)); err != nil {
+		t.Fatal(err)
+	}
+	worker := feed.NewProcessor(s, nil, feed.Config{})
+	consumer := feed.NewBehaviorProcessor(s, nil)
+	for _, target := range []string{"rabbit", "kafka"} {
+		first, err := s.ClaimOutboxTarget(ctx, "original", target, 10, domain.NowMS()+60000)
+		if err != nil || len(first) == 0 {
+			t.Fatalf("%s claim: %v %v", target, first, err)
+		}
+		handle := worker.Handle
+		if target == "kafka" {
+			handle = consumer.Handle
+		}
+		for _, event := range first {
+			if err := handle(ctx, event); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.db.ExecContext(ctx, "UPDATE outbox SET lease_until=0 WHERE lease_owner='original' AND target=?", target); err != nil {
+			t.Fatal(err)
+		}
+		retry, err := s.ClaimOutboxTarget(ctx, "replacement", target, 10, domain.NowMS()+60000)
+		if err != nil || len(retry) != len(first) {
+			t.Fatalf("%s reclaim: %v %v", target, retry, err)
+		}
+		for i, event := range retry {
+			if event.ID != first[i].ID || !errors.Is(s.AckOutbox(ctx, event.ID, "original"), domain.ErrConflict) {
+				t.Fatal("redelivery identity or lease fencing failed", event.ID)
+			}
+			if err := handle(ctx, event); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.AckOutbox(ctx, event.ID, "replacement"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if rowsCount(t, s, "SELECT COUNT(*) FROM outbox WHERE delivered_at IS NULL") != 0 ||
+		rowsCount(t, s, "SELECT likes FROM video_counts WHERE video_id=?", video.ID) != 1 ||
+		rowsCount(t, s, "SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='like'", author.ID) != 1 ||
+		rowsCount(t, s, "SELECT COUNT(*) FROM behavior_events WHERE video_id=?", video.ID) != 1 ||
+		rowsCount(t, s, "SELECT COUNT(*) FROM heat_buckets WHERE video_id=? AND score=3", video.ID) != 1 ||
+		rowsCount(t, s, "SELECT version FROM heat_projection WHERE singleton=1") != 1 {
+		t.Fatal("reclaimed effects did not converge to one like, notification and heat contribution")
 	}
 }
 

@@ -51,7 +51,27 @@ it('stops the old connection and ignores its late events after same-account relo
   expect(api).not.toHaveBeenCalled()
 })
 
-it('late summary reads cannot restore stale unread counts', async () => {
+it('coalesces live events during slow summaries into one trailing refresh', async () => {
+  const reads: Array<(value: unknown) => void> = []
+  vi.mocked(api).mockImplementation(() => new Promise(yes => reads.push(yes)))
+  const store = useActivityStore(); store.start()
+  const source = FakeSource.instances[0]!
+  vi.useFakeTimers()
+  source.emit('snapshot')
+  for (let i = 0; i < 3; i++) {
+    source.emit('notification')
+    await vi.advanceTimersByTimeAsync(120)
+  }
+  expect(reads).toHaveLength(2)
+  reads[0]!({ unread_count: 1 }); reads[1]!({ unread_count: 2 }); await flushPromises()
+  expect(store.notificationsUnread).toBe(1)
+  expect(reads).toHaveLength(4)
+  reads[2]!({ unread_count: 4 }); reads[3]!({ unread_count: 2 }); await flushPromises()
+  expect(store.notificationsUnread).toBe(4)
+  expect(reads).toHaveLength(4)
+})
+
+it('late summary reads cannot restore stale unread counts after an explicit refresh', async () => {
   const reads: Array<(value: unknown) => void> = []
   vi.mocked(api).mockImplementation(() => new Promise(yes => reads.push(yes)))
   const store = useActivityStore(); store.start()
@@ -60,8 +80,7 @@ it('late summary reads cannot restore stale unread counts', async () => {
   source.emit('notification'); source.emit('notification')
   await vi.advanceTimersByTimeAsync(120)
   expect(reads).toHaveLength(2)
-  source.emit('notification')
-  await vi.advanceTimersByTimeAsync(120)
+  void store.refresh()
   vi.useRealTimers()
   reads[2]!({ unread_count: 0, through_id: 10 }); reads[3]!({ unread_count: 0 }); await flushPromises()
   reads[0]!({ unread_count: 99, through_id: 10 }); reads[1]!({ unread_count: 99 }); await flushPromises()
@@ -74,13 +93,16 @@ it('only polls while disconnected and stops the fallback when the stream opens',
   const source = FakeSource.instances[0]!
   source.onerror?.(); await flushPromises()
   expect(api).toHaveBeenCalledTimes(2)
+  expect([store.messageVersion, store.notificationVersion]).toEqual([1, 1])
   source.onerror?.(); await flushPromises()
   expect(api).toHaveBeenCalledTimes(2)
   await vi.advanceTimersByTimeAsync(30000)
   expect(api).toHaveBeenCalledTimes(4)
+  expect([store.messageVersion, store.notificationVersion]).toEqual([2, 2])
   source.onopen?.()
   await vi.advanceTimersByTimeAsync(60000)
   expect(api).toHaveBeenCalledTimes(4)
+  expect([store.messageVersion, store.notificationVersion]).toEqual([2, 2])
 })
 
 it('does not create a stream for a hidden page or a guest', () => {

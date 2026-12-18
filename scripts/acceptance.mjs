@@ -95,22 +95,108 @@ try {
     })
     if (!/strata_task_completion_age_seconds_count\{task="reaction"\} [1-9]/.test(metrics())) throw Error('Missing reaction sample')
     console.log('PASS pending command recovered after Worker pause')
+    await replayEffects()
   } else if (process.env.STRATA_MIXED_SECONDS) await mixed(base, Number(process.env.STRATA_MIXED_SECONDS))
   if (minutes) await soak(base, minutes)
   if (process.env.STRATA_STEPS === '1') {
     growth(compose)
     const scratch = mkdtempSync(join(tmpdir(), 'strata-backup-check-'))
     try {
+      const expected = sql(checksumSQL())
       const dir = await backup(compose, scratch)
-      run('docker', ['run', '--rm', '--pull', 'never', '--network', 'none', '--mount', 'type=bind,src=' + dir + ',dst=/backup,readonly',
-        '-w', '/backup', image, 'sh', '-ec', 'sha256sum -c SHA256SUMS; grep -q "INSERT INTO .*videos" strata.sql; tar -tf media.tar | grep -q webm'])
+      checkRestore(dir, expected)
       await verify(compose, await waitReady())
-      console.log('PASS disposable backup and restart')
+      console.log('PASS disposable backup, restore and restart')
     } finally { rmSync(scratch, { recursive: true, force: true }) }
   }
 } finally {
   compose('down', '--volumes', '--timeout', '20')
   run('docker', ['image', 'rm', image])
+}
+
+function sql(query) {
+  return compose('exec', '-T', 'mysql', 'sh', '-ec',
+    'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" -NB "$MYSQL_DATABASE" -e "$1"', 'sh', query)
+}
+
+// Only the randomly named Compose project above is reachable here. Re-arm
+// delivered effects without changing payloads, IDs or consumer receipts.
+async function replayEffects() {
+  const pending = `SELECT COUNT(*) FROM outbox o WHERE delivered_at IS NULL
+    OR (event_type='reaction.changed' AND (SELECT COUNT(*) FROM consumer_inbox i
+      WHERE i.event_id=o.id AND i.consumer IN ('counter','notification'))<>2)
+    OR (event_type='behavior.recorded' AND NOT EXISTS
+      (SELECT 1 FROM consumer_inbox i WHERE i.event_id=o.id AND i.consumer='behavior'))`
+  for (let i = 0; sql(pending) !== '0'; i++) {
+    if (i >= 30) throw Error('Outbox or consumer effects did not settle')
+    await delay(500)
+  }
+  if (sql(`SELECT COUNT(*) FROM video_counts c WHERE c.likes<>(SELECT COUNT(*) FROM reactions r
+    WHERE r.video_id=c.video_id AND r.kind='like' AND r.active)`) !== '0') throw Error('Like count mismatch')
+  const effects = 'CHECKSUM TABLE reactions,video_counts,notifications,behavior_events,heat_buckets,heat_projection,consumer_inbox EXTENDED'
+  const before = sql(effects)
+  const processed = (service, port, metric) => {
+    const metrics = compose('exec', '-T', service, 'wget', '-qO-', 'http://127.0.0.1:' + port + '/metrics')
+    const value = name => Number(metrics.match(new RegExp('^strata_' + name + '_total ([0-9]+)$', 'm'))?.[1])
+    if (value(metric + '_errors') !== 0) throw Error(service + ' reported handler errors')
+    return value(metric + 's')
+  }
+  const tasks = () => processed('worker', 9091, 'task')
+  const events = () => processed('consumer', 9094, 'event')
+  const initialTasks = tasks(), initialEvents = events()
+  const [rabbit, kafka] = sql(`SELECT SUM(target='rabbit'),SUM(target='kafka') FROM outbox
+    WHERE event_type IN ('reaction.changed','behavior.recorded')`).split('\t').map(Number)
+  if (!(rabbit > 0 && kafka > 0)) throw Error('Missing replay fixtures')
+  sql("UPDATE outbox SET delivered_at=NULL WHERE event_type IN ('reaction.changed','behavior.recorded')")
+  for (let i = 0; ; i++) {
+    if (sql(pending) === '0' && tasks() >= initialTasks + rabbit && events() >= initialEvents + kafka) break
+    if (i >= 40) throw Error('Replayed deliveries did not complete')
+    await delay(500)
+  }
+  if (!before || before.includes('NULL') || sql(effects) !== before) throw Error('Duplicate delivery changed business state')
+  console.log('PASS duplicate deliveries with stable SQL effects', { rabbit, kafka })
+}
+
+// These tables are stable after the synthetic workloads have settled. Exclude
+// live leases and diagnostics which can change when the source restarts.
+function checksumSQL() {
+  return 'CHECKSUM TABLE schema_migrations,users,videos,video_counts,media_assets,publish_requests,follows,reactions,direct_messages,notifications EXTENDED'
+}
+
+// Import only this run's synthetic backup, into an empty, networkless MySQL
+// container with anonymous data and media volumes. Never touch the source DB.
+function checkRestore(dir, expected) {
+  const capture = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
+  const id = run('docker', ['run', '-d', '--rm', '--pull', 'never', '--network', 'none',
+    '-e', 'MYSQL_DATABASE=strata', '-e', 'MYSQL_ROOT_PASSWORD=' + randomBytes(16).toString('hex'),
+    '--mount', 'type=bind,src=' + dir + ',dst=/backup,readonly', '-v', '/restore',
+    model.services.mysql.image], capture).trim()
+  try {
+    const exec = (...args) => run('docker', ['exec', id, ...args], capture).trim()
+    exec('sh', '-ec', `
+      cd /backup
+      sha256sum -c SHA256SUMS
+      tar -xf media.tar -C /restore
+      export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+      for i in $(seq 1 90); do
+        if mysql -h127.0.0.1 -uroot strata -e "SELECT 1" >/dev/null 2>&1; then
+          exec mysql -uroot strata < strata.sql
+        fi
+        sleep 1
+      done
+      exit 1`)
+    const query = sql => exec('sh', '-ec', 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -NB strata -e "$1"', 'sh', sql)
+    if (!expected || expected.includes('NULL') || query(checksumSQL()) !== expected) throw Error('Restored table checksum mismatch')
+    const paths = query("SELECT media_path FROM videos WHERE status='published' UNION SELECT cover_path FROM videos WHERE status='published' AND cover_path<>''").split(/\r?\n/)
+    if (!paths.every(p => /^\/media\/\d+\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(p))) throw Error('Missing or invalid restored media references')
+    const hashes = output => output.split(/\r?\n/).map(line => line.split(' ')[0]).join(',')
+    const original = compose('exec', '-T', 'api', 'sha256sum', ...paths.map(p => '/data' + p))
+    const restored = exec('sha256sum', ...paths.map(p => '/restore' + p.slice('/media'.length)))
+    if (hashes(original) !== hashes(restored)) throw Error('Restored media hash mismatch')
+    console.log('PASS restored SQL checksums and', paths.length, 'published media hashes')
+  } finally {
+    run('docker', ['rm', '-f', '-v', id])
+  }
 }
 
 // A fresh account keeps this probe independent from user credentials and

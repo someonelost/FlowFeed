@@ -5,8 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 export async function mixed(base, seconds, pauseWorker) {
   if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/.test(base) || new URL(base).port === '8080' ||
       !Number.isInteger(seconds) || seconds < 1 || seconds > 180) throw Error('Invalid disposable mixed test settings')
-  let token
-  async function call(path, body, method = body ? 'POST' : 'GET') {
+  async function request(token, path, body, method = body ? 'POST' : 'GET') {
     const res = await fetch(base + '/api/v1' + path, {
       method, redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
@@ -15,11 +14,18 @@ export async function mixed(base, seconds, pauseWorker) {
     if (!res.ok) throw Error(method + ' ' + path + ' status ' + res.status)
     return res.json()
   }
-  const credentials = { username: 'mix_' + randomBytes(6).toString('hex'), password: randomBytes(20).toString('hex') }
-  await call('/auth/register', credentials)
-  token = (await call('/auth/login', credentials)).token
-  const id = (await call('/feed?mode=discover&limit=1')).items[0]?.video.id
-  if (!id) throw Error('Publish a test video first')
+  const clients = []
+  for (let i = 0; i < 2; i++) {
+    const credentials = { username: 'mix_' + randomBytes(6).toString('hex'), password: randomBytes(20).toString('hex') }
+    await request(null, '/auth/register', credentials)
+    const { token } = await request(null, '/auth/login', credentials)
+    if (!token) throw Error('Missing mixed test session')
+    clients.push(request.bind(null, token))
+  }
+  const [call] = clients
+  const videos = (await call('/feed?mode=discover&limit=2')).items
+  if (new Set(videos.map(item => item.video.id)).size !== 2) throw Error('Expected two distinct published fixtures')
+  const id = videos[0].video.id
   if (pauseWorker) {
     let command
     await pauseWorker(async () => {
@@ -27,9 +33,9 @@ export async function mixed(base, seconds, pauseWorker) {
       await delay(1500)
       if ((await call('/reaction-commands/' + command)).status !== 'pending') throw Error('Expected pending command')
     })
-    await waitApplied(command)
+    await waitApplied(call, command)
   }
-  async function waitApplied(command) {
+  async function waitApplied(call, command) {
     for (let i = 0; i < 40; i++) {
       if ((await call('/reaction-commands/' + command)).status === 'applied') return
       await delay(500)
@@ -37,16 +43,24 @@ export async function mixed(base, seconds, pauseWorker) {
     throw Error('Reaction did not converge')
   }
   const times = [], started = performance.now()
-  let last, windowStart = 0
+  const intents = new Map()
+  let windowStart = 0
   const quantile = (sorted, p) => Number(sorted[Math.ceil(p * sorted.length) - 1].toFixed(2))
   for (let i = 0; i < seconds; i++) {
     await delay(Math.max(0, started + i * 1000 - performance.now()))
-    const [recommendations] = await Promise.all([
-      () => call('/recommendations?limit=12'), () => call('/hot?limit=12'),
-      () => call('/feed?mode=discover&limit=12'), () => call('/me/favorites?limit=12'),
-      () => call('/behaviors', { id: randomUUID(), video_id: id, kind: 'view', occurred_at: Date.now() }),
-      async () => { last = (await call('/videos/' + id + '/reactions/like', { active: i % 2 === 0, request_id: randomUUID() }, 'PUT')).command.id },
-    ].map(async run => {
+    const [recommendations] = await Promise.all(clients.flatMap((call, user) => {
+      const id = videos[(i + user) % videos.length].video.id
+      const active = Math.floor(i / videos.length) % 2 === 0
+      return [
+        () => call('/recommendations?limit=12'), () => call('/hot?limit=12'),
+        () => call('/feed?mode=discover&limit=12'), () => call('/me/favorites?limit=12'),
+        () => call('/behaviors', { id: randomUUID(), video_id: id, kind: 'view', occurred_at: Date.now() }),
+        async () => {
+          const { command } = await call('/videos/' + id + '/reactions/like', { active, request_id: randomUUID() }, 'PUT')
+          intents.set(user + ':' + id, { call, id, active, command: command.id })
+        },
+      ]
+    }).map(async run => {
       const t = performance.now()
       const result = await run()
       times.push(performance.now() - t)
@@ -67,7 +81,21 @@ export async function mixed(base, seconds, pauseWorker) {
     }
   }
   const elapsed = performance.now() - started
-  await waitApplied(last)
+  // Earlier commands may legitimately be superseded. Fence each user/video pair
+  // on its last command, then wait for the independent count projection.
+  const final = [...intents.values()]
+  await Promise.all(final.map(({ call, command }) => waitApplied(call, command)))
+  const expected = new Map(videos.map(item => [item.video.id, item.counts.likes]))
+  for (const { id, active } of final) if (active) expected.set(id, expected.get(id) + 1)
+  for (let i = 0; ; i++) {
+    const results = await Promise.all(final.map(async ({ call, id, active }) => {
+      const card = await call('/videos/' + id + '/card')
+      return card.reaction.liked === active && card.counts.likes === expected.get(id)
+    }))
+    if (results.every(Boolean)) break
+    if (i >= 39) throw Error('Like states or projected counts did not converge')
+    await delay(500)
+  }
   times.sort((a, b) => a - b)
-  console.log(JSON.stringify({ requests: times.length, elapsed_ms: Math.round(elapsed), p50_ms: quantile(times, .5), p95_ms: quantile(times, .95), p99_ms: quantile(times, .99), last_command: 'applied' }))
+  console.log(JSON.stringify({ users: clients.length, videos: videos.length, verified_pairs: final.length, requests: times.length, elapsed_ms: Math.round(elapsed), p50_ms: quantile(times, .5), p95_ms: quantile(times, .95), p99_ms: quantile(times, .99), last_command: 'applied' }))
 }

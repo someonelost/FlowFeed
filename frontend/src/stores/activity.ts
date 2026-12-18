@@ -14,16 +14,18 @@ export const useActivityStore = defineStore('activity', () => {
   let batch: ReturnType<typeof setTimeout> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let controller: AbortController | null = null
+  let refreshPending = false
   let readSequence = 0, ownerEpoch = -1
 
   function stop(): void {
     source?.close(); source = null; connected.value = false
-    clearTimeout(batch); batch = undefined
+    clearTimeout(batch); batch = undefined; refreshPending = false
     clearTimeout(timer); timer = undefined; controller?.abort(); controller = null; readSequence++
   }
   async function refresh(): Promise<void> {
     if (!auth.user) return
     const epoch = auth.epoch, sequence = ++readSequence
+    refreshPending = false
     controller?.abort(); controller = new AbortController()
     const signal = controller.signal
     const [notifications, messages] = await Promise.allSettled([
@@ -31,13 +33,21 @@ export const useActivityStore = defineStore('activity', () => {
       api<{ unread_count: number }>('/me/message-summary', { signal }),
     ])
     if (auth.epoch !== epoch || sequence !== readSequence || !auth.user) return
+    controller = null
     if (notifications.status === 'fulfilled') notificationsUnread.value = notifications.value.unread_count
     if (messages.status === 'fulfilled') messagesUnread.value = messages.value.unread_count
+    if (refreshPending) void refresh()
+  }
+  function invalidate(notifications: boolean, messages: boolean): void {
+    if (notifications) notificationVersion.value++
+    if (messages) messageVersion.value++
+    if (controller) refreshPending = true
+    else void refresh()
   }
   function fallback(epoch: number): void {
     clearTimeout(timer)
     if (!auth.user || auth.epoch !== epoch || document.hidden || connected.value) return
-    void refresh()
+    invalidate(true, true)
     timer = setTimeout(() => {
       timer = undefined
       if (source?.readyState === EventSource.CLOSED) start()
@@ -55,13 +65,7 @@ export const useActivityStore = defineStore('activity', () => {
     source = connection
     const current = () => source === connection && auth.epoch === epoch && Boolean(auth.user)
     connection.onopen = () => { if (current()) { connected.value = true; clearTimeout(timer); timer = undefined } }
-    const invalidate = (notifications: boolean, messages: boolean) => {
-      if (!current()) return
-      if (notifications) notificationVersion.value++
-      if (messages) messageVersion.value++
-      void refresh()
-    }
-    connection.addEventListener('snapshot', () => invalidate(true, true))
+    connection.addEventListener('snapshot', () => { if (current()) invalidate(true, true) })
     let notices = false, messages = false
     function schedule(notice: boolean) {
       if (!current()) return
@@ -69,7 +73,7 @@ export const useActivityStore = defineStore('activity', () => {
       else messages = true
       batch ??= setTimeout(() => {
         batch = undefined
-        invalidate(notices, messages)
+        if (current()) invalidate(notices, messages)
         notices = messages = false
       }, 120)
     }

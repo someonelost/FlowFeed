@@ -109,6 +109,6 @@ onBeforeUnmount(() => { mounted = false; sequence++; controller?.abort() })
     <button v-if="hasMore" class="button ghost load-more" :disabled="busy" @click="load()">{{ busy ? '正在加载…' : '加载更多通知' }}</button>
     <p class="realtime-state muted">
       <span class="live-dot" :class="{ offline: !activity.connected }">
-      </span>{{ activity.connected ? '实时连接已就绪' : '连接恢复中，未读状态会定期更新' }}</p>
+        </span>{{ activity.connected ? '实时连接已就绪' : '连接恢复中，通知列表会定期更新' }}</p>
   </section>
 </template>

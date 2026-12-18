@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -118,6 +119,40 @@ func TestIntegrationDirectMessageIdempotencyScopeAndReadFence(t *testing.T) {
 	}
 	if _, err = s.SendDirectMessage(ctx, a.ID, b.ID, "not allowed", "new", domain.NowMS()); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal("new non-mutual message accepted", err)
+	}
+}
+
+func TestIntegrationReadWatermarkIncludesOlderPagesOnlyInIncomingDirection(t *testing.T) {
+	s := integrationStore(t)
+	ctx := t.Context()
+	a, b, _ := fixtureUsersVideo(t, s)
+	for _, pair := range [][2]int64{{a.ID, b.ID}, {b.ID, a.ID}} {
+		if _, err := s.SetFollow(ctx, pair[0], pair[1], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.SendDirectMessage(ctx, b.ID, a.ID, "reply", "reply", domain.NowMS()); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 60 {
+		if _, err := s.SendDirectMessage(ctx, a.ID, b.ID, "message", "batch-"+strconv.Itoa(i), domain.NowMS()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := s.DirectMessages(ctx, b.ID, a.ID, 0, 30)
+	if err != nil || len(page) != 30 {
+		t.Fatalf("history size=%d err=%v", len(page), err)
+	}
+	if _, err = s.SendDirectMessage(ctx, a.ID, b.ID, "later", "later", domain.NowMS()); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ReadDirectMessages(ctx, b.ID, a.ID, page[0].ID, domain.NowMS()); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []int64{a.ID, b.ID} {
+		if n, err := s.UnreadMessages(ctx, user); err != nil || n != 1 {
+			t.Fatalf("user %d unread=%d err=%v", user, n, err)
+		}
 	}
 }
 

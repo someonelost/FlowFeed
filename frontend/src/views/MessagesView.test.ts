@@ -25,6 +25,56 @@ function response(path: string): unknown {
 }
 const render = () => mount(MessagesView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
 
+it('retries the failed history cursor even after a realtime refresh', async () => {
+  const history: string[] = []
+  vi.mocked(api).mockImplementation(async path => {
+    if (path.includes('before_id=')) {
+      history.push(path)
+      if (history.length === 1) throw new ApiError('历史加载失败', 500)
+      return { items: [{ ...receipt, id: 41 }], has_more: false } as never
+    }
+    if (path.includes('/messages?')) return { items: [receipt], has_more: true, next_before_id: 42 } as never
+    return response(path) as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.get('.older-messages').trigger('click'); await flushPromises()
+  useActivityStore().messageVersion++
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('历史加载失败')
+  await wrapper.get('.message-history .button').trigger('click'); await flushPromises()
+  expect(history).toEqual(Array(2).fill('/users/8/messages?limit=30&before_id=42'))
+  expect(wrapper.findAll('.message-bubble')).toHaveLength(2)
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('finishes older pages before merging a burst of realtime updates once', async () => {
+  let finish!: () => void, reads = 0
+  let signal: AbortSignal | null | undefined
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path.includes('before_id=')) {
+      signal = options?.signal
+      await new Promise<void>(resolve => { finish = resolve })
+      return { items: [{ ...receipt, id: 41, body: '早' }], has_more: false } as never
+    }
+    if (path.includes('/messages?')) {
+      const items = ++reads === 1 ? [receipt] : [{ ...receipt, id: 43, body: '晚' }, receipt]
+      return { items, has_more: true, next_before_id: 42 } as never
+    }
+    return response(path) as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.get('.older-messages').trigger('click')
+  for (let i = 0; i < 3; i++) { useActivityStore().messageVersion++; await flushPromises() }
+  expect(signal?.aborted).toBe(false)
+  expect(reads).toBe(1)
+  finish(); await flushPromises()
+  expect(reads).toBe(2)
+  expect(wrapper.findAll('.message-bubble').map(row => row.text())).toEqual(['早', receipt.body, '晚'])
+  expect(wrapper.find('.older-messages').exists()).toBe(false)
+  wrapper.unmount()
+})
+
 it('does not cancel an in-flight peer profile on realtime reconnect', async () => {
   let resolveProfile!: () => void
   let signal: AbortSignal | undefined

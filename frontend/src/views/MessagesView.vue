@@ -12,6 +12,8 @@ const auth = useAuthStore(), activity = useActivityStore(), route = useRoute(), 
 const selected = computed(() => Number(route.params.id) || 0)
 const conversations = ref<Conversation[]>([]), contactCursor = ref(''), contactsMore = ref(false), contactsBusy = ref(false), contactsError = ref('')
 const peer = ref<User | null>(null), messages = ref<DirectMessage[]>([]), before = ref(0), hasMore = ref(false), busy = ref(false), error = ref('')
+const historyError = ref('')
+let latestPending = false
 const draft = ref(''), sendError = ref(''), scroller = ref<HTMLElement>()
 const pendingPeers = reactive(new Set<string>())
 const sending = computed(() => pendingPeers.has(auth.epoch + ':' + selected.value))
@@ -65,10 +67,16 @@ async function markRead(target: number, generation: number, epoch: number): Prom
 }
 async function loadMessages(mode: 'initial' | 'older' | 'latest' = 'initial'): Promise<void> {
   const target = selected.value
-  if (!auth.user || !target || (busy.value && mode === 'older')) return
+  if (!auth.user || !target) return
+  if (busy.value) {
+    if (mode === 'latest') latestPending = true
+    return
+  }
   const epoch = auth.epoch, generation = conversationGeneration, version = ++messageSequence
   messageController?.abort(); messageController = new AbortController()
-  busy.value = true; error.value = ''
+  busy.value = true
+  if (mode === 'older') historyError.value = ''
+  else error.value = ''
   const list = scroller.value
   const oldHeight = list?.scrollHeight || 0
   const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 100
@@ -91,21 +99,36 @@ async function loadMessages(mode: 'initial' | 'older' | 'latest' = 'initial'): P
         else messages.value.splice(at, 0, item)
       }
     }
-    if (mode !== 'latest' || gap || !before.value) { before.value = page.next_before_id || 0; hasMore.value = page.has_more }
+    // A live page overlapping loaded history must not reopen an exhausted cursor.
+    if (mode !== 'latest' || gap || !newest) {
+      before.value = page.next_before_id || 0; hasMore.value = page.has_more
+      historyError.value = ''
+    }
     await nextTick()
+    if (!owns(epoch) || generation !== conversationGeneration) return
     if (scroller.value) {
       if (mode === 'older') scroller.value.scrollTop += scroller.value.scrollHeight - oldHeight
       else if (mode === 'initial' || gap || atBottom) scroller.value.scrollTop = scroller.value.scrollHeight
     }
     queueRead()
-  } catch (cause) { if (owns(epoch) && generation === conversationGeneration && version === messageSequence && !isAbort(cause)) error.value = errorMessage(cause, '消息加载失败，请重试。') }
-  finally { if (owns(epoch) && generation === conversationGeneration && version === messageSequence) busy.value = false }
+  } catch (cause) {
+    if (owns(epoch) && generation === conversationGeneration && version === messageSequence && !isAbort(cause)) {
+      if (mode === 'older') historyError.value = errorMessage(cause, '历史消息加载失败，请重试。')
+      else error.value = errorMessage(cause, '消息加载失败，请重试。')
+    }
+  } finally {
+    if (owns(epoch) && generation === conversationGeneration && version === messageSequence) {
+      busy.value = false
+      if (latestPending) { latestPending = false; void loadMessages('latest') }
+    }
+  }
 }
 async function showConversation(): Promise<void> {
   if (activePeer && activeEpoch === auth.epoch) drafts.set(activePeer, draft.value)
   if (activeEpoch !== auth.epoch) { drafts.clear(); intents.clear(); conversations.value = [] }
   activeEpoch = auth.epoch; activePeer = selected.value
   const target = selected.value, epoch = auth.epoch, generation = ++conversationGeneration
+  latestPending = false; historyError.value = ''
   messageSequence++; messageController?.abort(); messages.value = []; peer.value = null; before.value = 0; hasMore.value = false; lastRead = 0; busy.value = false
   draft.value = drafts.get(target) || ''; sendError.value = ''; error.value = ''
   if (!target) return
@@ -188,7 +211,11 @@ onBeforeUnmount(() => { clearTimeout(readTimer); document.removeEventListener('v
           <span v-else class="muted">正在读取对方资料…</span>
         </div>
         <div ref="scroller" @scroll.passive="queueRead" class="message-history" role="log" aria-label="聊天消息">
-          <button v-if="hasMore" class="text-button older-messages" :disabled="busy" @click="loadMessages('older')">{{ busy ? '正在加载…' : '加载更早消息' }}</button>
+          <template v-if="historyError">
+            <p class="error-text" role="alert">{{ historyError }}</p>
+            <button class="button ghost small" :disabled="busy" @click="loadMessages('older')">重试加载更早消息</button>
+          </template>
+          <button v-else-if="hasMore" class="text-button older-messages" :disabled="busy" @click="loadMessages('older')">{{ busy ? '正在加载…' : '加载更早消息' }}</button>
           <p v-if="!busy && !error && !messages.length" class="muted empty-state">还没有消息，打个招呼吧。</p>
           <article v-for="item in messages" :data-received="item.sender_id === selected ? item.id : undefined" :key="item.id" class="message-bubble-row" :class="{ outgoing: item.sender_id === auth.user?.id }">
             <div class="message-bubble">{{ item.body }}</div>

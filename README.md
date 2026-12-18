@@ -62,6 +62,8 @@ go vet ./...
 
 完成 Linux 运行包构建后，将 `STRATA_CHROMIUM` 设为本地 Chrome 或 Chromium 可执行文件的完整路径，运行 `node scripts/acceptance.mjs`。脚本创建独立的 Compose 项目和随机回环端口，结束时清理本轮容器、卷、网络及临时镜像。日常 8080 端口不能用作测试目标。可选设置 `STRATA_MIXED_SECONDS=90` 追加混合读写验收。详见[本轮优化与复测报告](docs/optimization-review.md)和[隔离验收与实测记录](docs/acceptance.md)。
 
+设置 `STRATA_STEPS=1` 可追加消息断线恢复、故障注入、重复投递与 SQL 和媒体联合恢复验收。复测步骤和实验边界见[版本验收记录](docs/release-check.md)。
+
 ## 代码导读
 
 | 位置 | 从这里开始 |

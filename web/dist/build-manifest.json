@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "version": "0.3.0",
   "source": {
-    "sha256": "b528ff3b38ac7108a6d385893e18ba256bc9c43da89ecca3d24b30b7d6941bcb",
+    "sha256": "34ab146da78f76830996ada934c4dfb63a77368d4e7f2a523b58f5f87569a4e0",
     "inputs": [
       {
         "path": "frontend/index.html",
@@ -162,11 +162,11 @@
       },
       {
         "path": "frontend/src/stores/activity.test.ts",
-        "sha256": "1bfc0367d5477376d9241d737365bd073a0390ae192bcc8820b67e2dcb56361b"
+        "sha256": "f015834ab4e3e7f37c2317c3d8019e5cc52c6ac79ef8a8cadcb2836997c255ea"
       },
       {
         "path": "frontend/src/stores/activity.ts",
-        "sha256": "20f2d94848d796a23594ae33e0fbc1508e236d72d84d7ffda97dff5e7b02c791"
+        "sha256": "e6398c2e380e9a73adbcbedf61514e23e947d4f3f5ea6565d783012196a88e68"
       },
       {
         "path": "frontend/src/stores/auth.test.ts",
@@ -206,11 +206,11 @@
       },
       {
         "path": "frontend/src/views/MessagesView.test.ts",
-        "sha256": "fe99a1387a73ae2838f767a6fc589573325448b7a4a0727318a0db604877d5e7"
+        "sha256": "17f8d64fdfce4398a0bd4ddaaa1f2c69e71985882a6cf802b9622982699f1734"
       },
       {
         "path": "frontend/src/views/MessagesView.vue",
-        "sha256": "28e9f5ed178073d57b0e03bcb9cf1d071c530ec92b545584a5907f39f262ac76"
+        "sha256": "1bac4dd5ec3a70ce05aab29f4065550f8a17cb1dbdb813a91731e8d4c039ece4"
       },
       {
         "path": "frontend/src/views/NotFoundView.vue",
@@ -222,7 +222,7 @@
       },
       {
         "path": "frontend/src/views/NotificationsView.vue",
-        "sha256": "f48cc441a84f4ea64d4ca83499bf38a549f08a80190d1290a9e8ca6bd4bccf0c"
+        "sha256": "872762097bd3250f4a622a8d0862e1d61cd911efebc0f5efd89aefe13523623a"
       },
       {
         "path": "frontend/src/views/ProfileView.test.ts",
@@ -272,44 +272,44 @@
   },
   "artifacts": [
     {
-      "path": "assets/FeedView-CFFtX9Vr.js",
-      "size": 30269,
-      "sha256": "1df114cb626cc4b24025f25df80f1c4f9902f91eafc20d009c789a677cab4aa7"
-    },
-    {
       "path": "assets/FeedView-D0anuTiZ.css",
       "size": 20214,
       "sha256": "c7b8225aecec11128f5dab2fa5ccca919ba4d3f46d9df8114dd874e3ccfb4891"
     },
     {
-      "path": "assets/MessagesView-CEHMLXw7.js",
-      "size": 9418,
-      "sha256": "010f6e083ee1c424c6396248c99058a7cd8fe0489c9e85247f9d513a25a610cf"
+      "path": "assets/FeedView-zN7gIz4Q.js",
+      "size": 30269,
+      "sha256": "9aad78c31f5725b6d1d29dd69a6fda65fdbbc07a8908812b6faec4db1f0dda85"
     },
     {
-      "path": "assets/NotFoundView-B5Tf7a7A.js",
+      "path": "assets/MessagesView-Dy4UfgrQ.js",
+      "size": 9848,
+      "sha256": "f9a48298de70a404f3943d39fb04c663f2bbd0754cb7c23bef3d82d785d11029"
+    },
+    {
+      "path": "assets/NotFoundView-CiY6P6f9.js",
       "size": 532,
-      "sha256": "ff8b38c936cd65bf8b8fa4b91344a296ad0d59ff0e68166bee029dfae1f90b73"
+      "sha256": "cd9aada769996134b64658af162e668f4d7f2b3f934b278581e407934fe1f5e3"
     },
     {
-      "path": "assets/NotificationsView-D4gDfZEo.js",
+      "path": "assets/NotificationsView-DNKDPfL7.js",
       "size": 5171,
-      "sha256": "e6a7b7c9364c3a25c066fb83798856080f0dd0c0877fd7570b8946ced1c97de1"
+      "sha256": "f815d330b4c5fa8cc6d0b62f9098be81438ebcf9f44ad1cd001ce956efb0e5f7"
     },
     {
-      "path": "assets/ProfileView-B1oug1TX.js",
+      "path": "assets/ProfileView-CtXQtd5T.js",
       "size": 7176,
-      "sha256": "0749b936b6b16700e6e7a9c287b18e2c595fe00725193654507c82fc9b9ab54a"
+      "sha256": "29d0868ba1ad79be1d3860d22f3568515adfbe770681b1099aca0fac4d9425d8"
     },
     {
-      "path": "assets/SearchView-Bm6JViwv.js",
+      "path": "assets/SearchView-B31CDIjW.js",
       "size": 2489,
-      "sha256": "2df55da66d76ca81fbe105724d6809f8557003c19c6ad7523ab2047efb618279"
+      "sha256": "63d667cc2503d0a477513807f3dc9252103f0e8f13bd6aad21c7a3a85d45bc55"
     },
     {
-      "path": "assets/SettingsView-C624sKYP.js",
+      "path": "assets/SettingsView-BYPy2p5d.js",
       "size": 5999,
-      "sha256": "717e3069fa1d14dbc0316b5da40c2bfa89b8cbb4ebf0d890c6069e1b404c4d59"
+      "sha256": "671deacae2c8139ca079bd01630cabbeeea2689f792954e2bf91fb52693b5807"
     },
     {
       "path": "assets/UploadView-BknDabBO.css",
@@ -317,19 +317,19 @@
       "sha256": "6729ce64c44d9eeff139468e4c87996235642c73e910e6e080306740bb684834"
     },
     {
-      "path": "assets/UploadView-Dk2PBmZ7.js",
+      "path": "assets/UploadView-ZjrVokPP.js",
       "size": 12168,
-      "sha256": "4575a6528c76b6c43f8d7ae85a08a5db3821683a4cd9dee7740ccb267312ab10"
+      "sha256": "0a363c11f51773ecf351d7b8dc6db47f1cba9c27a2367d0a4c3aa8dcb26b9f53"
+    },
+    {
+      "path": "assets/VideoCard-BGa0N3LO.js",
+      "size": 1940,
+      "sha256": "2b590542d05d7ff26b0865c07ece6bdd1da9b797ae9628c3567ddef19c0a57d0"
     },
     {
       "path": "assets/VideoCard-DpElCQJD.css",
       "size": 1639,
       "sha256": "86c0b6acc5b83960c68c2739c706ec3ddc9d58bbb8b91ce03d5f1b7bbfd2149d"
-    },
-    {
-      "path": "assets/VideoCard-s-_e0xkz.js",
-      "size": 1940,
-      "sha256": "a633ed8ff9df7dfff3d2e3cc0e6b5b12ad2f8f32e43bcb0160e741c57f3af65a"
     },
     {
       "path": "assets/format-Ci69_-mH.js",
@@ -347,9 +347,9 @@
       "sha256": "e58c1563cd5e07c71845ad8d5a73b855f6c54a2dba94ea998cfa42b0644787c5"
     },
     {
-      "path": "assets/index-Bvw-xeVX.js",
-      "size": 130924,
-      "sha256": "4ea90ef64f0c991b405a1356174e6b7efb7f00a25678ebfc60fad50c25d47cdc"
+      "path": "assets/index-eH8TNzAm.js",
+      "size": 130971,
+      "sha256": "b90b309d6b89c2832ae50a163a32f0bb8f043cb8f5fcbed1923f526b40496a73"
     },
     {
       "path": "assets/mark-BaJfdtnF.svg",
@@ -357,14 +357,14 @@
       "sha256": "e03f03d6572dbe1d085023cc9218bcf8f0fa24228e537fb1d6f751c8195c8a63"
     },
     {
-      "path": "assets/useReactions-ChDN0eqZ.js",
+      "path": "assets/useReactions-xr1Z5bN8.js",
       "size": 3376,
-      "sha256": "2152614d89ee3ef437319b444b182b643fb52b2ee85714c671bf0c564944dec1"
+      "sha256": "3361bbb7461a5068c8b4444d8a9dbe543231397dce6ac9c220ef956715b4e51c"
     },
     {
       "path": "index.html",
       "size": 543,
-      "sha256": "66fb86721644bf1a6c3481f36ef8765f7628eac0aa79850812f858804a05eefb"
+      "sha256": "42848382c257bb1ee0c2a238b053b0a3451fb33b7bdaf6351b324cf2ab92126e"
     }
   ]
 }

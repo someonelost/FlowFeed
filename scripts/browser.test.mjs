@@ -116,6 +116,39 @@ async function uploadLimits(page, buffer) {
   }
 }
 
+// Keep ordinary HTTP live while blocking SSE on the recipient. One page of
+// new messages must arrive by polling; retry must then fetch the original row.
+async function messageRecovery(sender, recipient) {
+  const inbox = recipient.page
+  await inbox.route('**/api/v1/events', route => route.abort())
+  await inbox.reload({ waitUntil: 'domcontentloaded' })
+  await inbox.locator('.message-bubble').filter({ hasText: title }).waitFor()
+  for (let i = 1; i <= 30; i++) {
+    await delay(520) // respect the two messages per second limit
+    const res = await sender.page.request.post('/api/v1/users/' + recipient.id + '/messages', {
+      headers: { Origin: baseURL }, data: { body: 'offline-' + i, request_id: suffix + '-' + i },
+    })
+    assert.ok(res.ok(), 'message ' + i + ' returned ' + res.status())
+  }
+  await inbox.getByRole('log').getByText('offline-30', { exact: true }).waitFor({ timeout: 65000 })
+  const cursors = []
+  await inbox.route('**/api/v1/users/*/messages?*', route => {
+    const before = new URL(route.request().url()).searchParams.get('before_id')
+    if (before) {
+      cursors.push(before)
+      if (cursors.length === 1) return route.fulfill({ status: 500, json: {} })
+    }
+    return route.continue()
+  })
+  await inbox.locator('.older-messages').click()
+  await inbox.getByRole('button', { name: '重试加载更早消息' }).click()
+  await inbox.locator('.message-bubble').filter({ hasText: title }).waitFor()
+  assert.equal(cursors.length, 2)
+  assert.equal(cursors[0], cursors[1])
+  assert.equal(await inbox.locator('.message-bubble').count(), 31)
+  console.log('PASS SSE outage, 30 incoming messages and same-cursor history retry after HTTP 500')
+}
+
 async function watch(page, id, width, height, latency) {
   await page.setViewportSize({ width, height })
   if (latency) await page.route('**/media/**', async route => { await delay(latency); await route.continue() })
@@ -187,6 +220,7 @@ try {
   await author.page.goto('/messages/' + reader.id)
   await author.page.locator('.message-bubble').filter({ hasText: title }).waitFor()
   console.log('PASS mutual follow and private message delivery')
+  if (process.env.STRATA_STEPS === '1') await messageRecovery(reader, author)
   await page.route('**/api/v1/feed?*', route => route.abort(), { times: 1 })
   await page.goto('/latest')
   await page.getByRole('button', { name: '重新加载' }).click()
