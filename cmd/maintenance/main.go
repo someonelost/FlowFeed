@@ -60,11 +60,11 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer db.Close()
+	if err = platform.CheckSchema(ctx, db); err != nil {
+		return err
+	}
+	repo := store.New(db)
 	if *inbox || *retired || *unknown {
-		if err = platform.CheckSchema(ctx, db); err != nil {
-			return err
-		}
-		repo := store.New(db)
 		if *unknown {
 			stats, err := repo.UnknownDeletionStats(ctx)
 			if err != nil {
@@ -106,7 +106,6 @@ func run(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		repo := store.New(db)
 		missing, err := repo.UntrackedMedia(ctx, assets)
 		if err != nil {
 			return err
@@ -125,7 +124,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		}
 		return err
 	}
-	report, workErr := store.New(db).Maintain(ctx, store.MaintenanceOptions{Apply: *apply, Retain: *retain, BatchSize: *batch, MaxBatches: *batches})
+	report, workErr := repo.Maintain(ctx, store.MaintenanceOptions{Apply: *apply, Retain: *retain, BatchSize: *batch, MaxBatches: *batches})
 	encoder := json.NewEncoder(stdout)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(report); err != nil {

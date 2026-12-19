@@ -68,8 +68,8 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		fail(w, domain.ErrForbidden)
 		return
 	}
-	if r.Header.Get("Authorization") != "" {
-		if _, err := s.Core.Authenticate(r.Context(), token(r)); err != nil {
+	if r.Header.Get("Authorization") != "" || r.Header.Get("X-Strata-User") != "" {
+		if _, err := s.viewer(r); err != nil {
 			fail(w, err)
 			return
 		}

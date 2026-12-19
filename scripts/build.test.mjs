@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { frontendSnapshot, parseArguments, publishBinaries, publishWeb, runCommand, verifyWeb, writeWebManifest } from './build.mjs'
+import { createHash } from 'node:crypto'
+import { frontendSnapshot, goSnapshot, parseArguments, publishBinaries, publishWeb, runCommand, verifyRuntime, verifyWeb, writeWebManifest } from './build.mjs'
 
 const roots = []
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
@@ -22,6 +23,34 @@ function fixture() {
   fs.writeFileSync(path.join(stage, 'assets/_helper.js'), 'export const ready = true')
   return { root, stage }
 }
+
+test('runtime verification checks the actual binaries, mandatory migration tool and matching sources', () => {
+  const { root, stage } = fixture()
+  const sha = data => createHash('sha256').update(data).digest('hex')
+  const dir = path.join(root, 'bin/runtime-v2')
+  fs.mkdirSync(dir)
+  for (const file of ['go.mod', 'go.sum']) fs.writeFileSync(path.join(root, file), '')
+  const web = writeWebManifest(root, stage)
+  publishWeb(root, stage)
+  const binaries = ['api', 'consumer', 'dispatcher', 'maintenance', 'migrate', 'replay', 'worker'].map(name => {
+    fs.writeFileSync(path.join(dir, name), name)
+    return { path: name, size: name.length, sha256: sha(name) }
+  })
+  const manifest = { schemaVersion: 1, target: { goos: 'linux' }, goSource: goSnapshot(root), frontendSourceSha256: web.source.sha256,
+    frontendManifestSha256: sha(fs.readFileSync(path.join(root, 'web/dist/build-manifest.json'))), binaries }
+  const save = () => fs.writeFileSync(path.join(dir, 'build-manifest.json'), JSON.stringify(manifest))
+  save()
+  assert.equal(verifyRuntime(root).binaries.length, 7)
+  fs.writeFileSync(path.join(root, 'go.mod'), 'changed')
+  assert.throws(() => verifyRuntime(root), /源码/)
+  fs.writeFileSync(path.join(root, 'go.mod'), '')
+  fs.writeFileSync(path.join(dir, 'migrate'), 'damaged')
+  assert.throws(() => verifyRuntime(root), /校验/)
+  fs.unlinkSync(path.join(dir, 'migrate'))
+  manifest.binaries = binaries.filter(file => file.path !== 'migrate')
+  save()
+  assert.throws(() => verifyRuntime(root), /缺失/)
+})
 
 test('fingerprint ignores installed dependencies but covers source, lockfile and build protocol', () => {
   const { root } = fixture()

@@ -26,7 +26,7 @@ redis.call('PEXPIRE',KEYS[1],ARGV[1])
 return 1
 `
 
-func (r *RedisCache) projectionKey() string { return r.prefix + "{hot}:projection:v1" }
+func (r *RedisCache) projectionKey() string { return r.prefix + "{hot}:projection:v2" }
 func (r *RedisCache) projectionBucket(gen string, minute int64) string {
 	return r.prefix + "{hot}:p:" + gen + ":m:" + strconv.FormatInt(minute, 10)
 }
@@ -65,7 +65,7 @@ func (r *RedisCache) ReplaceProjection(ctx context.Context, s domain.HeatSnapsho
 			if row.VideoID <= 0 || math.IsNaN(row.Score) || math.IsInf(row.Score, 0) {
 				return domain.ErrInvalid
 			}
-			members = append(members, redis.Z{Score: row.Score, Member: scoreMember(row.VideoID)})
+			members = append(members, redis.Z{Score: float64(heatUnits(row.Score)), Member: scoreMember(row.VideoID)})
 		}
 		// Bound command payloads while keeping all staging keys unpublished.
 		for start := 0; start < len(members); start += 500 {
@@ -121,7 +121,7 @@ func (r *RedisCache) ApplyProjection(ctx context.Context, u domain.HeatUpdate) e
 	if err != nil {
 		return err
 	}
-	return applyProjectionScript.Run(ctx, r.client, []string{r.projectionKey(), r.projectionBucket(gen, u.Minute)}, gen, projectionVersion(u.Version-1), projectionVersion(u.Version), u.Minute, u.Score, scoreMember(u.VideoID)).Err()
+	return applyProjectionScript.Run(ctx, r.client, []string{r.projectionKey(), r.projectionBucket(gen, u.Minute)}, gen, projectionVersion(u.Version-1), projectionVersion(u.Version), u.Minute, heatUnits(u.Score), scoreMember(u.VideoID)).Err()
 }
 
 var readProjectionScript = redis.NewScript(`
@@ -165,7 +165,7 @@ func (r *RedisCache) ProjectedScores(ctx context.Context, version, minute int64,
 	if len(raw) == 0 || raw[0] != "ok" {
 		return nil, errCacheMiss
 	}
-	scores := map[int64]float64{}
+	scores := map[int64]int64{}
 	for i := 1; i+1 < len(raw); i += 2 {
 		member, ok := raw[i].(string)
 		if !ok {
@@ -182,7 +182,7 @@ func (r *RedisCache) ProjectedScores(ctx context.Context, version, minute int64,
 		if err != nil {
 			return nil, err
 		}
-		score, err := strconv.ParseFloat(scoreRaw, 64)
+		score, err := strconv.ParseInt(scoreRaw, 10, 64)
 		if err != nil {
 			return nil, err
 		}

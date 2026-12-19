@@ -19,20 +19,7 @@ import (
 
 func retentionIntegrationStore(t *testing.T) *Store {
 	t.Helper()
-	dsn := os.Getenv("STRATA_RETENTION_TEST_DSN")
-	if dsn == "" {
-		t.Skip("set STRATA_RETENTION_TEST_DSN for the separately owned retention test database")
-	}
-	cfg, err := driver.ParseDSN(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := strings.ToLower(cfg.DBName)
-	if name == "strata_test" || !strings.Contains(name, "retention") || !strings.Contains(name, "test") {
-		t.Fatal("refusing retention tests without a separate retention/test database")
-	}
-	t.Setenv("STRATA_TEST_DSN", dsn)
-	return integrationStore(t)
+	return fixtureStore(t, "STRATA_RETENTION_TEST_DSN", "retention")
 }
 
 func retentionExec(t *testing.T, s *Store, query string, args ...any) {

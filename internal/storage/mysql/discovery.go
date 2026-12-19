@@ -34,7 +34,7 @@ func (s *Store) RecommendationCandidates(ctx context.Context, viewer, now int64,
 	   WHERE v.status='published' ORDER BY a.affinity DESC,v.published_at DESC,v.id DESC LIMIT 50)
 	  UNION ALL
 	  (SELECT video_id,1 FROM heat_buckets WHERE minute_ms>=? AND minute_ms<?
-	   GROUP BY video_id HAVING SUM(score)>0 ORDER BY SUM(score) DESC,video_id DESC LIMIT 100)
+	   GROUP BY video_id HAVING SUM(ROUND(score*5))>0 ORDER BY SUM(ROUND(score*5)) DESC,video_id DESC LIMIT 100)
 	)
 	SELECT v.id,v.author_id,v.published_at,COALESCE(c.likes,0),COALESCE(c.favorites,0),COALESCE(c.comments,0),COALESCE(c.views,0),
 	 EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.author_id=v.author_id AND f.active=TRUE),COALESCE(a.affinity,0)

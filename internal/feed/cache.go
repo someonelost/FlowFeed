@@ -239,13 +239,13 @@ func (m *MemoryCache) Aggregate(ctx context.Context, key string, buckets map[int
 			m.heat[at][row.VideoID] = row.Score
 		}
 	}
-	totals := map[int64]float64{}
+	totals := map[int64]int64{}
 	for at, rows := range m.heat {
 		if at < minute-59 || at > minute {
 			continue
 		}
 		for id, score := range rows {
-			totals[id] += score
+			totals[id] += heatUnits(score)
 		}
 	}
 	return sortScores(totals), nil

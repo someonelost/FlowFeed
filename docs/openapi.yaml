@@ -13,6 +13,8 @@ info:
     新增账号安全、公开主页与关系分页、通知中心、单作品卡片和可选幂等发布；旧接口保留兼容。
     新增可解释推荐、标题/介绍检索、双向关注私信、SSE 失效通知、分片续传和聚合播放质量上报。
     推荐快照、搜索游标、消息 ID 游标与其他 Feed 游标不可混用。
+    可选请求头 X-Strata-User 指定页面预期账号 ID。校验身份后若账号与预期不符，受保护接口及按访问者个性化的公开查询返回 409 session_changed。
+    未携带此头的客户端沿用原有行为。该值仅用于核对，不能代替 Cookie 或 Bearer 凭证。
     上传暂存与最终媒体共用持久字节/对象预算：默认每用户 1 GiB/1024 对象，全局 8 GiB/8192 对象。
     上传当前面向单机或共享卷；多实例不能使用彼此独立的本地媒体目录。
     本版本不包含密码找回接口。
@@ -374,7 +376,7 @@ paths:
       description: |
         按关联用户 ID 升序，采用严格正十进制 ID 游标；不接受空值、前导零、重复或未知参数。
         实时列表不是快照；翻页期间新增且 ID 早于当前游标的关系，需要刷新第一页查看。
-        仅返回公开用户和当前访问者关系。目标账号不存在返回 404；携带失效凭证返回 401。
+        仅返回公开用户和当前访问者关系。目标账号不存在返回 404。失效 Cookie 按访客处理，显式无效 Bearer 返回 401。
       security:
         - {}
         - bearerAuth: []
@@ -396,7 +398,7 @@ paths:
       description: |
         与公开关注列表使用相同的关联用户 ID 升序游标和严格分页参数规则。
         is_following 表示访问者是否关注列表中的这位粉丝，不表示对方是否关注访问者。
-        实时列表不是固定快照；目标不存在返回 404，携带失效凭证返回 401。
+        实时列表会随关系变化。目标不存在返回 404。失效 Cookie 按访客处理，显式无效 Bearer 返回 401。
       security:
         - {}
         - bearerAuth: []
@@ -637,7 +639,7 @@ paths:
       summary: 已发布作品的完整卡片
       description: |
         返回作品、公开作者、聚合计数和当前访问者的点赞/收藏状态，适用于分享链接、通知跳转和详情页。
-        匿名可读；携带失效凭证返回 401。删除或未发布作品返回 404。
+        匿名可读。失效 Cookie 按访客处理，显式无效 Bearer 返回 401。删除或未发布作品返回 404。
         本人互动状态包含最新待处理意图，公共计数仍可能受异步处理和缓存影响。
       security:
         - {}
@@ -1209,7 +1211,8 @@ paths:
         从创建起 24 小时有效，不因传片无限续期；刷新后需重新选择同一原文件，由 received_parts 恢复，不是自动读取用户磁盘。
         最多 3 个 receiving/cancelling/expiring 任务；创建时预留完整字节及一个对象，完成不会逃逸预算。
         默认预算每账号 1 GiB/1024 对象，全局 8 GiB/8192 对象；不足返回 409 upload_quota。
-        已完成同文件可复用收据；物理文件丢失时可将原会话重置为接收状态，使用同 ID 修复。
+        已完成同文件可复用收据。物理文件丢失后，可沿用原 ID 修复，每次重新开始修复时 created_at 都会递增。
+        原会话接收超时且尚未开始清理时返回 410，清理中返回 409。请取消待完成任务或等待清理结束再试。
       requestBody:
         required: true
         content:
@@ -1224,7 +1227,12 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/UploadQuota'}
+        '409':
+          description: 额度不足时返回 upload_quota，原会话清理中或状态冲突时返回 conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '410': {$ref: '#/components/responses/UploadExpired'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/UploadUnavailable'}
         default: {$ref: '#/components/responses/Failure'}
@@ -1252,8 +1260,15 @@ paths:
     delete:
       tags: [Uploads]
       summary: 取消未完成会话并回收临时分片
+      parameters:
+        - in: header
+          name: X-Upload-Created-At
+          required: false
+          description: 页面显示的本轮上传 created_at 毫秒值。与当前轮次不同返回 409，旧客户端可省略。
+          schema: {type: integer, format: int64, minimum: 1}
       description: |
-        通过 cancelling 两阶段清理临时文件，成功后为 cancelled；重复取消成功。
+        通过 cancelling 分阶段清理临时文件，通常转为 cancelled，重复取消已取消的任务成功。
+        若修复文件已合并并通过内容校验，保留原路径并恢复为 completed。
         不删除已完成的公开媒体，completed 返回 409。取消/清理失败保留可重试状态和预算，不提前释放空间。
       responses:
         '200': {$ref: '#/components/responses/OK'}
@@ -1536,7 +1551,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     UploadExpired:
-      description: 超过接收期限或 expiring/expired，返回 410 upload_expired；重新选择原文件创建/复用新接收任务
+      description: 超过接收期限或 expiring/expired 时可返回 410 upload_expired。取消未完成任务或等待清理结束后重新选择原文件
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
@@ -1643,7 +1658,7 @@ components:
           properties:
             code:
               type: string
-              enum: [invalid_input, current_password_invalid, unauthorized, forbidden, not_found, conflict, expired_cursor, rate_limited, account_unavailable, unavailable, internal, mutual_follow_required, upload_quota, upload_expired, upload_unavailable, media_unavailable, upload_busy, payload_too_large]
+              enum: [invalid_input, current_password_invalid, unauthorized, forbidden, not_found, conflict, session_changed, expired_cursor, rate_limited, account_unavailable, unavailable, internal, mutual_follow_required, upload_quota, upload_expired, upload_unavailable, media_unavailable, upload_busy, payload_too_large, upload_read_timeout, unplayable_video, video_probe_unavailable]
             message: {type: string}
     Health:
       type: object

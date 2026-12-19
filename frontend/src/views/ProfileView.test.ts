@@ -17,6 +17,21 @@ beforeEach(() => { pinia = createPinia(); setActivePinia(pinia); useAuthStore().
 afterEach(() => vi.restoreAllMocks())
 const render = () => mount(ProfileView, { global: { plugins: [pinia], stubs: { RouterLink: true, VideoCard: true } } })
 
+it('retries a failed follow with the same intent instead of loading the next works page', async () => {
+  let writes = 0
+  vi.mocked(api).mockImplementation(async path => {
+    if (path.endsWith('/profile')) return profile(8) as never
+    if (path.endsWith('/follow') && ++writes === 1) throw new Error('关注失败')
+    return { items: [], has_more: true, next_cursor: 'abc' } as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.get('.profile-actions .primary').trigger('click'); await flushPromises()
+  await wrapper.get('.error-panel button').trigger('click'); await flushPromises()
+  expect(vi.mocked(api).mock.calls.slice(-2)).toEqual(Array(2).fill(['/users/8/follow', { method: 'PUT', body: { active: true } }]))
+  expect(wrapper.text()).toContain('已关注 · 取消')
+  wrapper.unmount()
+})
+
 it('a late profile response cannot overwrite the next selected creator', async () => {
   const reads: Array<{ path: string; resolve: (value: unknown) => void }> = []
   vi.mocked(api).mockImplementation((path) => new Promise(yes => reads.push({ path, resolve: yes })))

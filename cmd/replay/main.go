@@ -20,19 +20,33 @@ func main() {
 		check(recoverOutbox(os.Args[2:]))
 		return
 	}
-	n := flag.Int("n", 1, "maximum dead messages to replay (1..100)")
-	flag.Parse()
-	if *n < 1 || *n > 100 {
-		fmt.Fprintln(os.Stderr, "n must be 1..100")
+	n, err := deadLimit(os.Args[1:])
+	if err == flag.ErrHelp {
+		return
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
 	cfg, err := platform.Load()
 	check(err)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(*n)*5*time.Second+10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(n)*5*time.Second+10*time.Second)
 	defer cancel()
-	replayed, err := messaging.ReplayDead(ctx, cfg.RabbitURL, *n)
+	replayed, err := messaging.ReplayDead(ctx, cfg.RabbitURL, n)
 	fmt.Printf("Replayed %d message(s)\n", replayed)
 	check(err)
+}
+
+func deadLimit(args []string) (int, error) {
+	f := flag.NewFlagSet("replay", flag.ContinueOnError)
+	n := f.Int("n", 1, "maximum dead messages to replay (1..100)")
+	if err := f.Parse(args); err != nil {
+		return 0, err
+	}
+	if f.NArg() != 0 || *n < 1 || *n > 100 {
+		return 0, fmt.Errorf("use replay [-n 1..100] or replay outbox -help")
+	}
+	return *n, nil
 }
 
 func recoverOutbox(args []string) error {

@@ -45,7 +45,7 @@ Windows、Docker Desktop、Go 1.27.4、Node 26.14，单机回环 HTTP。短测�
 
 ## 分发边界
 
-使用独立临时 MySQL 测试库设置 `STRATA_TEST_DSN` 与 `STRATA_SCALE_TEST=1`，运行 `go test ./internal/storage/mysql -run '^TestIntegrationFanoutScale$' -count=1 -v`。真实 MySQL 领取、处理并确认任务，验证当前关注者可见最新作品。单次结果不含网络队列时延。
+使用[独立临时 MySQL 测试库](../README.md#开发与验证)，为测试进程设置 `STRATA_TEST_DSN`、`STRATA_TEST_RESET=1` 与 `STRATA_SCALE_TEST=1`，运行 `go test ./internal/storage/mysql -run '^TestIntegrationFanoutScale$' -count=1 -v`。真实 MySQL 领取、处理并确认任务，验证当前关注者可见最新作品。单次结果不含网络队列时延。
 
 | 粉丝 | 10 | 999 | 1,000 | 1,001 | 10,000 | 100,000 |
 |---|---:|---:|---:|---:|---:|---:|

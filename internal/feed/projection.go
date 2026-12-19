@@ -48,13 +48,13 @@ func (e *pageRead) hotScores(ctx context.Context, minute int64) ([]domain.Score,
 				return cache.ReplaceProjection(child, snap)
 			})
 		}
-		totals := map[int64]float64{}
+		totals := map[int64]int64{}
 		for at, rows := range snap.Buckets {
 			if at < minute-59 || at > minute {
 				continue
 			}
 			for _, row := range rows {
-				totals[row.VideoID] += row.Score
+				totals[row.VideoID] += heatUnits(row.Score)
 			}
 		}
 		scores := sortScores(totals)

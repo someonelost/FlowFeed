@@ -2,12 +2,12 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { backup, growth, verify } from './strata.mjs'
 import { mixed } from './mixed.mjs'
-import { verifyWeb } from './build.mjs'
+import { verifyRuntime } from './build.mjs'
 
 if (!existsSync(process.env.STRATA_CHROMIUM || '')) throw Error('Set STRATA_CHROMIUM to a local Chromium executable')
 const minutes = Number(process.env.STRATA_SOAK_MINUTES ?? 0)
@@ -37,10 +37,7 @@ const compose = (...args) => run('docker', [...composeArgs, '-f', '-', ...args],
 }).trim()
 
 console.log('Disposable project', project)
-const manifest = JSON.parse(readFileSync('bin/runtime-v2/build-manifest.json'))
-if (manifest.target.goos !== 'linux' || manifest.frontendSourceSha256 !== verifyWeb(process.cwd()).source.sha256) {
-  throw Error('Rebuild bin/runtime-v2 for Linux with the current frontend')
-}
+verifyRuntime(process.cwd())
 run('docker', ['build', '--pull=false', '-t', image, '-f', 'Dockerfile.runtime', 'bin/runtime-v2'])
 try {
   compose('up', '-d', '--pull', 'never', '--wait', '--wait-timeout', '150', 'mysql', 'redis', 'rabbitmq', 'kafka')

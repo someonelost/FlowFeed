@@ -83,6 +83,25 @@ export function verifyWeb(root, directory = path.join(root, 'web', 'dist')) {
   return manifest
 }
 
+export function verifyRuntime(root) {
+  const web = verifyWeb(root)
+  const directory = path.join(root, 'bin/runtime-v2')
+  const raw = fs.readFileSync(path.join(directory, webManifestName))
+  const build = JSON.parse(raw)
+  if (build.schemaVersion !== 1 || build.target?.goos !== 'linux' ||
+      build.goSource?.sha256 !== goSnapshot(root).sha256 || build.frontendSourceSha256 !== web.source.sha256 ||
+      build.frontendManifestSha256 !== sha256(fs.readFileSync(path.join(root, 'web/dist', webManifestName)))) {
+    fail('源码与 Linux 运行包不一致，请先 build')
+  }
+  const binaries = artifactSnapshot(directory)
+  if (JSON.stringify(binaries) !== JSON.stringify(build.binaries) ||
+      binaries.some(file => !file.size || !/^[a-zA-Z0-9_-]+$/.test(file.path)) ||
+      !['api', 'worker', 'dispatcher', 'consumer', 'migrate', 'replay', 'maintenance'].every(name => binaries.some(file => file.path === name))) {
+    fail('运行包命令缺失或二进制校验失败，请重新构建')
+  }
+  return { web, binaries, manifestHash: sha256(raw) }
+}
+
 function assertInside(base, filename) {
   const relative = path.relative(path.resolve(base), path.resolve(filename))
   if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) fail(`Refusing build path outside its intended directory: ${filename}`)

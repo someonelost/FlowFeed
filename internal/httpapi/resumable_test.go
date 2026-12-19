@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -202,6 +203,26 @@ func TestResumableHTTPCompleteReplayAndOwnerBoundary(t *testing.T) {
 	if !s.Media.Exists(7, mediaPath) {
 		t.Fatal("owner failure deleted completed file")
 	}
+}
+
+func TestResumableCancelMatchesAttempt(t *testing.T) {
+	_, h, repo, token := resumableHTTP(t)
+	u := createResumable(t, h, token)
+	cancel := func(created string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("DELETE", "/api/v1/uploads/"+u.ID, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("X-Upload-Created-At", created)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want || (want != 200 && repo.items[u.ID].Status != "receiving") {
+			t.Fatalf("cancel %q: got %d %s, status %s", created, w.Code, w.Body, repo.items[u.ID].Status)
+		}
+	}
+	cancel(strconv.FormatInt(u.CreatedAt-1, 10), 409)
+	cancel("0", 400)
+	cancel("", 400)
+	cancel(strconv.FormatInt(u.CreatedAt, 10), 200)
 }
 
 func TestResumableHTTPIncompleteExpiryAndCancellation(t *testing.T) {

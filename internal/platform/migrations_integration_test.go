@@ -12,8 +12,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"strata/internal/testdb"
 	"strata/migrations"
-	mysqlDriver "github.com/go-sql-driver/mysql"
 )
 
 // This suite has its own explicitly supplied database. It never shares the
@@ -24,16 +24,11 @@ func migrationIntegrationDB(t *testing.T) *sql.DB {
 	if dsn == "" {
 		t.Skip("set STRATA_MIGRATION_TEST_DSN for the separately owned migration test database")
 	}
-	cfg, err := mysqlDriver.ParseDSN(dsn)
+	dsn, err := testdb.ResetDSN(dsn, "migration")
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := strings.ToLower(cfg.DBName)
-	if !strings.Contains(name, "migrat") || !strings.Contains(name, "test") || name == "strata_test" {
-		t.Fatal("refusing migration tests without a separately named migration/test database")
-	}
-	cfg.MultiStatements = false
-	db, err := sql.Open("mysql", cfg.FormatDSN())
+	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

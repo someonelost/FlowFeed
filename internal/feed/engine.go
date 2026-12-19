@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"sort"
 	"strconv"
@@ -290,11 +291,17 @@ func (e *pageRead) loadTTL(ctx context.Context, key string, valid func([]byte) b
 	})
 }
 
-func sortScores(totals map[int64]float64) []domain.Score {
+// One second of watch time is one fifth of a point. Round each absolute
+// bucket before summing, so ties and cancellations survive the top-K cut.
+const heatScale = 5
+
+func heatUnits(score float64) int64 { return int64(math.Round(score * heatScale)) }
+
+func sortScores(totals map[int64]int64) []domain.Score {
 	out := make([]domain.Score, 0, len(totals))
 	for id, s := range totals {
 		if s > 0 {
-			out = append(out, domain.Score{VideoID: id, Score: s})
+			out = append(out, domain.Score{VideoID: id, Score: float64(s) / heatScale})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

@@ -179,6 +179,16 @@ describe('persistent resumable upload', () => {
     expect(current.phase.value).toBe('idle'); expect(current.percent.value).toBe(0); expect(current.busy.value).toBe(false)
   })
 
+  it('cancels only the displayed upload attempt and reloads after a stale cancellation', async () => {
+    const current = task()
+    const old = session({ size: 10 }, { created_at: 321 })
+    const reopened = { ...old, created_at: 322 }
+    mockedApi.mockRejectedValueOnce(new ApiError('状态已变化', 409, 'conflict')).mockResolvedValueOnce({ items: [reopened] })
+    await expect(current.discard(old)).rejects.toMatchObject({ status: 409 })
+    expect(mockedApi).toHaveBeenCalledWith('/uploads/' + old.id, { method: 'DELETE', headers: { 'X-Upload-Created-At': '321' } })
+    expect(current.active.value[0]?.created_at).toBe(322)
+  })
+
   it('suppresses the late older active-session list', async () => {
     const pending: ((value: { items: UploadSession[] }) => void)[] = []
     mockedApi.mockImplementation(<T>() => new Promise<{ items: UploadSession[] }>(resolve => { pending.push(resolve) }) as Promise<T>)

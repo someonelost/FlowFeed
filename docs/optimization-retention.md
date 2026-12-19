@@ -69,8 +69,10 @@ JSON 报告的 `examined` 是已检查行数，`eligible` 是本批可以安全�
 摘要来自现有 `eventJSON` 规范：忽略投递 attempts，按 Go 事件结构重新编码，而非对 MySQL 返回的 JSON 文本直接散列。因此 MySQL 改变键顺序或空白不会改变身份。墓碑示意：
 
 ```json
-{"_strata_compacted_event":1,"sha256":"64 个十六进制字符的 canonical SHA-256"}
+{"_flowfeed_compacted_event":1,"sha256":"64 个十六进制字符的 canonical SHA-256"}
 ```
+
+该键名是历史持久化格式的一部分，保留原拼写以兼容已压缩的事件。
 
 原行仍占据同一个唯一键；重复 `Enqueue` 的插入和已有原行的比较路径保留，不引入每次 enqueue 都查询归档表的开销。墓碑比较覆盖事件全部规范字段，冲突仍使同事务的业务写回滚。消费去重证据继续存在，清理原始行为后重放同一消息不会重新产生计数、分钟桶或行为记录。
 

@@ -2,6 +2,7 @@ package feed
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
@@ -83,6 +84,81 @@ func TestRecommendationSnapshotExpiryAndMalformedCursor(t *testing.T) {
 		}
 	}
 }
+
+func TestRankedCursorRequiresInteriorPosition(t *testing.T) {
+	for _, kind := range []string{"hot", "recommendations"} {
+		t.Run(kind, func(t *testing.T) {
+			r, e, now := discoveryFixture()
+			e.cache.(*MemoryCache).now = e.cfg.Now
+			r.hot = map[int64][]domain.Score{now.UnixMilli() / 60000: {{VideoID: 1, Score: 2}, {VideoID: 2, Score: 1}}}
+			r.candidates = r.candidates[:2]
+			read := e.Hot
+			if kind == "recommendations" {
+				read = e.Recommendations
+			}
+			first, err := read(t.Context(), 0, "", 1)
+			var cursor rankCursor
+			if err != nil || decodeOpaque(first.NextCursor, &cursor) != nil || cursor.Position != 1 {
+				t.Fatal(first, err)
+			}
+			for _, field := range []string{"", `,"p":null`, `,"p":0`, `,"p":-1`, `,"p":2`, `,"p":3`} {
+				wire := `{"v":1,"s":"` + cursor.Snapshot + `"` + field + `}`
+				if _, err := read(t.Context(), 0, base64.RawURLEncoding.EncodeToString([]byte(wire)), 1); !errors.Is(err, domain.ErrInvalid) {
+					t.Errorf("cursor %s: %v", wire, err)
+				}
+			}
+			delete(r.videos, 2)
+			last, err := read(t.Context(), 0, first.NextCursor, 1)
+			if err != nil || len(last.Items) != 0 || last.HasMore {
+				t.Fatal(last, err)
+			}
+			r.hot, r.candidates = nil, nil
+			*now = now.Add(10 * time.Minute)
+			empty, err := read(t.Context(), 0, "", 1)
+			if err != nil || len(empty.Items) != 0 || empty.HasMore {
+				t.Fatal(empty, err)
+			}
+		})
+	}
+}
+
+func TestDiscoverySourceReadsCountOnlyActualBatches(t *testing.T) {
+	r, e, _ := discoveryFixture()
+	e.cache.(*MemoryCache).now = e.cfg.Now
+	var recommendations, searches int
+	e.cfg.OnSourceRead = func(category string, _ time.Duration, err error) {
+		switch category {
+		case "recommendation":
+			recommendations++
+		case "search":
+			searches++
+		}
+	}
+	for _, tc := range []struct {
+		viewer int64
+		reads  int
+	}{{0, 1}, {0, 1}, {9, 2}} {
+		viewer := tc.viewer
+		first, err := e.Recommendations(t.Context(), viewer, "", 1)
+		if err != nil || !first.HasMore {
+			t.Fatal(first, err)
+		}
+		if _, err := e.Recommendations(t.Context(), viewer, first.NextCursor, 1); err != nil {
+			t.Fatal(err)
+		}
+		if recommendations != tc.reads {
+			t.Errorf("viewer %d: got %d ranking reads, want %d", viewer, recommendations, tc.reads)
+		}
+	}
+	// Two deleted matches force another source batch in the same request.
+	delete(r.videos, 1)
+	delete(r.videos, 2)
+	page, err := e.Search(t.Context(), 0, "原创", "", 1)
+	if err != nil || len(page.Items) != 1 || searches != 2 {
+		t.Fatalf("page=%+v err=%v search batches=%d", page, err, searches)
+	}
+}
+
 func TestSearchCursorIsQueryBoundAndDeletionCannotEndPageEarly(t *testing.T) {
 	r, e, _ := discoveryFixture()
 	delete(r.videos, 1)

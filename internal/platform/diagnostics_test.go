@@ -36,10 +36,21 @@ func TestDiagnosticMetricsBoundLabelsAndBalanceConcurrentDispatch(t *testing.T) 
 	m.ObserveDispatch("user-123", "publish", "ok", time.Second)
 	m.ObserveCache("private-video", "get", "hit", 1)
 	m.ObserveSourceRead("author", time.Millisecond, nil)
+	m.ObserveSourceRead("recommendation", time.Millisecond, nil)
+	m.ObserveSourceRead("search", time.Millisecond, context.DeadlineExceeded)
+	m.ObserveSourceRead("private-video", time.Millisecond, nil)
 	w := httptest.NewRecorder()
 	m.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	body := w.Body.String()
-	for _, want := range []string{`strata_dispatch_inflight{target="rabbit"} 0`, `strata_dispatch_operations_total{target="rabbit",operation="publish",outcome="ok"} 2000`, `strata_cache_operations_total{category="count",operation="get",outcome="hit"} 4000`, `strata_sql_pool_wait_seconds_total 0.15`, `strata_feed_source_duration_seconds_count{category="author",outcome="ok"} 1`} {
+	for _, want := range []string{
+		`strata_dispatch_inflight{target="rabbit"} 0`,
+		`strata_dispatch_operations_total{target="rabbit",operation="publish",outcome="ok"} 2000`,
+		`strata_cache_operations_total{category="count",operation="get",outcome="hit"} 4000`,
+		`strata_sql_pool_wait_seconds_total 0.15`,
+		`strata_feed_source_duration_seconds_count{category="author",outcome="ok"} 1`,
+		`strata_feed_source_duration_seconds_count{category="recommendation",outcome="ok"} 1`,
+		`strata_feed_source_duration_seconds_count{category="search",outcome="timeout"} 1`,
+	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %s", want)
 		}

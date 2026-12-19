@@ -13,6 +13,7 @@ jobs:
     env:
       GOPROXY: https://proxy.golang.org,direct
       MYSQL_DSN: strata:strata_dev@tcp(127.0.0.1:3306)/strata?charset=utf8mb4&parseTime=true
+      STRATA_TEST_RESET: '1'
       STRATA_TEST_DSN: strata:strata_dev@tcp(127.0.0.1:3306)/strata_test?charset=utf8mb4&parseTime=true
       STRATA_MIGRATION_TEST_DSN: strata:strata_dev@tcp(127.0.0.1:3306)/strata_migration_ci_test?charset=utf8mb4&parseTime=true
       STRATA_RETENTION_TEST_DSN: strata:strata_dev@tcp(127.0.0.1:3306)/strata_retention_ci_test?charset=utf8mb4&parseTime=true
@@ -35,7 +36,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root_dev_change_me
         ports: ['3306:3306']
         options: >-
-          --health-cmd="mysqladmin ping -h localhost -proot_dev_change_me --silent"
+          --health-cmd="mysql -h 127.0.0.1 -ustrata -pstrata_dev strata -e 'SELECT 1'"
           --health-interval=5s --health-timeout=3s --health-retries=30
       redis:
         image: redis:7.4-alpine

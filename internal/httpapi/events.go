@@ -61,12 +61,17 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
 	controller := http.NewResponseController(w)
-	write := func(kind string, cursor int64) error {
+	// Bound a single write, not the longer idle interval between heartbeats.
+	send := func(format string, args ...any) error {
 		_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		if _, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: {\"cursor\":%d}\n\n", cursor, kind, cursor); err != nil {
+		defer controller.SetWriteDeadline(time.Time{})
+		if _, err := fmt.Fprintf(w, format, args...); err != nil {
 			return err
 		}
 		return controller.Flush()
+	}
+	write := func(kind string, cursor int64) error {
+		return send("id: %d\nevent: %s\ndata: {\"cursor\":%d}\n\n", cursor, kind, cursor)
 	}
 	snapshot := func(cursor int64) error {
 		if err := write("snapshot", cursor); err != nil {
@@ -160,11 +165,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			if err = drain(); err != nil {
 				return
 			}
-			_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if _, err = fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
-				return
-			}
-			if controller.Flush() != nil {
+			if send(": heartbeat\n\n") != nil {
 				return
 			}
 		}

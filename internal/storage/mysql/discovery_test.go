@@ -62,7 +62,7 @@ func TestIntegrationDeepDiscoveryAndSearchContinuation(t *testing.T) {
 	// A tie on published_at exercises the ID part of both window boundaries.
 	_, err := s.db.ExecContext(ctx, `INSERT INTO videos(author_id,title,media_path,published_at,created_at)
  WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<512)
- SELECT ?, 'recent', ?, ?, ? FROM seq JOIN (SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4) x`, author.ID, oldest.MediaPath, oldest.PublishedAt+1, oldest.CreatedAt)
+ SELECT ?, 'recent', ?, ?, ? FROM seq JOIN (SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4) x`, author.ID, oldest.MediaPath, oldest.PublishedAt, oldest.CreatedAt)
 	if err != nil {
 		t.Fatal(err)
 	}

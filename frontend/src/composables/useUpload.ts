@@ -109,10 +109,13 @@ export function useUpload() {
     } finally { if (sequence === activeSequence) loadingActive.value = false }
   }
 
-  async function discard(id: string): Promise<void> {
+  async function discard(session: UploadSession): Promise<void> {
     const epoch = auth.epoch
-    await api(`/uploads/${id}`, { method: 'DELETE' })
-    if (epoch === auth.epoch) await refreshActive()
+    try {
+      await api(`/uploads/${session.id}`, { method: 'DELETE', headers: { 'X-Upload-Created-At': String(session.created_at) } })
+    } finally {
+      if (epoch === auth.epoch) await refreshActive()
+    }
   }
 
   async function publish(input: PublishInput): Promise<Video> {

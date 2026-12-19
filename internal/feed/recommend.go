@@ -116,7 +116,10 @@ func (e *pageRead) recommendationIDs(ctx context.Context, viewer int64) ([]int64
 		return diversify(candidates), nil
 	}
 	if viewer != 0 {
-		return rank()
+		started := time.Now()
+		ids, err := rank()
+		e.observeSource("recommendation", started, err)
+		return ids, err
 	}
 	// Only guests share ranking IDs. assemble still checks live visibility on every request.
 	valid := func(data []byte) bool {
@@ -175,7 +178,7 @@ func (e *Engine) Recommendations(ctx context.Context, viewer int64, raw string, 
 			}
 		}
 	} else {
-		if decodeOpaque(raw, &cursor) != nil || cursor.Version != 1 || len(cursor.Snapshot) != 22 || cursor.Position < 0 || cursor.Position > 1000 {
+		if decodeOpaque(raw, &cursor) != nil || cursor.Version != 1 || len(cursor.Snapshot) != 22 || cursor.Position <= 0 || cursor.Position >= 1000 {
 			return domain.Page{}, domain.ErrInvalid
 		}
 		snap, err = read.recommendationSnapshot(ctx, cursor.Snapshot)
@@ -228,7 +231,9 @@ func (e *Engine) Search(ctx context.Context, viewer int64, query, raw string, li
 	scan := domain.Cursor{Time: wire.Time, ID: wire.ID}
 	tuples := []domain.Cursor{}
 	for attempt := 0; attempt < 6; attempt++ {
+		started := time.Now()
 		rows, boundary, err := repo.SearchVideos(ctx, query, scan, n+1)
+		e.observeSource("search", started, err)
 		if err != nil {
 			return page, err
 		}

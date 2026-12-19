@@ -273,10 +273,25 @@ func token(r *http.Request) string {
 	}
 	return ""
 }
+
+var errSessionChanged = errors.New("session account changed")
+
+// The browser may share a session cookie with a tab showing another account.
+// This optional precondition can only reject a request, never establish identity.
+func checkViewer(r *http.Request, id int64) error {
+	if want := r.Header.Get("X-Strata-User"); want != "" && want != strconv.FormatInt(id, 10) {
+		return errSessionChanged
+	}
+	return nil
+}
+
 func (s *Server) require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t := token(r)
 		u, err := s.Core.Authenticate(r.Context(), t)
+		if err == nil {
+			err = checkViewer(r, u.ID)
+		}
 		if err != nil {
 			fail(w, err)
 			return
@@ -311,6 +326,9 @@ func (s *Server) viewer(r *http.Request) (int64, error) {
 	if !explicit && errors.Is(err, domain.ErrUnauthorized) {
 		return 0, nil
 	}
+	if err == nil {
+		err = checkViewer(r, u.ID)
+	}
 	return u.ID, err
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
@@ -341,6 +359,8 @@ func rateLimited(w http.ResponseWriter) {
 func fail(w http.ResponseWriter, err error) {
 	status, code, msg := 500, "internal", internalMessage
 	switch {
+	case errors.Is(err, errSessionChanged):
+		status, code, msg = 409, "session_changed", "登录账号已切换，请确认当前账号后再操作。"
 	case errors.Is(err, media.ErrUnplayable):
 		status, code, msg = 400, "unplayable_video", "视频无法解码，请检查文件或重新导出 MP4、WebM 后再发布。"
 	case errors.Is(err, media.ErrProbeUnavailable):

@@ -34,6 +34,18 @@ describe('playback intent', () => {
     document.dispatchEvent(new Event('visibilitychange'))
   }
 
+  it.each(['hidden', 'inactive'])('counts the last foreground interval when becoming %s before timeupdate', async state => {
+    const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true, recommended: true } })
+    await wrapper.get('video').trigger('playing')
+    now += 2100
+    if (state === 'hidden') setHidden(true)
+    else await wrapper.setProps({ active: false })
+    now += 25000
+    wrapper.unmount()
+    expect(requests.filter(r => r.body.kind === 'view')).toHaveLength(1)
+    expect(requests.find(r => r.body.kind === 'recommendation')?.body).toMatchObject({ duration_ms: 2100, viewed: true })
+  })
+
   it('reports anonymous watch time only after a recommendation played', async () => {
     const wrapper = mount(VideoPlayer, { props: { card, active: true, muted: true, recommended: true } })
     await wrapper.get('video').trigger('playing')

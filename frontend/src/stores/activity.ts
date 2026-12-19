@@ -57,9 +57,9 @@ export const useActivityStore = defineStore('activity', () => {
   function start(): void {
     if (source && source.readyState !== EventSource.CLOSED && ownerEpoch === auth.epoch && auth.user && !document.hidden) return
     stop()
+    if (ownerEpoch !== auth.epoch) { notificationsUnread.value = 0; messagesUnread.value = 0 }
     ownerEpoch = auth.epoch
-    if (!auth.user) { notificationsUnread.value = 0; messagesUnread.value = 0; return }
-    if (document.hidden) return
+    if (!auth.user || document.hidden) return
     const epoch = auth.epoch
     const connection = new EventSource('/api/v1/events', { withCredentials: true })
     source = connection

@@ -3,7 +3,12 @@ export class ApiError extends Error {
 }
 
 export interface ApiOptions extends Omit<RequestInit, 'body'> { body?: unknown }
-interface SessionHooks { epoch: () => number; unauthorized: (epoch: number) => void }
+interface SessionHooks {
+  epoch: () => number
+  userID?: () => number | undefined
+  changed?: (epoch: number) => void
+  unauthorized: (epoch: number) => void
+}
 let sessionHooks: SessionHooks | undefined
 
 export function setSessionHooks(hooks: SessionHooks): void { sessionHooks = hooks }
@@ -37,6 +42,11 @@ function checkIdentifier(key: string, value: unknown): unknown {
 export async function api<T = void>(path: string, options: ApiOptions = {}): Promise<T> {
   const epoch = sessionHooks?.epoch()
   const headers = new Headers(options.headers)
+  const userID = sessionHooks?.userID?.()
+  const identityRead = path === '/me' && (options.method ?? 'GET').toUpperCase() === 'GET'
+  if (userID && !identityRead && path !== '/auth/login' && path !== '/auth/register') {
+    headers.set('X-Strata-User', String(userID))
+  }
   const { body, ...rest } = options
   let payload: BodyInit | undefined
   if (body !== undefined) {
@@ -71,6 +81,7 @@ export async function api<T = void>(path: string, options: ApiOptions = {}): Pro
   if (!response.ok) {
     const detail = data as { error?: { message?: string; code?: string } } | undefined
     const message = detail?.error?.message
+    if (response.status === 409 && detail?.error?.code === 'session_changed' && epoch !== undefined) sessionHooks?.changed?.(epoch)
     if (response.status === 401 && !path.startsWith('/auth/') && epoch !== undefined) sessionHooks?.unauthorized(epoch)
     throw new ApiError(message && /[\u3400-\u9fff]/.test(message) ? message : statusMessages[response.status] || '服务暂时不可用，请稍后重试。', response.status, detail?.error?.code)
   }

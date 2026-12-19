@@ -11,6 +11,35 @@ import (
 	"strata/internal/feed"
 )
 
+func TestIntegrationReactionCompletionNeverPredatesRequest(t *testing.T) {
+	s := integrationStore(t)
+	ctx := t.Context()
+	_, actor, video := fixtureUsersVideo(t, s)
+	for _, apply := range []bool{false, true} {
+		c, err := s.AcceptReaction(ctx, "like", actor.ID, video.ID, true, "clock-"+strconv.FormatBool(apply))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Model a later timestamp on the command which won the row lock first.
+		c.RequestedAt += 60000
+		if _, err := s.db.ExecContext(ctx, "UPDATE reaction_commands SET requested_at=? WHERE id=?", c.RequestedAt, c.ID); err != nil {
+			t.Fatal(err)
+		}
+		if apply {
+			err = s.ApplyReactionCommand(ctx, commandEvent(c))
+		} else {
+			_, err = s.AcceptReaction(ctx, "like", actor.ID, video.ID, false, "clock-replace")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.ReactionCommand(ctx, actor.ID, c.ID)
+		if err != nil || got.Status == "pending" || got.CompletedAt < got.RequestedAt {
+			t.Fatalf("command %+v: %v", got, err)
+		}
+	}
+}
+
 func TestIntegrationReactionCommandAcceptsBeforeFactAndReadsOwnIntent(t *testing.T) {
 	s := integrationStore(t)
 	ctx := context.Background()

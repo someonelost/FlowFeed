@@ -66,6 +66,47 @@ it('ignores an old 401 during and after a successful same-account login', async 
   expect(auth.epoch).toBeGreaterThan(version)
 })
 
+it('binds requests to the displayed account and never retries a write after a cookie switch', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: { code: 'session_changed' } }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ ...user, id: 8 }))
+  vi.stubGlobal('fetch', fetch)
+  const auth = useAuthStore(); auth.setUser(user)
+  await expect(api('/videos/42', { method: 'DELETE' })).rejects.toMatchObject({ code: 'session_changed' })
+  await auth.ensure()
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/v1/videos/42', '/api/v1/me'])
+  expect(fetch.mock.calls[0]![1].headers.get('X-Strata-User')).toBe('7')
+  expect(fetch.mock.calls[1]![1].headers.has('X-Strata-User')).toBe(false)
+  expect(auth.user?.id).toBe(8)
+})
+
+it('checks the current cookie on resume without resetting same-account form state', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(user)).mockResolvedValueOnce(Response.json({ ...user, id: 9 }))
+  vi.stubGlobal('fetch', fetch)
+  const auth = useAuthStore(); auth.setUser(user)
+  const original = auth.user, version = auth.epoch
+  await Promise.all([auth.ensure(true), auth.ensure(true)])
+  expect(auth.user).toBe(original)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await auth.ensure(true)
+  expect(auth.user?.id).toBe(9)
+  expect(auth.epoch).toBeGreaterThan(version)
+})
+
+it('checks the displayed account for profile writes and ignores late conflicts', async () => {
+  let finish!: (response: Response) => void
+  const fetch = vi.fn().mockReturnValue(new Promise<Response>(resolve => { finish = resolve }))
+  vi.stubGlobal('fetch', fetch)
+  const auth = useAuthStore(); auth.setUser(user)
+  const pending = api('/me', { method: 'PATCH', body: { bio: 'old' } })
+  expect(fetch.mock.calls[0]![1].headers.get('X-Strata-User')).toBe('7')
+  auth.setUser({ ...user, id: 9 })
+  finish(Response.json({ error: { code: 'session_changed' } }, { status: 409 }))
+  await expect(pending).rejects.toMatchObject({ status: 409 })
+  expect(auth.user?.id).toBe(9)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
 it('retries a transient initialization failure on the next ensure', async () => {
   const request = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(Response.json(user))
   vi.stubGlobal('fetch', request)

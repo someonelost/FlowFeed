@@ -13,7 +13,8 @@ const selected = computed(() => Number(route.params.id) || 0)
 const conversations = ref<Conversation[]>([]), contactCursor = ref(''), contactsMore = ref(false), contactsBusy = ref(false), contactsError = ref('')
 const peer = ref<User | null>(null), messages = ref<DirectMessage[]>([]), before = ref(0), hasMore = ref(false), busy = ref(false), error = ref('')
 const historyError = ref('')
-let latestPending = false
+let latestPending = false, contactsPending = false, newestFetched = 0
+const contactsReset = ref(false)
 const draft = ref(''), sendError = ref(''), scroller = ref<HTMLElement>()
 const pendingPeers = reactive(new Set<string>())
 const sending = computed(() => pendingPeers.has(auth.epoch + ':' + selected.value))
@@ -21,31 +22,48 @@ let readTimer: ReturnType<typeof setTimeout> | undefined
 function queueRead() {
   clearTimeout(readTimer)
   readTimer = setTimeout(() => {
-    if (mounted && selected.value && !document.hidden) void markRead(selected.value, conversationGeneration, auth.epoch)
+    if (mounted && peer.value?.id === selected.value && !document.hidden) void markRead(selected.value, conversationGeneration, auth.epoch)
   }, 160)
 }
 onMounted(() => document.addEventListener('visibilitychange', queueRead))
 let contactsSequence = 0, messageSequence = 0, conversationGeneration = 0, mounted = true, lastRead = 0
 let contactsController: AbortController | null = null, messageController: AbortController | null = null
 const drafts = new Map<number, string>(), intents = new Map<number, { body: string; id: string }>()
-let activePeer = 0, activeEpoch = auth.epoch
+let activePeer = 0, activeEpoch = auth.epoch, activeUser = auth.user?.id
 const owns = (epoch: number) => mounted && auth.epoch === epoch && Boolean(auth.user)
 
 async function loadContacts(reset = false): Promise<void> {
-  if (!auth.user || (contactsBusy.value && !reset)) return
+  if (!auth.user) return
+  if (contactsBusy.value) {
+    if (reset) contactsPending = true
+    return
+  }
   const epoch = auth.epoch, version = ++contactsSequence
   contactsController?.abort(); contactsController = new AbortController()
   contactsBusy.value = true; contactsError.value = ''
   try {
-    const query = new URLSearchParams({ limit: '20' })
+    // Recheck unread counts on loaded rows in one bounded snapshot.
+    const query = new URLSearchParams({ limit: reset && conversations.value.length > 20 ? '50' : '20' })
     if (!reset && contactCursor.value) query.set('cursor', contactCursor.value)
     const page = await api<ConversationPage>('/me/conversations?' + query, { signal: contactsController.signal })
     if (!owns(epoch) || contactsSequence !== version) return
-    if (reset) conversations.value = page.items
-    else { const seen = new Set(conversations.value.map(item => item.peer.id)); conversations.value.push(...page.items.filter(item => !seen.has(item.peer.id))) }
+    if (reset) {
+      const peers = new Set(page.items.map(item => item.peer.id))
+      if (conversations.value.length > 20 && conversations.value.some(item => !peers.has(item.peer.id))) contactsReset.value = page.has_more
+      conversations.value = page.items
+    } else {
+      const seen = new Set(conversations.value.map(item => item.peer.id))
+      conversations.value.push(...page.items.filter(item => !seen.has(item.peer.id)))
+      contactsReset.value = false
+    }
     contactCursor.value = page.next_cursor || ''; contactsMore.value = page.has_more
   } catch (cause) { if (owns(epoch) && contactsSequence === version && !isAbort(cause)) contactsError.value = errorMessage(cause, '会话列表加载失败，请重试。') }
-  finally { if (owns(epoch) && contactsSequence === version) contactsBusy.value = false }
+  finally {
+    if (owns(epoch) && contactsSequence === version) {
+      contactsBusy.value = false
+      if (contactsPending) { contactsPending = false; void loadContacts(true) }
+    }
+  }
 }
 async function markRead(target: number, generation: number, epoch: number): Promise<void> {
   const list = scroller.value
@@ -85,22 +103,17 @@ async function loadMessages(mode: 'initial' | 'older' | 'latest' = 'initial'): P
     if (mode === 'older' && before.value) query.set('before_id', String(before.value))
     const page = await api<MessagePage>('/users/' + target + '/messages?' + query, { signal: messageController.signal })
     if (!owns(epoch) || generation !== conversationGeneration || version !== messageSequence) return
-    const newest = messages.value.at(-1)?.id || 0
-    const oldestNew = page.items.length ? Math.min(...page.items.map(item => item.id)) : 0
-    const gap = mode === 'latest' && newest > 0 && oldestNew > newest
-    const sorted = page.items.slice().sort((a, b) => a.id - b.id)
-    if (mode === 'initial' || gap) messages.value = sorted
-    else {
-      const seen = new Set(messages.value.map(item => item.id))
-      for (const item of sorted) {
-        if (seen.has(item.id)) continue
-        const at = messages.value.findIndex(existing => existing.id > item.id)
-        if (at < 0) messages.value.push(item)
-        else messages.value.splice(at, 0, item)
-      }
-    }
-    // A live page overlapping loaded history must not reopen an exhausted cursor.
-    if (mode !== 'latest' || gap || !newest) {
+    // Only GET results prove continuity. A send receipt can skip an entire page.
+    const gap = mode === 'latest' && !page.items.some(item => item.id === newestFetched)
+    const reset = mode === 'initial' || gap
+    const top = Math.max(0, ...page.items.map(item => item.id))
+    // A POST can finish after the server took this snapshot but before we receive it.
+    const retained = reset ? messages.value.filter(item => item.id > top) : messages.value
+    const merged = new Map(retained.map(item => [item.id, item]))
+    for (const item of page.items) merged.set(item.id, item)
+    messages.value = [...merged.values()].sort((a, b) => a.id - b.id)
+    if (mode !== 'older') newestFetched = top
+    if (mode === 'older' || reset) {
       before.value = page.next_before_id || 0; hasMore.value = page.has_more
       historyError.value = ''
     }
@@ -124,14 +137,18 @@ async function loadMessages(mode: 'initial' | 'older' | 'latest' = 'initial'): P
   }
 }
 async function showConversation(): Promise<void> {
+  clearTimeout(readTimer)
   if (activePeer && activeEpoch === auth.epoch) drafts.set(activePeer, draft.value)
   if (activeEpoch !== auth.epoch) { drafts.clear(); intents.clear(); conversations.value = [] }
-  activeEpoch = auth.epoch; activePeer = selected.value
+  const switched = activeUser !== undefined && activeUser !== auth.user?.id
+  if (auth.user) activeUser = auth.user.id
+  activeEpoch = auth.epoch; activePeer = switched ? 0 : selected.value
   const target = selected.value, epoch = auth.epoch, generation = ++conversationGeneration
-  latestPending = false; historyError.value = ''
+  latestPending = false; newestFetched = 0; historyError.value = ''
   messageSequence++; messageController?.abort(); messages.value = []; peer.value = null; before.value = 0; hasMore.value = false; lastRead = 0; busy.value = false
   draft.value = drafts.get(target) || ''; sendError.value = ''; error.value = ''
-  if (!target) return
+  if (!target || !auth.user) return
+  if (switched) { void router.replace('/messages'); return }
   if (!Number.isSafeInteger(target) || target < 1 || target === auth.user?.id) { error.value = '请选择一位其他用户开始对话。'; return }
   messageController = new AbortController()
   try {
@@ -153,7 +170,10 @@ async function send(): Promise<void> {
     intents.delete(target); drafts.delete(target)
     if (selected.value !== target) return
     if (draft.value.trim() === body) draft.value = ''
-    if (!messages.value.some(item => item.id === message.id)) messages.value.push(message)
+    if (!messages.value.some(item => item.id === message.id)) {
+      const index = messages.value.findIndex(item => item.id > message.id)
+      messages.value.splice(index < 0 ? messages.value.length : index, 0, message)
+    }
     await nextTick()
     if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
     await loadContacts(true)
@@ -163,7 +183,11 @@ async function send(): Promise<void> {
 }
 function open(id: number): void { void router.push('/messages/' + id) }
 watch([selected, () => auth.epoch], showConversation, { immediate: true })
-watch(() => auth.epoch, () => { void loadContacts(true) }, { immediate: true })
+watch(() => auth.epoch, () => {
+  contactsSequence++; contactsController?.abort(); contactsPending = false
+  contactsBusy.value = false; contactsMore.value = false; contactsReset.value = false; contactCursor.value = ''; contactsError.value = ''
+  void loadContacts(true)
+}, { immediate: true })
 watch(() => activity.messageVersion, () => { void loadContacts(true); if (peer.value?.id === selected.value) void loadMessages('latest') })
 onBeforeUnmount(() => { clearTimeout(readTimer); document.removeEventListener('visibilitychange', queueRead); mounted = false; contactsSequence++; messageSequence++; conversationGeneration++; contactsController?.abort(); messageController?.abort(); drafts.clear(); intents.clear(); draft.value = '' })
 </script>
@@ -195,6 +219,7 @@ onBeforeUnmount(() => { clearTimeout(readTimer); document.removeEventListener('v
         </button>
         <p v-if="!contactsBusy && !conversations.length" class="muted conversation-empty">还没有对话。从创作者主页点击“私信”开始。</p>
         <p v-if="contactsError" class="error-text conversation-empty">{{ contactsError }}</p>
+        <p v-if="contactsReset && contactsMore" class="muted conversation-empty">已刷新最近会话，较早的会话请重新加载。</p>
         <button v-if="contactsMore" class="button ghost small load-more" :disabled="contactsBusy" @click="loadContacts()">更多会话</button>
       </aside>
       <div v-if="!selected" class="message-placeholder">

@@ -27,7 +27,7 @@ func (s *Server) registerUploadRoutes(mux *http.ServeMux) {
 func uploadFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrUploadExpired):
-		respond(w, 410, map[string]any{"error": map[string]string{"code": "upload_expired", "message": "上传会话已过期，请重新选择文件开始上传。"}})
+		respond(w, 410, map[string]any{"error": map[string]string{"code": "upload_expired", "message": "上传会话已过期，请取消待完成任务或等待清理后再选择文件。"}})
 	case errors.Is(err, domain.ErrUploadQuota):
 		respond(w, 409, map[string]any{"error": map[string]string{"code": "upload_quota", "message": "上传空间或任务额度已达到上限，请取消未完成任务，或等待未发布媒体回收。"}})
 	case errors.Is(err, domain.ErrUploadUnavailable):
@@ -66,6 +66,10 @@ func (s *Server) createResumableUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.Core.CreateUpload(r.Context(), actor(r), input, files)
+	if errors.Is(err, domain.ErrConflict) {
+		respond(w, 409, map[string]any{"error": map[string]string{"code": "conflict", "message": "上传状态已变化，请检查待完成任务，待清理结束后再试。"}})
+		return
+	}
 	if err != nil {
 		uploadFail(w, err)
 		return
@@ -188,6 +192,15 @@ func (s *Server) completeResumableUpload(w http.ResponseWriter, r *http.Request)
 	respond(w, 200, map[string]any{"media_path": u.MediaPath, "kind": u.Kind, "status": u.Status})
 }
 func (s *Server) cancelResumableUpload(w http.ResponseWriter, r *http.Request) {
+	var created int64
+	if values := r.Header.Values("X-Upload-Created-At"); len(values) != 0 {
+		var err error
+		created, err = strconv.ParseInt(values[0], 10, 64)
+		if len(values) != 1 || err != nil || created <= 0 {
+			uploadFail(w, domain.ErrInvalid)
+			return
+		}
+	}
 	release, ok := acquireMediaSlot(w, r, mediaCancels)
 	if !ok {
 		return
@@ -197,7 +210,7 @@ func (s *Server) cancelResumableUpload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Core.CancelUpload(r.Context(), actor(r), r.PathValue("upload"), files); err != nil {
+	if err := s.Core.CancelUpload(r.Context(), actor(r), r.PathValue("upload"), created, files); err != nil {
 		uploadFail(w, err)
 		return
 	}

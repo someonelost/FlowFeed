@@ -102,7 +102,7 @@ func TestIntegrationUploadConcurrentResumeAndCompletion(t *testing.T) {
 	if !files.Exists(user.ID, path) {
 		t.Fatal("public media absent")
 	}
-	if err = service.CancelUpload(ctx, user.ID, u.ID, files); !errors.Is(err, domain.ErrConflict) {
+	if err = service.CancelUpload(ctx, user.ID, u.ID, u.CreatedAt, files); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("completed media cancelled: %v", err)
 	}
 	if _, err = s.db.ExecContext(ctx, `UPDATE upload_sessions SET expires_at=? WHERE id=?`, time.Now().Add(-time.Hour).UnixMilli(), u.ID); err != nil {

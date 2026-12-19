@@ -45,7 +45,7 @@ func TestIntegrationUploadAbandonedAfterMergeCleanup(t *testing.T) {
 			}
 			switch action {
 			case "failed-removal":
-				if err = service.CancelUpload(ctx, owner.ID, u.ID, failResultRemoval{files}); err == nil {
+				if err = service.CancelUpload(ctx, owner.ID, u.ID, u.CreatedAt, failResultRemoval{files}); err == nil {
 					t.Fatal("failed removal was swallowed")
 				}
 				current, err := s.Upload(ctx, owner.ID, u.ID)
@@ -55,7 +55,7 @@ func TestIntegrationUploadAbandonedAfterMergeCleanup(t *testing.T) {
 				fallthrough
 			case "cancel":
 				for range 2 {
-					if err = service.CancelUpload(ctx, owner.ID, u.ID, files); err != nil {
+					if err = service.CancelUpload(ctx, owner.ID, u.ID, u.CreatedAt, files); err != nil {
 						t.Fatal(err)
 					}
 				}

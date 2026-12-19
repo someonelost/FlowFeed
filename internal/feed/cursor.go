@@ -21,7 +21,7 @@ type rankCursor struct {
 // Both ranked feeds keep immutable positions. Start with a small lookahead,
 // then batch stale entries and resume at the first unreturned live card.
 func (e *pageRead) rankedPage(ctx context.Context, viewer int64, snapshot string, start, limit, size int, idAt func(int) int64) (domain.Page, error) {
-	if start > size {
+	if start != 0 && start >= size {
 		return domain.Page{}, domain.ErrInvalid
 	}
 	page := emptyPage()

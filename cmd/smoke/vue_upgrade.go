@@ -57,6 +57,7 @@ func verifyResumable(author, viewer *client, suffix string) domain.Video {
 	headers := map[string]string{"Content-Type": "application/octet-stream", "X-Chunk-SHA256": smokeDigest(first)}
 	var part, replay domain.UploadPart
 	must(author.callRaw("PUT", path+"/parts/0", first, headers, &part))
+	requireStatus(author.callRaw("DELETE", path, nil, map[string]string{"X-Upload-Created-At": strconv.FormatInt(session.CreatedAt-1, 10)}, nil), http.StatusConflict)
 	var resumed domain.Upload
 	must(author.call("GET", path, nil, &resumed))
 	if len(resumed.Parts) != 1 || resumed.Parts[0].Number != 0 || resumed.Parts[0].SHA256 != headers["X-Chunk-SHA256"] {
@@ -126,19 +127,19 @@ func verifyRealtimeMessages(author, viewer *client, users []domain.User, suffix 
 		must(fmt.Errorf("SSE initial snapshot missing"))
 	}
 	peer := "/users/" + strconv.FormatInt(users[1].ID, 10)
-	// This relationship creates a Worker-owned notification after the stream
-	// snapshot. Requiring that notification within 8s also exercises the
-	// cross-process Redis wakeup, rather than the stream's 15s SQL fallback.
+	// Wait for the Worker before sending a message: the API-local message wake
+	// could otherwise deliver both invalidations in a single drain.
 	must(author.call("PUT", peer+"/follow", map[string]bool{"active": true}, nil))
+	for kind != "notification" {
+		kind, err = readSSEEvent(scanner)
+		must(err)
+	}
 	messageInput := map[string]string{"body": "Synthetic smoke message " + suffix, "request_id": "vue-message-" + suffix}
 	var first, replay domain.DirectMessage
 	must(author.call("POST", peer+"/messages", messageInput, &first))
-	seenMessage, seenNotification := false, false
-	for !seenMessage || !seenNotification {
+	for kind != "message" {
 		kind, err = readSSEEvent(scanner)
 		must(err)
-		seenMessage = seenMessage || kind == "message"
-		seenNotification = seenNotification || kind == "notification"
 	}
 	response.Body.Close()
 	cancel()

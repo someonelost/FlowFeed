@@ -4,6 +4,10 @@ HTTP 请求与响应见 [OpenAPI](openapi.yaml)。本页记录跨模块约束。
 
 ## 身份、输入与状态
 
+浏览器为已登录账号的业务请求附带 `X-Strata-User`。服务端先验证凭证，再比对预期账号。若其他标签页切换了账号，返回 `409 session_changed`，原操作不会执行。客户端清理旧账号状态，以不带该头的 `GET /me` 重新确认用户，不自动重放写入。旧客户端可省略该头。
+
+私信页发现用户身份切换时，清空原账号的草稿和会话，返回会话列表。由新账号选择联系人后才打开相应的消息并推进已读位置。
+
 - 数值业务 ID 为正 int64，通常由 MySQL 自增；上传与命令使用服务端生成的字符串 ID。不能假定所有表或所有游标都共用一个全局顺序。
 - API 前缀 `/api/v1`，成功返回直接的模型/分页 JSON；错误为 `{"error":{"code":"…","message":"中文提示"}}`。业务错误码稳定，用户提示不泄漏 SQL 和内部实现。
 - Cookie `strata_session` 为 HttpOnly；也支持 `Authorization: Bearer <token>`。Cookie 写请求必须符合服务端同源 Origin 校验，前端不把会话令牌存入 localStorage。JSON 最多 64 KiB，拒绝未知字段与多值。

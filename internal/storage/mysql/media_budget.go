@@ -148,17 +148,23 @@ func (s *Store) AdoptMedia(ctx context.Context, asset domain.MediaAsset, importi
 		if err := lockMediaBudget(ctx, tx); err != nil {
 			return err
 		}
-		active, err := activeMedia(ctx, tx, asset.UserID, asset.Path)
-		if err != nil {
+		if importing {
+			// The preview may be stale. Recheck under the same budget lock
+			// that transfers an upload reservation to its asset.
+			missing, err := untrackedMedia(ctx, tx, []domain.MediaAsset{asset})
+			if err != nil || len(missing) == 0 {
+				return err
+			}
+		} else {
+			active, err := activeMedia(ctx, tx, asset.UserID, asset.Path)
+			if err != nil || active {
+				return err
+			}
+		}
+		if err := reserveMedia(ctx, tx, asset.UserID, asset.Size, importing); err != nil {
 			return err
 		}
-		if active {
-			return nil
-		}
-		if err = reserveMedia(ctx, tx, asset.UserID, asset.Size, importing); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO media_assets (path,user_id,size,created_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE released_at=0,size=VALUES(size),created_at=VALUES(created_at)`, asset.Path, asset.UserID, asset.Size, asset.CreatedAt)
+		_, err := tx.ExecContext(ctx, `INSERT INTO media_assets (path,user_id,size,created_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE released_at=0,size=VALUES(size),created_at=VALUES(created_at)`, asset.Path, asset.UserID, asset.Size, asset.CreatedAt)
 		return err
 	})
 }

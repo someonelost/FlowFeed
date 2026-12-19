@@ -42,7 +42,7 @@ func (s *Store) AcceptReaction(ctx context.Context, kind string, actor, videoID 
 	if actor <= 0 || videoID <= 0 || (kind != "like" && kind != "favorite") || !validRequestID(requestID) {
 		return domain.ReactionCommand{}, domain.ErrInvalid
 	}
-	c := domain.ReactionCommand{ID: "reaction:" + strconv.FormatInt(actor, 10) + ":" + requestID, UserID: actor, VideoID: videoID, Kind: kind, Active: active, Status: "pending", RequestedAt: domain.NowMS()}
+	c := domain.ReactionCommand{ID: "reaction:" + strconv.FormatInt(actor, 10) + ":" + requestID, UserID: actor, VideoID: videoID, Kind: kind, Active: active, Status: "pending"}
 	err := s.transact(ctx, func(tx *sql.Tx) error {
 		// A lost acceptance response must remain recoverable after deletion or
 		// a newer intent. Identity reuse with another payload is still a conflict.
@@ -86,13 +86,14 @@ func (s *Store) AcceptReaction(ctx context.Context, kind string, actor, videoID 
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
+		c.RequestedAt = domain.NowMS()
 		c.Version = version + 1
 		c.IntentChanged = oldActive != active
 		if _, err = tx.ExecContext(ctx, `INSERT INTO reaction_commands (id,user_id,video_id,kind,active,version,status,intent_changed,requested_at) VALUES (?,?,?,?,?,?,?,?,?)`, c.ID, actor, videoID, kind, active, c.Version, c.Status, c.IntentChanged, c.RequestedAt); err != nil {
 			return err
 		}
 		if oldID != "" {
-			if _, err = tx.ExecContext(ctx, `UPDATE reaction_commands SET status='superseded',completed_at=? WHERE id=? AND status='pending'`, c.RequestedAt, oldID); err != nil {
+			if _, err = tx.ExecContext(ctx, `UPDATE reaction_commands SET status='superseded',completed_at=GREATEST(requested_at,?) WHERE id=? AND status='pending'`, c.RequestedAt, oldID); err != nil {
 				return err
 			}
 		}
@@ -169,7 +170,7 @@ func (s *Store) ApplyReactionCommand(ctx context.Context, e domain.Event) error 
 				}
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE reaction_commands SET status=?,completed_at=? WHERE id=?`, status, domain.NowMS(), c.ID)
+		_, err = tx.ExecContext(ctx, `UPDATE reaction_commands SET status=?,completed_at=GREATEST(requested_at,?) WHERE id=?`, status, domain.NowMS(), c.ID)
 		return err
 	})
 }

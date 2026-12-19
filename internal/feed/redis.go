@@ -94,20 +94,20 @@ func (r *RedisCache) ApplyHeat(ctx context.Context, e domain.Event, now time.Tim
 		return nil
 	}
 	sum := sha256.Sum256([]byte(e.ID))
-	dedup := r.prefix + "{hot}:seen:" + hex.EncodeToString(sum[:])
+	dedup := r.prefix + "{hot}:seen:v2:" + hex.EncodeToString(sum[:])
 	bucket := r.minuteKey(minute)
 	union := r.unionKey(current)
 	expiry := (minute+61)*60000 - now.UnixMilli()
 	if expiry <= 0 {
 		return nil
 	}
-	return heatScript.Run(ctx, r.client, []string{dedup, bucket, union}, domain.HeatDelta(e), scoreMember(e.Data.VideoID), expiry, (2 * time.Hour).Milliseconds()).Err()
+	return heatScript.Run(ctx, r.client, []string{dedup, bucket, union}, heatUnits(domain.HeatDelta(e)), scoreMember(e.Data.VideoID), expiry, (2 * time.Hour).Milliseconds()).Err()
 }
 func (r *RedisCache) minuteKey(minute int64) string {
-	return r.prefix + "{hot}:minute:" + strconv.FormatInt(minute, 10)
+	return r.prefix + "{hot}:minute:v2:" + strconv.FormatInt(minute, 10)
 }
 func (r *RedisCache) unionKey(minute int64) string {
-	return r.prefix + "{hot}:window:" + strconv.FormatInt(minute, 10)
+	return r.prefix + "{hot}:window:v2:" + strconv.FormatInt(minute, 10)
 }
 func scoreMember(id int64) string { return fmt.Sprintf("%020d", id) }
 
@@ -143,7 +143,7 @@ func (r *RedisCache) Aggregate(ctx context.Context, key string, buckets map[int6
 			pipe.Del(ctx, temp)
 			members := make([]redis.Z, 0, len(rows))
 			for _, row := range rows {
-				members = append(members, redis.Z{Score: row.Score, Member: scoreMember(row.VideoID)})
+				members = append(members, redis.Z{Score: float64(heatUnits(row.Score)), Member: scoreMember(row.VideoID)})
 			}
 			if len(members) == 0 {
 				pipe.Del(ctx, name)
@@ -168,7 +168,7 @@ func (r *RedisCache) Aggregate(ctx context.Context, key string, buckets map[int6
 	if err != nil {
 		return nil, err
 	}
-	totals := map[int64]float64{}
+	totals := map[int64]int64{}
 	for i := 0; i+1 < len(raw); i += 2 {
 		member, ok := raw[i].(string)
 		if !ok {
@@ -182,7 +182,7 @@ func (r *RedisCache) Aggregate(ctx context.Context, key string, buckets map[int6
 		if err != nil {
 			return nil, err
 		}
-		score, err := strconv.ParseFloat(scoreRaw, 64)
+		score, err := strconv.ParseInt(scoreRaw, 10, 64)
 		if err != nil {
 			return nil, err
 		}

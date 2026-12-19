@@ -116,21 +116,23 @@ async function uploadLimits(page, buffer) {
   }
 }
 
-// Keep ordinary HTTP live while blocking SSE on the recipient. One page of
-// new messages must arrive by polling; retry must then fetch the original row.
+// A local send receipt must not disguise a gap larger than a full page.
 async function messageRecovery(sender, recipient) {
   const inbox = recipient.page
   await inbox.route('**/api/v1/events', route => route.abort())
   await inbox.reload({ waitUntil: 'domcontentloaded' })
   await inbox.locator('.message-bubble').filter({ hasText: title }).waitFor()
-  for (let i = 1; i <= 30; i++) {
+  for (let i = 1; i <= 35; i++) {
     await delay(520) // respect the two messages per second limit
     const res = await sender.page.request.post('/api/v1/users/' + recipient.id + '/messages', {
       headers: { Origin: baseURL }, data: { body: 'offline-' + i, request_id: suffix + '-' + i },
     })
     assert.ok(res.ok(), 'message ' + i + ' returned ' + res.status())
   }
-  await inbox.getByRole('log').getByText('offline-30', { exact: true }).waitFor({ timeout: 65000 })
+  await inbox.fill('#message-draft', 'offline-reply')
+  await inbox.click('.message-compose button')
+  await inbox.getByRole('log').getByText('offline-reply', { exact: true }).waitFor()
+  await inbox.getByRole('log').getByText('offline-35', { exact: true }).waitFor({ timeout: 65000 })
   const cursors = []
   await inbox.route('**/api/v1/users/*/messages?*', route => {
     const before = new URL(route.request().url()).searchParams.get('before_id')
@@ -145,8 +147,52 @@ async function messageRecovery(sender, recipient) {
   await inbox.locator('.message-bubble').filter({ hasText: title }).waitFor()
   assert.equal(cursors.length, 2)
   assert.equal(cursors[0], cursors[1])
-  assert.equal(await inbox.locator('.message-bubble').count(), 31)
-  console.log('PASS SSE outage, 30 incoming messages and same-cursor history retry after HTTP 500')
+  assert.deepEqual(await inbox.locator('.message-bubble').allTextContents(),
+    [title, ...Array.from({ length: 35 }, (_, i) => 'offline-' + (i + 1)), 'offline-reply'])
+  console.log('PASS SSE outage, 35 incoming messages, local reply and same-cursor retry after HTTP 500')
+}
+
+async function changedCookie(page, authorID) {
+  await page.goto('/settings')
+  await page.locator('.session-current').waitFor()
+  await page.fill('.settings-grid [autocomplete=nickname]', 'stale-draft')
+  // Change the shared cookie without navigating the page holding the draft.
+  const login = await page.request.post('/api/v1/auth/login', {
+    headers: { Origin: baseURL }, data: { username: 'author' + suffix, password: 'Only-test-' + suffix },
+  })
+  assert.equal((await login.json()).user.id, authorID)
+  const patch = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/api/v1/me'))
+  await page.getByRole('button', { name: '保存资料' }).click()
+  const conflict = await patch
+  assert.equal(conflict.status(), 409)
+  assert.equal((await conflict.json()).error.code, 'session_changed')
+  await page.locator('.account-trigger[aria-label="用户菜单：author"]').waitFor()
+  const me = await (await page.request.get('/api/v1/me')).json()
+  assert.equal(me.id, authorID)
+  assert.equal(me.display_name, 'author')
+  console.log('PASS shared cookie changed, stale draft refused and current account refreshed')
+}
+
+async function switchedConversation(page, peerID) {
+  await page.goto('/messages/' + peerID)
+  await page.locator('.message-bubble').first().waitFor()
+  await page.fill('#message-draft', 'previous-account-draft')
+  const headers = { Origin: baseURL }
+  const data = { username: 'other' + suffix, password: 'Only-test-' + suffix }
+  const account = await page.request.post('/api/v1/auth/register', { headers, data: { ...data, display_name: 'other' } })
+  assert.equal(account.status(), 201)
+  const login = await page.request.post('/api/v1/auth/login', { headers, data })
+  const userID = String((await login.json()).user.id)
+  const unexpected = []
+  page.on('request', req => {
+    if (req.headers()['x-strata-user'] === userID && req.url().includes('/users/' + peerID + '/')) unexpected.push(req.url())
+  })
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.waitForURL('**/messages')
+  await page.locator('.account-trigger[aria-label="用户菜单：other"]').waitFor()
+  assert.equal(await page.locator('#message-draft').count(), 0)
+  assert.deepEqual(unexpected, [])
+  console.log('PASS account switch returned to contacts without opening the old peer')
 }
 
 async function watch(page, id, width, height, latency) {
@@ -227,6 +273,8 @@ try {
   await page.getByRole('heading', { name: title }).waitFor()
   console.log('PASS feed network failure and retry')
   await uploadLimits(author.page, buffer)
+  await changedCookie(page, author.id)
+  await switchedConversation(page, reader.id)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

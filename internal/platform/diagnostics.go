@@ -134,7 +134,7 @@ func (m *Metrics) ObserveCache(category, operation, outcome string, count int) {
 // query per missed key. It intentionally does not claim to count all SQL calls.
 func (m *Metrics) ObserveSourceRead(category string, elapsed time.Duration, err error) {
 	switch category {
-	case "index", "author", "count", "content", "reactions", "hot_rebuild":
+	case "index", "author", "count", "content", "reactions", "hot_rebuild", "recommendation", "search":
 	default:
 		return
 	}

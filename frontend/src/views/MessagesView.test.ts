@@ -9,14 +9,15 @@ import MessagesView from './MessagesView.vue'
 import type { DirectMessage } from '../types'
 
 vi.mock('../api', async importOriginal => ({ ...await importOriginal<typeof import('../api')>(), api: vi.fn() }))
-vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }) }))
+const replace = vi.fn()
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn(), replace }) }))
 const route = reactive({ params: { id: '8' } })
 let pinia: ReturnType<typeof createPinia>
 const receipt: DirectMessage = { id: 42, sender_id: 7, recipient_id: 8, body: '你好，分享一段新灵感。', created_at: 1, read: false }
 beforeEach(() => {
   pinia = createPinia(); setActivePinia(pinia)
   useAuthStore().setUser({ id: 7, username: 'owner', display_name: '本人', bio: '', role: 'user', created_at: 1 })
-  route.params.id = '8'; vi.mocked(api).mockReset()
+  route.params.id = '8'; vi.mocked(api).mockReset(); replace.mockReset()
 })
 function response(path: string): unknown {
   if (path.endsWith('/profile')) return { user: { id: Number(path.split('/')[2]), username: 'peer', display_name: '对方', bio: '', role: 'user', created_at: 1 } }
@@ -24,6 +25,82 @@ function response(path: string): unknown {
   return { items: [], has_more: false, next_before_id: 0 }
 }
 const render = () => mount(MessagesView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
+
+it('returns to contacts on account switch without opening the previous peer for the new user', async () => {
+  vi.mocked(api).mockImplementation(async path => response(path) as never)
+  const wrapper = render(); await flushPromises()
+  await wrapper.get('textarea').setValue('上一账号草稿')
+  vi.mocked(api).mockClear()
+  const auth = useAuthStore()
+  auth.setUser({ ...auth.user!, id: 12 })
+  await flushPromises()
+  useActivityStore().messageVersion++; await flushPromises()
+  expect(replace).toHaveBeenCalledWith('/messages')
+  expect(vi.mocked(api).mock.calls.some(([path]) => path.startsWith('/users/8/'))).toBe(false)
+  expect(wrapper.get('textarea').element.value).toBe('')
+  wrapper.unmount()
+})
+
+it('does not mistake a send receipt for the GET overlap after missing 35 live messages', async () => {
+  const missed = Array.from({ length: 35 }, (_, i) => ({ ...receipt, sender_id: 8, recipient_id: 7, id: 100 + i * 11, body: '消息' + i }))
+  const sent = { ...receipt, id: 900, body: '新回执' }
+  let history = [receipt]
+  vi.mocked(api).mockImplementation(async path => {
+    if (path.endsWith('/messages')) return sent as never
+    if (!path.includes('/messages?')) return response(path) as never
+    const before = Number(path.split('before_id=')[1]) || Infinity
+    const rows = history.filter(row => row.id < before).reverse()
+    return { items: rows.slice(0, 30), has_more: rows.length > 30, next_before_id: rows[29]?.id } as never
+  })
+  const wrapper = render(); await flushPromises()
+  history = [receipt, ...missed, sent]
+  await wrapper.get('textarea').setValue(sent.body); await wrapper.get('form').trigger('submit'); await flushPromises()
+  useActivityStore().messageVersion++; await flushPromises()
+  await wrapper.get('.older-messages').trigger('click'); await flushPromises()
+  expect(wrapper.findAll('.message-bubble').map(row => row.text())).toEqual(history.map(item => item.body))
+  wrapper.unmount()
+})
+
+it('keeps a newer send receipt when an older initial snapshot arrives later', async () => {
+  let finish!: (page: unknown) => void
+  vi.mocked(api).mockImplementation(async path => {
+    if (path.endsWith('/messages')) return receipt as never
+    if (path.includes('/messages?')) return new Promise(resolve => { finish = resolve })
+    return response(path) as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.get('textarea').setValue(receipt.body); await wrapper.get('form').trigger('submit'); await flushPromises()
+  finish({ items: [{ ...receipt, id: 1, body: '先前' }], has_more: false }); await flushPromises()
+  expect(wrapper.findAll('.message-bubble').map(row => row.text())).toEqual(['先前', receipt.body])
+  wrapper.unmount()
+})
+
+it('finishes conversation pagination before one trailing refresh that updates older unread counts', async () => {
+  const contact = (id: number, unread_count = 0) => ({ peer: { id, username: 'peer' + id }, last_message: receipt, unread_count })
+  let finish!: () => void, reads = 0
+  let signal: AbortSignal | null | undefined
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (!path.includes('conversations')) return response(path) as never
+    reads++
+    if (path.includes('cursor=')) {
+      signal = options?.signal
+      await new Promise<void>(resolve => { finish = resolve })
+      return { items: [contact(9, 2)], has_more: false } as never
+    }
+    if (reads === 1) return { items: [contact(8)], has_more: true, next_cursor: '42' } as never
+    return { items: [contact(8), contact(9)], has_more: false } as never
+  })
+  const wrapper = render(); await flushPromises()
+  await wrapper.get('.conversation-list .load-more').trigger('click')
+  for (let i = 0; i < 3; i++) { useActivityStore().messageVersion++; await flushPromises() }
+  expect(signal?.aborted).toBe(false)
+  expect(reads).toBe(2)
+  finish(); await flushPromises()
+  expect(reads).toBe(3)
+  expect(wrapper.findAll('.conversation-item')).toHaveLength(2)
+  expect(wrapper.find('.badge').exists()).toBe(false)
+  wrapper.unmount()
+})
 
 it('retries the failed history cursor even after a realtime refresh', async () => {
   const history: string[] = []

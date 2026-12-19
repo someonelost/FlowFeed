@@ -6,33 +6,32 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"strata/internal/domain"
 	"strata/internal/platform"
-	driver "github.com/go-sql-driver/mysql"
+	"strata/internal/testdb"
 )
 
-// STRATA_TEST_DSN must point to an existing dedicated database whose name
-// contains "test". These tests delete every STRATA table row in that database.
+// These tests delete every STRATA table row in the dedicated fixture database.
 func integrationStore(t *testing.T) *Store {
 	t.Helper()
-	dsn := os.Getenv("STRATA_TEST_DSN")
+	return fixtureStore(t, "STRATA_TEST_DSN", "storage")
+}
+
+func fixtureStore(t *testing.T, key, suite string) *Store {
+	t.Helper()
+	dsn := os.Getenv(key)
 	if dsn == "" {
-		t.Skip("set STRATA_TEST_DSN for real MySQL integration; no database was contacted")
+		t.Skipf("set %s for real MySQL integration; no database was contacted", key)
 	}
-	cfg, err := driver.ParseDSN(dsn)
+	dsn, err := testdb.ResetDSN(dsn, suite)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.ToLower(cfg.DBName), "test") {
-		t.Fatal("refusing non-test database: name must contain 'test'")
-	}
-	cfg.MultiStatements = false
-	db, err := sql.Open("mysql", cfg.FormatDSN())
+	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

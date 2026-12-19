@@ -5,12 +5,13 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { errorMessage, isAbort } from '../api'
 import { useAuthStore } from '../stores/auth'
 import { useUIStore } from '../stores/ui'
-import { useUpload, validateUploadFile } from '../composables/useUpload'
+import { useUpload, validateUploadFile, type UploadSession } from '../composables/useUpload'
 
 const auth = useAuthStore(), ui = useUIStore(), router = useRouter(), task = useUpload()
 const title = ref(''), description = ref(''), video = ref<File>(), cover = ref<File>(), inputError = ref('')
 const videoInput = ref<HTMLInputElement>(), coverInput = ref<HTMLInputElement>()
 const removing = ref('')
+const publishedPath = ref('')
 const preview = ref(''), poster = ref('')
 watch([video, cover], ([clip, image], _, onCleanup) => {
   preview.value = clip ? URL.createObjectURL(clip) : ''
@@ -21,7 +22,13 @@ watch([video, cover], ([clip, image], _, onCleanup) => {
   })
 })
 onMounted(() => { void task.refreshActive() })
-watch(() => auth.epoch, () => { video.value = undefined; cover.value = undefined; title.value = ''; description.value = ''; inputError.value = ''; removing.value = ''; if (videoInput.value) videoInput.value.value = ''; if (coverInput.value) coverInput.value.value = ''; void task.refreshActive() })
+watch(() => auth.epoch, () => {
+  publishedPath.value = ''; video.value = undefined; cover.value = undefined
+  title.value = ''; description.value = ''; inputError.value = ''; removing.value = ''
+  if (videoInput.value) videoInput.value.value = ''
+  if (coverInput.value) coverInput.value.value = ''
+  void task.refreshActive()
+})
 onBeforeRouteLeave(() => {
   if (task.busy.value && !confirm('上传尚未完成。离开后可重新选择同一文件继续，是否离开？')) return false
   task.pause()
@@ -44,21 +51,35 @@ function choose(event: Event, kind: 'video' | 'cover'): void {
 }
 
 async function submit(): Promise<void> {
-  if (!auth.requireUser() || task.busy.value) return
+  if (!auth.requireUser() || task.busy.value || publishedPath.value) return
   inputError.value = ''
   if (!video.value) { inputError.value = '请选择视频文件。'; return }
+  const epoch = auth.epoch
   try {
     const result = await task.publish({ video: video.value, cover: cover.value, title: title.value, description: description.value })
+    if (epoch !== auth.epoch) return
+    publishedPath.value = result.status === 'deleted' ? `/users/${auth.user?.id}` : `/?video=${result.id}`
     ui.toast(result.status === 'deleted' ? '此发布操作对应的原作品已删除，没有重复创建。' : '作品发布成功。')
-    await router.push(result.status === 'deleted' ? `/users/${auth.user?.id}` : `/?video=${result.id}`)
-  } catch (cause) { if (!isAbort(cause)) inputError.value = errorMessage(cause) }
+  } catch (cause) {
+    if (epoch === auth.epoch && !isAbort(cause)) inputError.value = errorMessage(cause)
+    return
+  }
+  await openPublished()
 }
 
-async function discard(id: string): Promise<void> {
+async function openPublished(): Promise<void> {
+  const path = publishedPath.value, epoch = auth.epoch
+  if (!path) return
+  try { if (!await router.push(path)) return }
+  catch { /* A rejected navigation and a cancelled one both leave the receipt valid. */ }
+  if (auth.epoch === epoch) inputError.value = '发布结果已确认，页面跳转失败。请重新打开，无需重复发布。'
+}
+
+async function discard(session: UploadSession): Promise<void> {
   if (!confirm('取消这个尚未完成的上传？已发布的作品和媒体不会删除。')) return
   const epoch = auth.epoch
-  removing.value = id
-  try { await task.discard(id); if (epoch === auth.epoch) ui.toast('未完成上传已取消。') }
+  removing.value = session.id
+  try { await task.discard(session); if (epoch === auth.epoch) ui.toast('待完成任务已清理，已发布的媒体已保留。') }
   catch (cause) { if (epoch === auth.epoch) ui.toast(errorMessage(cause)) }
   finally { if (epoch === auth.epoch) removing.value = '' }
 }
@@ -76,7 +97,7 @@ async function discard(id: string): Promise<void> {
     </div>
 
     <form v-else class="upload-layout" novalidate @submit.prevent="submit">
-      <fieldset :disabled="task.busy.value" class="upload-fields">
+      <fieldset :disabled="task.busy.value || !!publishedPath" class="upload-fields">
         <label class="file-drop">
           <Icon name="ImagePlay" />选择视频 <span class="muted">MP4 / WebM · 最大 128 MB</span>
           <input ref="videoInput" type="file" accept="video/mp4,video/webm" @change="choose($event, 'video')">
@@ -111,7 +132,8 @@ async function discard(id: string): Promise<void> {
         </template>
         <p v-if="inputError || task.error.value" class="form-error" role="alert">{{ inputError || task.error.value }}</p>
         <div class="upload-actions">
-          <button class="button primary" :disabled="task.busy.value" type="submit">
+          <button v-if="publishedPath" class="button primary" type="button" @click="openPublished">打开发布结果</button>
+          <button v-else class="button primary" :disabled="task.busy.value" type="submit">
             {{ task.busy.value ? '处理中…' : task.phase.value === 'error' || task.phase.value === 'paused' ? '继续上传并发布' : '上传并发布' }}
           </button>
           <button v-if="task.canPause.value" class="button ghost" type="button" @click="task.pause">暂停上传</button>
@@ -137,7 +159,7 @@ async function discard(id: string): Promise<void> {
             {{ new Date(session.expires_at).toLocaleString('zh-CN') }} 前有效
           </p>
         </div>
-        <button class="button ghost" :disabled="task.busy.value || !!removing" @click="discard(session.id)">
+        <button class="button ghost" :disabled="task.busy.value || !!removing" @click="discard(session)">
           {{ removing === session.id ? '正在取消…' : '取消任务' }}
         </button>
       </article>

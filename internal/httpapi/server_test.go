@@ -136,6 +136,38 @@ func (*httpMedia) RemoveMedia(int64, string) error                  { return nil
 func (*httpMedia) ExistingMedia() ([]domain.MediaAsset, error)      { return nil, nil }
 func (*httpMedia) ServeHTTP(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
 
+func TestStaleTabCannotOperateOnDifferentCookieAccount(t *testing.T) {
+	s, h, repo, session := testServer(t)
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/v1/me"},
+		{"DELETE", "/api/v1/videos/42"},
+		{"POST", "/api/v1/auth/logout"},
+	} {
+		req := httptest.NewRequest(tc.method, "http://example.com"+tc.path, nil)
+		req.AddCookie(&http.Cookie{Name: "strata_session", Value: session})
+		req.Header.Set("Origin", "http://example.com")
+		req.Header.Set("X-Strata-User", "8")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "session_changed") || w.Header().Get("Set-Cookie") != "" {
+			t.Fatalf("%s returned %d %s", tc.path, w.Code, w.Body)
+		}
+	}
+	if repo.deletedVideo != [2]int64{} || len(repo.sessions) != 1 {
+		t.Fatal("stale tab changed the current account")
+	}
+	r := httptest.NewRequest("GET", "/api/v1/feed", nil)
+	r.AddCookie(&http.Cookie{Name: "strata_session", Value: session})
+	r.Header.Set("X-Strata-User", "8")
+	if _, err := s.viewer(r); !errors.Is(err, errSessionChanged) {
+		t.Fatalf("personalized public read crossed account boundary: %v", err)
+	}
+	r.Header.Set("X-Strata-User", "7")
+	if id, err := s.viewer(r); err != nil || id != 7 {
+		t.Fatalf("matching account refused: %d %v", id, err)
+	}
+}
+
 func testServer(t *testing.T) (*Server, http.Handler, *httpRepository, string) {
 	t.Helper()
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)

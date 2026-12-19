@@ -32,7 +32,7 @@ func (e *Engine) Hot(ctx context.Context, viewer int64, raw string, limit int) (
 	if raw == "" {
 		snap, err = read.newHotSnapshot(ctx)
 	} else {
-		if err = decodeOpaque(raw, &cursor); err != nil || cursor.Version != 1 || len(cursor.Snapshot) != 22 || cursor.Position < 0 || cursor.Position > hotMaximum {
+		if err = decodeOpaque(raw, &cursor); err != nil || cursor.Version != 1 || len(cursor.Snapshot) != 22 || cursor.Position <= 0 || cursor.Position >= hotMaximum {
 			return domain.Page{}, fmt.Errorf("%w: malformed hot cursor", domain.ErrInvalid)
 		}
 		snap, err = read.hotSnapshot(ctx, cursor.Snapshot)
@@ -48,7 +48,7 @@ func (e *Engine) Hot(ctx context.Context, viewer int64, raw string, limit int) (
 
 func (e *pageRead) newHotSnapshot(ctx context.Context) (hotSnapshot, error) {
 	minute := e.cfg.Now().UnixMilli() / 60000
-	key := "hot:active:v3:" + strconv.FormatInt(minute, 10)
+	key := "hot:active:v4:" + strconv.FormatInt(minute, 10)
 	// Reuse a bounded result; only a missing/unready Redis projection triggers
 	// a durable window snapshot, rather than duplicating SQL and Redis ranking.
 	raw, err := e.localHotResult(ctx, key, func() ([]byte, error) {

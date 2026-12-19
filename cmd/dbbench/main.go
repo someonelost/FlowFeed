@@ -9,12 +9,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"strata/internal/platform"
-	driver "github.com/go-sql-driver/mysql"
+	"strata/internal/testdb"
 )
 
 func main() {
@@ -22,17 +23,23 @@ func main() {
 	dsn := flag.String("dsn", "", "required local test database DSN")
 	out := flag.String("out", "data/dbbench.json", "report path")
 	flag.Parse()
-	if *rows < 1000 || *rows > 1000000 {
-		die(fmt.Errorf("invalid rows"))
+	if flag.NArg() != 0 || *rows < 1000 || *rows > 1000000 || *out == "" {
+		die(fmt.Errorf("invalid arguments"))
 	}
-	cfg, err := driver.ParseDSN(*dsn)
+	cfg, err := testdb.Parse(*dsn, "storage")
 	check(err)
-	if !strings.Contains(cfg.DBName, "test") || !strings.HasPrefix(cfg.Addr, "127.0.0.1:") {
-		die(fmt.Errorf("requires explicit local database name containing test"))
+	if !strings.HasPrefix(cfg.Addr, "127.0.0.1:") {
+		die(fmt.Errorf("requires explicit local test database"))
+	}
+	check(os.MkdirAll(filepath.Dir(*out), 0700))
+	if info, err := os.Stat(*out); err == nil && !info.Mode().IsRegular() {
+		die(fmt.Errorf("output must be a regular file"))
+	} else if err != nil && !os.IsNotExist(err) {
+		die(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	db, err := sql.Open("mysql", *dsn)
+	db, err := sql.Open("mysql", cfg.FormatDSN())
 	check(err)
 	defer db.Close()
 	check(platform.Migrate(ctx, db))

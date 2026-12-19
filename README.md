@@ -27,6 +27,7 @@ go mod download
 
 ```powershell
 node scripts/build.mjs --goos linux --goarch amd64 --output-dir bin/runtime-v2
+node scripts/strata.mjs verify-local
 docker compose --profile app build
 docker compose up -d --wait mysql redis rabbitmq kafka
 docker compose --profile app run --rm --no-deps api migrate
@@ -58,7 +59,15 @@ go vet ./...
 
 修改前端后用统一构建命令更新 `web/dist` 与二进制。依赖缓存准备完成后，统一脚本可以离线编译前端和 Go，镜像构建仍需访问软件源或相应缓存。没有配置专用测试服务时，依赖真实中间件的 Go 用例会跳过。
 
-[GitHub Actions](.github/workflows/go.yml) 在临时 MySQL、Redis、RabbitMQ、Kafka 中运行竞态检测、双账号浏览器验收和 HTTP 冒烟。集成用例会创建主题、队列及业务数据。请勿将 `STRATA_TEST_*` 或冒烟工具指向日常使用的实例。
+[GitHub Actions](.github/workflows/go.yml) 在临时 MySQL、Redis、RabbitMQ、Kafka 中运行竞态检测、多账号浏览器验收和 HTTP 冒烟。集成用例会创建主题、队列及业务数据。请勿将 `STRATA_TEST_*` 或冒烟工具指向日常使用的实例。
+
+MySQL 集成测试会清空表，迁移测试还会删表。仅在一次性测试环境中为测试进程设置 `STRATA_TEST_RESET=1`。使用三个独立库，库名必须以 `_test` 结尾且与 `MYSQL_DSN` 中的库名不同。未指定对应 DSN 时跳过该组测试。指定了 DSN 却未授权重置时会在连接前拒绝执行。
+
+| 变量 | 推荐库名 | 用途 |
+|---|---|---|
+| `STRATA_TEST_DSN` | `strata_test` | 仓储集成，不含 migration 和 retention |
+| `STRATA_MIGRATION_TEST_DSN` | `strata_migration_ci_test` | 迁移测试，包含 migration |
+| `STRATA_RETENTION_TEST_DSN` | `strata_retention_ci_test` | 保留策略测试，包含 retention |
 
 完成 Linux 运行包构建后，将 `STRATA_CHROMIUM` 设为本地 Chrome 或 Chromium 可执行文件的完整路径，运行 `node scripts/acceptance.mjs`。脚本创建独立的 Compose 项目和随机回环端口，结束时清理本轮容器、卷、网络及临时镜像。日常 8080 端口不能用作测试目标。可选设置 `STRATA_MIXED_SECONDS=90` 追加混合读写验收。详见[本轮优化与复测报告](docs/optimization-review.md)和[隔离验收与实测记录](docs/acceptance.md)。
 

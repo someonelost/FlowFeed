@@ -11,7 +11,7 @@ services:
     ports: ["127.0.0.1:3306:3306"]
     volumes: ["mysql_data:/var/lib/mysql"]
     healthcheck:
-      test: [CMD-SHELL, "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1"']
       interval: 5s
       timeout: 3s
       retries: 30

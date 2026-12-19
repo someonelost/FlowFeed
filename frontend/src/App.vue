@@ -36,7 +36,11 @@ function submitSearch(): void {
   void router.push({ name: 'search', query: { q } })
 }
 function outside(event: PointerEvent): void { if (!accountControl.value?.contains(event.target as Node)) menuOpen.value = false }
-function visibility(): void { if (document.hidden) activity.stop(); else activity.start() }
+let mounted = false
+function visibility(): void {
+  if (document.hidden) activity.stop()
+  else void auth.ensure(true).then(() => { if (mounted) activity.start() })
+}
 async function openMenu(last = false): Promise<void> {
   menuOpen.value = true; await nextTick()
   const items = menu.value?.querySelectorAll<HTMLElement>('a,button')
@@ -60,11 +64,13 @@ async function logout(): Promise<void> {
   finally { loggingOut.value = false }
 }
 onMounted(() => {
+  mounted = true
   document.addEventListener('pointerdown', outside)
   document.addEventListener('visibilitychange', visibility)
-  void auth.ensure().then(() => activity.start())
+  void auth.ensure().then(() => { if (mounted) activity.start() })
 })
 onBeforeUnmount(() => {
+  mounted = false
   stopRouteRecovery()
   activity.stop(); document.removeEventListener('pointerdown', outside); document.removeEventListener('visibilitychange', visibility)
 })

@@ -3,6 +3,8 @@ package feed
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strata/internal/domain"
 	"testing"
 	"time"
@@ -48,6 +50,36 @@ func (c *projectionCacheSpy) ReplaceProjection(_ context.Context, s domain.HeatS
 	return nil
 }
 func (c *projectionCacheSpy) ApplyProjection(context.Context, domain.HeatUpdate) error { return nil }
+
+func fractionalBuckets(minute int64) map[int64][]domain.Score {
+	return map[int64][]domain.Score{
+		minute:     {{VideoID: 1, Score: .2}, {VideoID: 2, Score: .6}, {VideoID: 3, Score: .2}},
+		minute - 1: {{VideoID: 1, Score: .4}, {VideoID: 3, Score: .4}},
+		minute - 2: {{VideoID: 3, Score: -.6}},
+	}
+}
+
+func TestHotRebuildRanksExactFifths(t *testing.T) {
+	r := &projectionRepoSpy{testRepo: &testRepo{hot: fractionalBuckets(100)}, minute: 100}
+	rows, err := New(r, nil, Config{}).read().hotScores(t.Context(), 100)
+	want := []domain.Score{{VideoID: 2, Score: .6}, {VideoID: 1, Score: .6}}
+	if err != nil || !slices.Equal(rows, want) {
+		t.Fatalf("got %v, err=%v, want %v", rows, err, want)
+	}
+}
+
+func checkFractionalAggregate(t *testing.T, cache Cache, minute int64) {
+	t.Helper()
+	rows, err := cache.Aggregate(t.Context(), fmt.Sprintf("hot:window:%d", minute), fractionalBuckets(minute), time.Second)
+	want := []domain.Score{{VideoID: 2, Score: .6}, {VideoID: 1, Score: .6}}
+	if err != nil || !slices.Equal(rows, want) {
+		t.Fatalf("got %v, err=%v, want %v", rows, err, want)
+	}
+}
+
+func TestMemoryAggregateRanksExactFifths(t *testing.T) {
+	checkFractionalAggregate(t, NewMemoryCache(), 100)
+}
 
 func TestProjectionHealthyReadAvoidsSQLAggregation(t *testing.T) {
 	now := time.Now().Truncate(time.Minute)

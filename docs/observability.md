@@ -16,7 +16,7 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 
 - [Compose](../compose.yaml)：镜像、端口、环境变量和卷。
 - [prometheus.yml](../deploy/observability/prometheus.yml)：5 秒抓取、15 秒规则评估。
-- [alerts.yml](../deploy/observability/alerts.yml)：9 条告警规则。
+- [alerts.yml](../deploy/observability/alerts.yml) 中配置了 13 条告警规则。
 - [看板 JSON](../deploy/observability/grafana/dashboards/strata.json)：33 个面板。
 - [数据源](../deploy/observability/grafana/provisioning/datasources/prometheus.yml) 与 [看板 provisioning](../deploy/observability/grafana/provisioning/dashboards/strata.yml)：固定 Prometheus 数据源，文件维护看板；不在 UI 编辑。
 
@@ -52,6 +52,8 @@ Prometheus 仅绑定 `127.0.0.1:9090`；Grafana 仅绑定 `127.0.0.1:3000`。Gra
 | 消费与推荐 | Worker 完成时的事件年龄 P95，推荐达标观看率与净互动率 |
 
 这是 **33 个面板的一套看板**。后台处理速率与真实积压分别展示；broker 数据通过已有驱动与管理 API 采样，没有新增 exporter 镜像。Feed 回源指标只覆盖实际接入的读取批次，不是整个应用 SQL QPS；尚未接入全量 SQL 追踪或分布式链路追踪。
+
+Feed 回源标签 `recommendation` 表示实际执行的推荐候选读取，访客命中缓存及快照续页不会重复计数。`search` 按实际搜索窗口计数，一个窗口可能涉及多条 SQL。
 
 ## 告警规则
 

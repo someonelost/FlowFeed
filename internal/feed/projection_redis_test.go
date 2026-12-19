@@ -78,6 +78,41 @@ func TestRedisProjectionRecoversEvictionAndRejectsStaleSnapshotIntegration(t *te
 	}
 }
 
+func TestRedisProjectionRanksExactFifthsBeforeTopKIntegration(t *testing.T) {
+	ctx, c, minute := projectionRedis(t)
+	// Two split scores can displace ID 3 even with ZREVRANGE's extra row.
+	buckets := map[int64][]domain.Score{
+		minute:     {{VideoID: 1, Score: .2}, {VideoID: 2, Score: .2}, {VideoID: 3, Score: .6}},
+		minute - 1: {{VideoID: 1, Score: .4}, {VideoID: 2, Score: .4}},
+	}
+	for i := range hotMaximum - 1 {
+		buckets[minute] = append(buckets[minute], domain.Score{VideoID: int64(i + 5), Score: 1})
+	}
+	if err := c.ReplaceProjection(ctx, domain.HeatSnapshot{Version: 1, Minute: minute, Buckets: buckets}); err != nil {
+		t.Fatal(err)
+	}
+	checkLast := func(version, wantID int64) {
+		t.Helper()
+		rows, err := c.ProjectedScores(ctx, version, minute, time.Second)
+		if err != nil || len(rows) != hotMaximum {
+			t.Fatal(len(rows), err)
+		}
+		if last := rows[hotMaximum-1]; last.VideoID != wantID || last.Score != .6 {
+			t.Fatalf("version %d last row %+v", version, last)
+		}
+	}
+	checkLast(1, 3)
+	if err := c.ApplyProjection(ctx, domain.HeatUpdate{Version: 2, Minute: minute, VideoID: 4, Score: .6}); err != nil {
+		t.Fatal(err)
+	}
+	checkLast(2, 4)
+}
+
+func TestRedisAggregateRanksExactFifthsIntegration(t *testing.T) {
+	_, c, minute := projectionRedis(t)
+	checkFractionalAggregate(t, c, minute)
+}
+
 func TestRedisProjectionGapAndAbsoluteDuplicateIntegration(t *testing.T) {
 	ctx, c, minute := projectionRedis(t)
 	snap := domain.HeatSnapshot{Version: 10, Minute: minute, Buckets: map[int64][]domain.Score{minute: {{VideoID: 1, Score: 1}}}}

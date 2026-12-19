@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, createReadStream, mkdirSync, mkdtempSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, createReadStream, mkdirSync, mkdtempSync, openSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { goSnapshot, verifyWeb } from './build.mjs'
+import { verifyRuntime } from './build.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const apps = ['api', 'dispatcher', 'worker', 'consumer']
@@ -13,17 +13,12 @@ const compose = (...args) => docker('compose', '--profile', 'app', '--profile', 
 const sha = data => createHash('sha256').update(data).digest('hex')
 
 export async function verify(compose, base) {
-  const web = verifyWeb(root)
-  const raw = readFileSync(path.join(root, 'bin/runtime-v2/build-manifest.json'))
-  const build = JSON.parse(raw)
-  if (goSnapshot(root).sha256 !== build.goSource.sha256 ||
-      sha(readFileSync(path.join(root, 'web/dist/build-manifest.json'))) !== build.frontendManifestSha256) {
-    throw Error('源码与运行包不一致，请先 build')
-  }
+  const { web, binaries, manifestHash } = verifyRuntime(root)
   for (const name of apps) {
-    const sums = compose('exec', '-T', name, 'sha256sum', '/usr/local/bin/' + name, '/usr/local/share/strata/build-manifest.json')
+    const commands = name === 'api' ? [name, 'migrate', 'maintenance', 'replay'] : [name]
+    const sums = compose('exec', '-T', name, 'sha256sum', ...commands.map(cmd => '/usr/local/bin/' + cmd), '/usr/local/share/strata/build-manifest.json')
       .split(/\r?\n/).map(line => line.split(' ')[0])
-    if (sums[0] !== build.binaries.find(b => b.path === name)?.sha256 || sums[1] !== sha(raw)) {
+    if (sums.at(-1) !== manifestHash || commands.some((cmd, i) => sums[i] !== binaries.find(b => b.path === cmd).sha256)) {
       throw Error(name + ' 进程所在镜像与本地运行包不一致')
     }
   }
@@ -46,7 +41,6 @@ export async function backup(compose, parent) {
   const ids = [...apps, 'mysql'].map(service => compose('ps', '-q', service))
   if (!ids.every(id => /^[a-f0-9]{12,64}$/.test(id))) throw Error('请先启动所有应用与 MySQL')
   const mysql = ids.pop()
-  const image = docker('inspect', '-f', '{{.Image}}', ids[0])
   mkdirSync(parent, { recursive: true, mode: 0o700 })
   const dir = mkdtempSync(path.join(parent, new Date().toISOString().replaceAll(':', '-') + '-'))
   console.log('备份目录', dir)
@@ -54,8 +48,8 @@ export async function backup(compose, parent) {
     docker('stop', '-t', '30', ...ids)
     save(path.join(dir, 'strata.sql'), ['exec', mysql, 'sh', '-ec',
       'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysqldump -uroot --single-transaction --quick --hex-blob --no-tablespaces --set-gtid-purged=OFF --routines --events --triggers "$MYSQL_DATABASE"'])
-    save(path.join(dir, 'media.tar'), ['run', '--rm', '--pull', 'never', '--network', 'none', '--volumes-from', ids[0] + ':ro',
-      image, 'tar', 'cf', '-', '-C', '/data/media', '.'])
+    // Stream the stopped container's volume even if a rebuild replaced its image tag.
+    save(path.join(dir, 'media.tar'), ['cp', ids[0] + ':/data/media/.', '-'])
   } finally { docker('start', ...ids) }
   const lines = []
   for (const name of ['strata.sql', 'media.tar']) {
@@ -88,7 +82,8 @@ async function main(action) {
     case 'growth': return growth(compose)
     case 'backup': return backup(compose, path.join(homedir(), '.strata-backups'))
     case 'verify': return verify(compose, base)
-    default: throw Error('node scripts/strata.mjs start|stop|build|test|status|growth|backup|verify')
+    case 'verify-local': return console.log('PASS 本地运行包校验通过，命令数', verifyRuntime(root).binaries.length)
+    default: throw Error('node scripts/strata.mjs start|stop|build|test|status|growth|backup|verify|verify-local')
   }
 }
 

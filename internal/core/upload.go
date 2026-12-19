@@ -131,6 +131,17 @@ func (s *Service) PutUploadPart(ctx context.Context, actor int64, id string, num
 				break
 			}
 		}
+		// The rename may have succeeded while the SQL receipt is pending.
+		// A late retry must not recreate the private directory after merge.
+		if existing && len(u.Parts) == u.PartCount {
+			path, err := files.UploadResultPath(*u)
+			if err != nil {
+				return err
+			}
+			if files.Exists(actor, path) {
+				return domain.ErrConflict
+			}
+		}
 		var err error
 		part, err = files.WriteUploadPart(ctx, *u, number, digest, body)
 		if err != nil {
@@ -196,7 +207,7 @@ func (s *Service) CompleteUpload(ctx context.Context, actor int64, id string, fi
 	})
 }
 
-func (s *Service) CancelUpload(ctx context.Context, actor int64, id string, files domain.UploadFiles) error {
+func (s *Service) CancelUpload(ctx context.Context, actor int64, id string, expectedCreatedAt int64, files domain.UploadFiles) error {
 	if err := checkActor(actor); err != nil {
 		return err
 	}
@@ -208,7 +219,7 @@ func (s *Service) CancelUpload(ctx context.Context, actor int64, id string, file
 		return err
 	}
 	u, err := r.MutateUpload(ctx, actor, id, func(u *domain.Upload) error {
-		if u.Status == "completed" {
+		if u.Status == "completed" || (expectedCreatedAt != 0 && expectedCreatedAt != u.CreatedAt) {
 			return domain.ErrConflict
 		}
 		if u.Status != "cancelled" && u.Status != "expired" {
@@ -222,9 +233,6 @@ func (s *Service) CancelUpload(ctx context.Context, actor int64, id string, file
 	}
 	if u.Status != "cancelling" {
 		return nil
-	}
-	if err = files.RemoveUploadParts(ctx, u); err != nil {
-		return err
 	}
 	_, err = r.FinishUploadCleanup(ctx, actor, id, files)
 	return err
@@ -280,9 +288,6 @@ func cleanupUpload(ctx context.Context, r domain.UploadRepository, files domain.
 	}
 	if u.Status != "expiring" && u.Status != "cancelling" {
 		return false, nil
-	}
-	if err = files.RemoveUploadParts(step, u); err != nil {
-		return false, err
 	}
 	return r.FinishUploadCleanup(step, item.UserID, item.ID, files)
 }

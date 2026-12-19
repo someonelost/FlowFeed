@@ -4,14 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strata/internal/domain"
 	"fmt"
 	"io/fs"
+
+	"strata/internal/domain"
 )
 
 var _ domain.UploadRepository = (*Store)(nil)
 
 const uploadFields = "id,user_id,filename,kind,mime,size,sha256,chunk_size,part_count,status,media_path,created_at,expires_at"
+
+// Mirrors Local.UploadResultPath even when the receipt's media_path is empty.
+const uploadResultSQL = `CONCAT('/media/',u.user_id,'/upload-',u.id,
+	CASE u.mime WHEN 'video/mp4' THEN '.mp4' WHEN 'video/webm' THEN '.webm'
+	WHEN 'image/jpeg' THEN '.jpg' WHEN 'image/png' THEN '.png' WHEN 'image/webp' THEN '.webp' END)`
 
 func scanUpload(row scanner) (domain.Upload, error) {
 	var u domain.Upload
@@ -60,37 +66,63 @@ func (s *Store) CreateUpload(ctx context.Context, u domain.Upload, available fun
 		}
 		// Serialize admission; retries of the same file reuse a live
 		// session, so reconnects do not exhaust the in-flight quota.
-		existing, err := scanUpload(tx.QueryRowContext(ctx, "SELECT "+uploadFields+` FROM upload_sessions WHERE user_id=? AND sha256=? AND kind=? AND size=? AND mime=? AND (status='completed' OR (status='receiving' AND expires_at>?)) ORDER BY (status='completed') DESC,created_at DESC LIMIT 1 FOR UPDATE`, u.UserID, u.SHA256, u.Kind, u.Size, u.MIME, u.CreatedAt))
+		// Only a former completed upload has a matching released asset.
+		// A cancelled first attempt must never become a repair receipt.
+		existing, err := scanUpload(tx.QueryRowContext(ctx, "SELECT "+uploadFields+` FROM upload_sessions u
+			WHERE user_id=? AND sha256=? AND kind=? AND size=? AND mime=?
+			AND (status IN ('completed','receiving','cancelling','expiring') OR
+				(status IN ('cancelled','expired') AND EXISTS (
+					SELECT 1 FROM media_assets a WHERE a.path=`+uploadResultSQL+`
+					AND a.user_id=u.user_id AND a.size=u.size AND a.released_at<>0)))
+			ORDER BY (status='completed') DESC,(status IN ('cancelled','expired')),created_at DESC LIMIT 1 FOR UPDATE`,
+			u.UserID, u.SHA256, u.Kind, u.Size, u.MIME))
 		if err == nil {
-			if existing.Status == "completed" && !available(existing) {
+			switch existing.Status {
+			case "cancelling", "expiring":
+				return domain.ErrConflict
+			case "receiving":
+				if existing.ExpiresAt <= u.CreatedAt {
+					return domain.ErrUploadExpired
+				}
+			case "completed":
+				if available(existing) {
+					// Reuse starts a fresh publication grace period.
+					_, err = tx.ExecContext(ctx, "UPDATE media_assets SET created_at=GREATEST(created_at,?) WHERE path=? AND released_at=0", u.CreatedAt, existing.MediaPath)
+					if err != nil {
+						return err
+					}
+					break
+				}
+				fallthrough
+			case "cancelled", "expired":
 				if err := uploadQuota(ctx, tx, u.UserID); err != nil {
 					return err
 				}
-				active, err := activeMedia(ctx, tx, u.UserID, existing.MediaPath)
+				active, _, err := uploadAssetState(ctx, tx, existing, existing.MediaPath)
 				if err != nil {
 					return err
 				}
-				if !active {
+				if active {
+					if _, err := tx.ExecContext(ctx, `UPDATE media_assets SET released_at=? WHERE path=?`, u.CreatedAt, existing.MediaPath); err != nil {
+						return err
+					}
+				} else {
 					if err := reserveMedia(ctx, tx, u.UserID, u.Size, false); err != nil {
 						return err
 					}
 				}
-				if _, err := tx.ExecContext(ctx, `UPDATE media_assets SET released_at=? WHERE path=?`, u.CreatedAt, existing.MediaPath); err != nil {
-					return err
-				}
 				if _, err := tx.ExecContext(ctx, `DELETE FROM upload_parts WHERE upload_id=?`, existing.ID); err != nil {
 					return err
 				}
-				if _, err := tx.ExecContext(ctx, `UPDATE upload_sessions SET status='receiving',media_path='',expires_at=? WHERE id=?`, u.ExpiresAt, existing.ID); err != nil {
+				// Repairs keep the media path and ID. Give each attempt a distinct
+				// timestamp even if it is restarted within the same millisecond.
+				created := max(u.CreatedAt, existing.CreatedAt+1)
+				expires := created + (u.ExpiresAt - u.CreatedAt)
+				if _, err := tx.ExecContext(ctx, `UPDATE upload_sessions SET status='receiving',media_path='',created_at=?,expires_at=?,cleanup_retry_at=0 WHERE id=?`, created, expires, existing.ID); err != nil {
 					return err
 				}
-				existing.Status, existing.MediaPath, existing.ExpiresAt = "receiving", "", u.ExpiresAt
-			}
-			// Reusing a completed upload starts a fresh publication grace period.
-			if existing.Status == "completed" {
-				if _, err = tx.ExecContext(ctx, "UPDATE media_assets SET created_at=GREATEST(created_at,?) WHERE path=? AND released_at=0", u.CreatedAt, existing.MediaPath); err != nil {
-					return err
-				}
+				existing.Status, existing.MediaPath = "receiving", ""
+				existing.CreatedAt, existing.ExpiresAt = created, expires
 			}
 			existing.Parts, err = uploadParts(ctx, tx, existing.ID)
 			u = existing
@@ -145,31 +177,76 @@ func (s *Store) MutateUploadBudget(ctx context.Context, owner int64, id string, 
 	return s.mutateUpload(ctx, owner, id, true, func(_ *sql.Tx, u *domain.Upload) error { return fn(u) })
 }
 
+func uploadAssetState(ctx context.Context, tx *sql.Tx, u domain.Upload, path string) (active, released bool, err error) {
+	if path == "" {
+		return false, false, nil
+	}
+	var owner, size, releasedAt int64
+	err = tx.QueryRowContext(ctx, `SELECT user_id,size,released_at FROM media_assets WHERE path=?`, path).Scan(&owner, &size, &releasedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	if owner != u.UserID || size != u.Size {
+		return false, false, domain.ErrConflict
+	}
+	return releasedAt == 0, releasedAt != 0, nil
+}
+
 func (s *Store) FinishUploadCleanup(ctx context.Context, owner int64, id string, files domain.UploadFiles) (bool, error) {
-	changed := false
-	_, err := s.mutateUpload(ctx, owner, id, true, func(tx *sql.Tx, u *domain.Upload) error {
+	// Serialize private cleanup with a possible restart of this same repair.
+	// Reuse the completion replay check (including SHA-256) outside the budget lock.
+	var verified string
+	prepared, err := s.mutateUpload(ctx, owner, id, false, func(tx *sql.Tx, u *domain.Upload) error {
 		if u.Status != "cancelling" && u.Status != "expiring" {
+			return nil
+		}
+		if err := files.RemoveUploadParts(ctx, *u); err != nil {
+			return err
+		}
+		path, err := files.UploadResultPath(*u)
+		if err != nil || !files.Exists(owner, path) {
+			return err
+		}
+		_, repair, err := uploadAssetState(ctx, tx, *u, path)
+		if err != nil || !repair {
+			return err
+		}
+		verified, err = files.CompleteUpload(ctx, *u)
+		return err
+	})
+	if err != nil || (prepared.Status != "cancelling" && prepared.Status != "expiring") {
+		return false, err
+	}
+	changed := false
+	_, err = s.mutateUpload(ctx, owner, id, true, func(tx *sql.Tx, u *domain.Upload) error {
+		if u.CreatedAt != prepared.CreatedAt || (u.Status != "cancelling" && u.Status != "expiring") {
 			return nil
 		}
 		path, err := files.UploadResultPath(*u)
 		if err != nil {
 			return err
 		}
-		if _, err := files.MediaSize(owner, path); err == nil {
-			// A failed repair can point at previously published media. A
-			// reference or active ledger entry fences the file; keep the
-			// reservation and pending state for reconciliation.
+		if size, err := files.MediaSize(owner, path); err == nil {
+			active, repair, err := uploadAssetState(ctx, tx, *u, path)
+			if err != nil {
+				return err
+			}
+			if repair {
+				if verified != path || size != u.Size {
+					return domain.ErrConflict
+				}
+				u.Status, u.MediaPath = "completed", path
+				changed = true
+				return nil
+			}
 			protected, err := mediaIsReferenced(ctx, tx, path)
 			if err != nil {
 				return err
 			}
-			if !protected {
-				err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media_assets WHERE path=? AND (released_at=0 OR protected=TRUE))`, path).Scan(&protected)
-			}
-			if err != nil {
-				return err
-			}
-			if protected {
+			if active || protected {
 				return fmt.Errorf("%w: unfinished upload result is referenced or registered", domain.ErrConflict)
 			}
 			if err := files.RemoveMedia(owner, path); err != nil {

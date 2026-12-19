@@ -242,7 +242,7 @@ func (s *Store) HotScores(ctx context.Context, from, through int64, limit int) (
 		return nil, domain.ErrInvalid
 	}
 	// [from,through) are UTC minute starts, so 60 minute buckets stay 60 buckets.
-	rows, err := s.db.QueryContext(ctx, `SELECT h.video_id,SUM(h.score) AS total FROM heat_buckets h JOIN videos v ON v.id=h.video_id AND v.status='published' WHERE h.minute_ms>=? AND h.minute_ms<? GROUP BY h.video_id HAVING total>0 ORDER BY total DESC,h.video_id DESC LIMIT ?`, from, through, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT h.video_id,SUM(ROUND(h.score*5)) AS total FROM heat_buckets h JOIN videos v ON v.id=h.video_id AND v.status='published' WHERE h.minute_ms>=? AND h.minute_ms<? GROUP BY h.video_id HAVING total>0 ORDER BY total DESC,h.video_id DESC LIMIT ?`, from, through, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -253,6 +253,7 @@ func (s *Store) HotScores(ctx context.Context, from, through int64, limit int) (
 		if err = rows.Scan(&score.VideoID, &score.Score); err != nil {
 			return nil, err
 		}
+		score.Score /= 5
 		result = append(result, score)
 	}
 	return result, rows.Err()

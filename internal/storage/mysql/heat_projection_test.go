@@ -47,6 +47,42 @@ func TestIntegrationHeatVersionAndSnapshotAtomic(t *testing.T) {
 	}
 }
 
+func TestIntegrationHeatRanksExactFifthsBeforeCandidateLimit(t *testing.T) {
+	s := integrationStore(t)
+	ctx := t.Context()
+	author, _, first := fixtureUsersVideo(t, s)
+	// 99 higher scores leave one trending slot for a tie. A third video
+	// cancels exactly and must not survive HAVING in the full ranking.
+	_, err := s.db.ExecContext(ctx, `INSERT INTO videos(author_id,title,media_path,published_at,created_at)
+ WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<101)
+ SELECT ?, 'candidate', ?, ?, ? FROM seq`, author.ID, first.MediaPath, first.PublishedAt, first.CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := domain.NowMS()
+	at := now / 60000 * 60000
+	_, err = s.db.ExecContext(ctx, `INSERT INTO heat_buckets(minute_ms,video_id,score)
+ SELECT ?,id,1 FROM videos ORDER BY id DESC LIMIT 99`, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b, c := first.ID, first.ID+1, first.ID+2
+	_, err = s.db.ExecContext(ctx, `INSERT INTO heat_buckets(minute_ms,video_id,score) VALUES
+ (?,?,.2),(?,?,.4),(?,?,.6),(?,?,.2),(?,?,.4),(?,?,-.6)`,
+		at, a, at-60000, a, at, b, at, c, at-60000, c, at-120000, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.HotScores(ctx, at-120000, at+60000, 102)
+	if err != nil || len(rows) != 101 || rows[99] != (domain.Score{VideoID: b, Score: .6}) || rows[100] != (domain.Score{VideoID: a, Score: .6}) {
+		t.Fatalf("ranked %d rows: %v, err=%v", len(rows), rows, err)
+	}
+	candidates, err := s.RecommendationCandidates(ctx, 0, now, 100)
+	if err != nil || len(candidates) != 100 || candidates[99].Video.ID != b {
+		t.Fatalf("expected video %d in final trending slot, got %d candidates, err=%v", b, len(candidates), err)
+	}
+}
+
 func TestIntegrationHeatSnapshotFiltersDeletedBeforeRankCap(t *testing.T) {
 	s := integrationStore(t)
 	ctx := context.Background()

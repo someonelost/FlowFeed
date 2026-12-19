@@ -29,8 +29,18 @@ func (r *retainedSSERepo) RealtimeEvents(_ context.Context, _ int64, after int64
 
 type finishSSEWriter struct {
 	*httptest.ResponseRecorder
-	marker string
-	cancel context.CancelFunc
+	marker   string
+	cancel   context.CancelFunc
+	deadline time.Time
+	writes   int
+}
+
+func (w *finishSSEWriter) SetWriteDeadline(t time.Time) error {
+	w.deadline = t
+	if !t.IsZero() {
+		w.writes++
+	}
+	return nil
 }
 
 func (w *finishSSEWriter) Flush() {
@@ -61,8 +71,11 @@ func TestSSERetentionGapRefreshesBothViewsAtCurrentHead(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "http://example.com/api/v1/events", nil).WithContext(ctx)
 			req.Header.Set("Authorization", "Bearer "+token)
 			req.Header.Set("Last-Event-ID", "1")
-			w := &finishSSEWriter{httptest.NewRecorder(), test.want, cancel}
+			w := &finishSSEWriter{ResponseRecorder: httptest.NewRecorder(), marker: test.want, cancel: cancel}
 			s.Handler().ServeHTTP(w, req)
+			if w.writes == 0 || !w.deadline.IsZero() {
+				t.Fatal("SSE write deadline must cover each flush, but not the idle interval")
+			}
 			if w.Code != 200 || !strings.Contains(w.Body.String(), test.want) || strings.Contains(w.Body.String(), test.unwanted) {
 				t.Fatalf("retention replay %d: %s", w.Code, w.Body.String())
 			}

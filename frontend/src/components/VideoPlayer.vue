@@ -58,7 +58,8 @@ function flushStall(): void {
 }
 function flushWatch(): void {
   if (watchAt) { const duration = performance.now() - watchAt; watchedMS += duration; playedMS += duration; watchAt = 0 }
-  onTime()
+  // An interruption can change visibility before the final timeupdate.
+  checkView(playedMS)
   if (watchedMS >= 1000) { behavior('watch', watchedMS); watchedMS = 0 }
 }
 function sampleFrames(): void {
@@ -98,8 +99,11 @@ function onWaiting(): void {
   if (startup && !paused.value && !stallAt && props.active && !document.hidden) { flushWatch(); stallAt = performance.now() }
 }
 function onTime(): void {
-  if (viewed || !startup || paused.value || !props.active || document.hidden || !player.value) return
-  const actualMS = playedMS + (watchAt ? performance.now() - watchAt : 0)
+  if (paused.value || !props.active || document.hidden) return
+  checkView(playedMS + (watchAt ? performance.now() - watchAt : 0))
+}
+function checkView(actualMS: number): void {
+  if (viewed || !startup || !player.value) return
   const duration = player.value.duration
   const threshold = Number.isFinite(duration) && duration > 0 ? Math.min(2000, duration * 500) : 2000
   if (actualMS >= threshold) { viewed = true; behavior('view') }

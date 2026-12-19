@@ -13,6 +13,7 @@ type Tab = 'videos' | 'following' | 'followers'
 const tab = ref<Tab>('videos'), profile = ref<UserProfile | null>(null)
 const works = ref<Card[]>([]), people = ref<UserConnection[]>([])
 const busy = ref(false), following = ref(false), error = ref(''), cursor = ref(''), hasMore = ref(false)
+const followFailure = ref<{ message: string; retry: () => void }>()
 const target = computed(() => Number(route.params.id))
 const own = computed(() => auth.user?.id === target.value)
 let generation = 0, controller: AbortController | null = null
@@ -43,6 +44,7 @@ async function load(reset = false): Promise<void> {
 }
 async function showProfile(): Promise<void> {
   const version = cancel(), epoch = auth.epoch
+  followFailure.value = undefined
   profile.value = null; error.value = ''; tab.value = 'videos'; works.value = []; people.value = []; hasMore.value = false
   if (!Number.isSafeInteger(target.value) || target.value < 1) { error.value = '用户编号无效。'; return }
   busy.value = true
@@ -53,12 +55,12 @@ async function showProfile(): Promise<void> {
   } catch (cause) { if (current(version, epoch) && !isAbort(cause)) error.value = errorMessage(cause, '用户主页加载失败，请重试。') }
   finally { if (current(version, epoch)) busy.value = false }
 }
-function selectTab(value: Tab): void { if (value !== tab.value) { tab.value = value; void load(true) } }
+function selectTab(value: Tab): void { if (value !== tab.value) { followFailure.value = undefined; tab.value = value; void load(true) } }
 async function toggleFollow(userID: number, active: boolean, item?: UserConnection): Promise<void> {
   if (!auth.requireUser() || following.value) return
   const epoch = auth.epoch, owner = profile.value, version = generation
   const ownsWrite = () => auth.epoch === epoch && owner === profile.value && owner?.user.id === target.value
-  following.value = true; error.value = ''
+  following.value = true; followFailure.value = undefined
   try {
     await api('/users/' + userID + '/follow', { method: 'PUT', body: { active: !active } })
     if (auth.epoch === epoch) interactions.feedChange = { author: userID, following: !active }
@@ -75,7 +77,11 @@ async function toggleFollow(userID: number, active: boolean, item?: UserConnecti
       profile.value.follower_count = Math.max(0, profile.value.follower_count + (active ? -1 : 1))
     }
     if (tab.value !== 'videos' && (busy.value || version !== generation || (!item && tab.value === 'followers'))) await load(true)
-  } catch (cause) { if (ownsWrite()) error.value = errorMessage(cause) }
+  } catch (cause) {
+    if (ownsWrite() && (!item || version === generation)) {
+      followFailure.value = { message: errorMessage(cause), retry: () => toggleFollow(userID, active, item) }
+    }
+  }
   finally { following.value = false }
 }
 function deleted(id: number): void {
@@ -144,6 +150,10 @@ onBeforeUnmount(() => { profile.value = null; cancel() })
       <button v-if="hasMore" class="button ghost load-more" :disabled="busy" @click="load()">{{ busy ? '正在加载…' : '加载更多' }}</button>
     </template>
     <p v-if="busy" class="status-text" role="status">正在加载主页…</p>
+    <div v-if="followFailure" class="error-panel">
+      <p class="error-text" role="alert">{{ followFailure.message }}</p>
+      <button class="button ghost" :disabled="following" @click="followFailure.retry()">重试关注操作</button>
+    </div>
     <div v-if="error" class="error-panel">
       <p class="error-text" role="alert">{{ error }}</p>
       <button class="button ghost" :disabled="busy" @click="profile ? load(!cursor) : showProfile()">重试</button>
